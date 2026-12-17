@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Barcode,
   Download,
   Edit3,
   FileSpreadsheet,
@@ -16,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
+import { BarcodeLabelModal } from "@/components/BarcodeLabelModal";
 import type { PriceHistoryRecord, SupplierRecord } from "@/db/schema";
 import type { EnrichedProduct } from "@/db/store";
 import { calculateLooseUnitPrice, formatPKR } from "@/lib/currency";
@@ -68,6 +70,7 @@ export function ProductsView() {
   // Filters
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [rackFilter, setRackFilter] = useState("all");
   const [controlledOnly, setControlledOnly] = useState(false);
   const [rxOnly, setRxOnly] = useState(false);
   const [lowStockOnly, setLowStockOnly] = useState(false);
@@ -77,6 +80,7 @@ export function ProductsView() {
   const [editingProduct, setEditingProduct] = useState<EnrichedProduct | null>(null);
   const [substitutesFor, setSubstitutesFor] = useState<EnrichedProduct | null>(null);
   const [historyFor, setHistoryFor] = useState<EnrichedProduct | null>(null);
+  const [labelProduct, setLabelProduct] = useState<EnrichedProduct | null>(null);
   const [priceHistoryRows, setPriceHistoryRows] = useState<PriceHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
@@ -101,7 +105,7 @@ export function ProductsView() {
   const [stripPrice, setStripPrice] = useState(30);
   const [looseAllowed, setLooseAllowed] = useState(true);
   const [isControlled, setIsControlled] = useState(false);
-  const [drapSchedule, setDrapSchedule] = useState("Schedule G");
+  const [drapSchedule, setDrapSchedule] = useState("DRAP Controlled");
   const [rxRequired, setRxRequired] = useState(false);
   const [reorderLevel, setReorderLevel] = useState(20);
   const [reorderQty, setReorderQty] = useState(100);
@@ -188,7 +192,7 @@ export function ProductsView() {
     setStripPrice(30);
     setLooseAllowed(true);
     setIsControlled(false);
-    setDrapSchedule("Schedule G");
+    setDrapSchedule("DRAP Controlled");
     setRxRequired(false);
     setReorderLevel(20);
     setReorderQty(100);
@@ -220,7 +224,7 @@ export function ProductsView() {
     setStripPrice(product.stripPrice);
     setLooseAllowed(product.looseAllowed);
     setIsControlled(product.isControlled);
-    setDrapSchedule(product.drapSchedule || "Schedule G");
+    setDrapSchedule(product.drapSchedule || "DRAP Controlled");
     setRxRequired(product.rxRequired);
     setReorderLevel(product.reorderLevel);
     setReorderQty(product.reorderQty);
@@ -380,8 +384,22 @@ export function ProductsView() {
     URL.revokeObjectURL(url);
   }
 
+  const availableRacks = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of products) {
+      if (p.rackLocation && p.rackLocation.trim()) set.add(p.rackLocation.trim());
+    }
+    return Array.from(set).sort();
+  }, [products]);
+
+  const visibleProducts = useMemo(() => {
+    if (rackFilter === "all") return products;
+    return products.filter((p) => (p.rackLocation || "").trim() === rackFilter);
+  }, [products, rackFilter]);
+
   return (
     <div className="space-y-6">
+      <div className={labelProduct ? "no-print space-y-6" : "space-y-6"}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{t.products.title}</h1>
@@ -428,7 +446,7 @@ export function ProductsView() {
       {/* Search & Filters */}
       <div className="rounded-lg border border-slate-200 bg-white p-6">
         <div className="grid grid-cols-1 gap-3 border-b border-slate-200 pb-4 lg:grid-cols-12">
-          <div className="relative lg:col-span-5">
+          <div className="relative lg:col-span-4">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -439,7 +457,7 @@ export function ProductsView() {
             />
           </div>
 
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
@@ -449,6 +467,22 @@ export function ProductsView() {
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-2">
+            <select
+              value={rackFilter}
+              onChange={(e) => setRackFilter(e.target.value)}
+              aria-label="Filter by Rack"
+              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-teal-700 focus:outline-none"
+            >
+              <option value="all">{t.products.rackFilterAll}</option>
+              {availableRacks.map((rk) => (
+                <option key={rk} value={rk}>
+                  Rack {rk}
                 </option>
               ))}
             </select>
@@ -511,14 +545,14 @@ export function ProductsView() {
                     Loading products...
                   </td>
                 </tr>
-              ) : products.length === 0 ? (
+              ) : visibleProducts.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-500">
                     {t.products.noProducts}
                   </td>
                 </tr>
               ) : (
-                products.map((p) => (
+                visibleProducts.map((p) => (
                   <tr key={p.id} className="align-top hover:bg-slate-50">
                     <td className="py-3 pe-3">
                       <div className="font-semibold text-sm text-slate-900">{p.brandName}</div>
@@ -532,8 +566,8 @@ export function ProductsView() {
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-medium text-slate-800">{p.category}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-                        {p.rackLocation ? `Rack ${p.rackLocation}` : "No rack"}
+                      <div className="mt-0.5 font-mono text-[11px] text-teal-800 font-medium">
+                        {p.rackLocation ? `Rack ${p.rackLocation}` : "No rack assigned"}
                       </div>
                     </td>
                     <td className="py-3 px-3 font-mono text-[11px] text-slate-700 tabular-nums">
@@ -594,6 +628,15 @@ export function ProductsView() {
                     </td>
                     <td className="py-3 ps-3 text-end whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setLabelProduct(p)}
+                          title={t.products.printLabelsBtn}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
+                        >
+                          <Barcode className="h-3 w-3" />
+                          <span>{t.products.printLabelsBtn}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => setSubstitutesFor(p)}
@@ -862,12 +905,12 @@ export function ProductsView() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700">Rack (P1)</label>
+                    <label className="block text-xs font-medium text-slate-700">Rack Location</label>
                     <input
                       type="text"
                       value={rackLocation}
                       onChange={(e) => setRackLocation(e.target.value)}
-                      placeholder="A-02"
+                      placeholder={t.products.rackPlaceholder}
                       className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 font-mono text-xs"
                     />
                   </div>
@@ -1239,6 +1282,14 @@ export function ProductsView() {
           </div>
         </div>
       )}
+      </div>
+
+      <BarcodeLabelModal
+        product={labelProduct}
+        shopName={settings?.shopName || "MedCore Pharmacy"}
+        onClose={() => setLabelProduct(null)}
+        onBarcodePersisted={() => void loadProducts()}
+      />
     </div>
   );
 }

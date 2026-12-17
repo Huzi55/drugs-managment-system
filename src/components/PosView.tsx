@@ -22,6 +22,7 @@ import {
   type EnrichedSaleClient,
 } from "@/components/ThermalReceipt";
 import { formatPKR } from "@/lib/currency";
+import { formatMedicineLabel } from "@/lib/utils";
 import {
   computeEffectiveDiscountPct,
   computeSellingUnitPrice,
@@ -294,6 +295,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
           p.strength,
           p.category,
           p.searchAliases,
+          p.rackLocation,
         ]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q));
@@ -949,8 +951,13 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-sm font-semibold text-slate-900">
-                                {p.brandName} {p.strength}
+                                {formatMedicineLabel(p.brandName, p.strength)}
                               </span>
+                              {p.rackLocation && (
+                                <span className="font-mono text-[11px] font-medium text-teal-800">
+                                  · Rack {p.rackLocation}
+                                </span>
+                              )}
                               {p.isControlled && (
                                 <span className="font-mono text-[11px] font-semibold text-red-700">
                                   · CONTROLLED
@@ -1078,7 +1085,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                           <tr key={line.uid} className="align-top">
                             <td className="py-2.5 pe-2">
                               <div className="font-semibold text-slate-900">
-                                {product.brandName} {product.strength}
+                                {formatMedicineLabel(product.brandName, product.strength)}
                               </div>
                               <div className="font-mono text-[11px] text-slate-500">
                                 Avail: {product.packBreakdown}

@@ -333,7 +333,7 @@ export function ControlledRegisterView() {
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="text-base font-bold uppercase text-slate-900">
-                  {data.shop.shopName} — DRAP Schedule G Controlled Drug Register
+                  {data.shop.shopName} — DRAP Controlled Drug Register
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
                   {data.shop.address} · Tel: {data.shop.phone}
@@ -412,7 +412,7 @@ export function ControlledRegisterView() {
                         {entry.productBrandName} {entry.productStrength}
                       </div>
                       <div className="font-mono text-[11px] text-slate-500">
-                        Batch {entry.batchNo} · {entry.drapSchedule || "Schedule G"}
+                        Batch {entry.batchNo} · {entry.drapSchedule || "DRAP Controlled"}
                       </div>
                     </td>
                     <td className="py-2.5 px-2 text-[11px]">

@@ -187,6 +187,27 @@ export async function buildReportWorkbook(
       ]);
     }
     autoFitColumns(ws2);
+  } else if (type === "top_slow_moving") {
+    const topRows = (reportData.topRows as Array<Record<string, unknown>>) || [];
+    const slowRows = (reportData.slowRows as Array<Record<string, unknown>>) || [];
+    const writeRowsToSheet = (sheet: ExcelJS.Worksheet, list: Array<Record<string, unknown>>) => {
+      if (list.length > 0) {
+        const keys = Object.keys(list[0]).filter((k) =>
+          list.some((r) => r[k] !== null && r[k] !== undefined)
+        );
+        const header = sheet.addRow(keys);
+        styleHeaderRow(header);
+        for (const r of list) {
+          sheet.addRow(keys.map((k) => r[k] ?? ""));
+        }
+      } else {
+        sheet.addRow(["No records matched the selected period."]);
+      }
+    };
+    writeRowsToSheet(ws, topRows);
+    const wsSlow = wb.addWorksheet("Slow & Zero Moving");
+    writeRowsToSheet(wsSlow, slowRows);
+    autoFitColumns(wsSlow);
   } else {
     const rows = (reportData.rows as Array<Record<string, unknown>>) || [];
     if (rows.length > 0) {

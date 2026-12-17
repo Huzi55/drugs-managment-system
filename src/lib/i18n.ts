@@ -137,6 +137,10 @@ export interface TranslationDictionary {
     roundingNearest1: string;
     roundingCeil1: string;
     roundingNearest5: string;
+    sectionReorderDeadStock: string;
+    reorderSalesPeriodDays: string;
+    reorderTargetStockDays: string;
+    deadStockDays: string;
   };
   audit: {
     title: string;
@@ -222,6 +226,9 @@ export interface TranslationDictionary {
     validateFile: string;
     confirmImport: string;
     downloadErrorCsv: string;
+    printLabelsBtn: string;
+    rackFilterAll: string;
+    rackPlaceholder: string;
   };
   inventory: {
     title: string;
@@ -230,6 +237,9 @@ export interface TranslationDictionary {
     tabExpiryAlerts: string;
     tabLowStock: string;
     tabExpiryPlan: string;
+    tabStocktakes: string;
+    tabExpiryClaims: string;
+    tabDeadStock: string;
     addOpeningBatch: string;
     adjustStock: string;
     exportXlsx: string;
@@ -279,6 +289,8 @@ export interface TranslationDictionary {
     tabNewGrn: string;
     tabHistory: string;
     tabReturns: string;
+    tabSmartReorder: string;
+    tabPurchaseOrders: string;
     postGrn: string;
     addLine: string;
     recordReturn: string;
@@ -616,6 +628,10 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       roundingNearest1: "Nearest PKR 1",
       roundingCeil1: "Round Up PKR 1",
       roundingNearest5: "Nearest PKR 5",
+      sectionReorderDeadStock: "Smart Reorder & Dead Stock Automation (Phase 2)",
+      reorderSalesPeriodDays: "Sales Velocity Lookback (Days)",
+      reorderTargetStockDays: "Target Stock Cover (Days)",
+      deadStockDays: "Dead Stock Threshold (Idle Days)",
     },
     audit: {
       title: "Immutable Audit Log",
@@ -701,14 +717,20 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       validateFile: "Validate Spreadsheet",
       confirmImport: "Confirm & Import Valid Rows",
       downloadErrorCsv: "Download Error CSV",
+      printLabelsBtn: "Print Barcode Labels",
+      rackFilterAll: "All Racks",
+      rackPlaceholder: "e.g., A-01, B-03",
     },
     inventory: {
-      title: "Batch Inventory, Alerts & Expiry Plan",
-      subtitle: "FEFO batch tracking, automatic expired stock blocking, stock adjustments, and supplier expiry automation.",
+      title: "Batch Inventory, Stocktaking & Expiry Plan",
+      subtitle: "FEFO batch tracking, automatic expired stock blocking, stocktaking sessions, expiry return claims, and dead stock review.",
       tabAllBatches: "All Batches",
       tabExpiryAlerts: "Near-Expiry & Expired",
       tabLowStock: "Low Stock Alerts",
       tabExpiryPlan: "Expiry Plan (Automation)",
+      tabStocktakes: "Stocktaking",
+      tabExpiryClaims: "Expiry Return Claims",
+      tabDeadStock: "Dead Stock",
       addOpeningBatch: "Add Opening Batch",
       adjustStock: "Adjust Stock",
       exportXlsx: "Export Excel (.xlsx)",
@@ -758,6 +780,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       tabNewGrn: "New Purchase / GRN",
       tabHistory: "Posted GRNs",
       tabReturns: "Purchase Returns",
+      tabSmartReorder: "Smart Reorder",
+      tabPurchaseOrders: "Purchase Orders (PO)",
       postGrn: "Post GRN & Update Stock",
       addLine: "Add Line Item",
       recordReturn: "Record Purchase Return",
@@ -776,7 +800,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       mrpChangedWarning: "MRP differs from Product Master",
       syncMrpOwner: "Sync master MRP (Owner)",
       syncMrpPin: "Sync master MRP (Owner PIN)",
-      controlledGrnNotice: "Controlled drug (Schedule G) items automatically append an immutable IN entry to the DRAP Controlled Register.",
+      controlledGrnNotice: "DRAP Controlled Drug items automatically append an immutable IN entry to the DRAP Controlled Register.",
       immutableNotice: "Rule 10: Posted GRNs are immutable — hard delete and editing are permanently disabled. Use Purchase Returns for corrections.",
       noPurchases: "No purchase GRNs posted yet.",
       noReturns: "No purchase returns recorded yet.",
@@ -846,7 +870,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       looseDisabledHint: "Loose tablet/unit disabled for this dosage form",
       autoFefoLabel: "Auto FEFO",
       fefoSplitHint: "Multi-batch FEFO split will apply across earliest non-expired batches.",
-      controlledPanelTitle: "DRAP Controlled Drug (Schedule G) Mandatory Details",
+      controlledPanelTitle: "DRAP Controlled Drug Mandatory Details",
       controlledCashierBlocked: "Rule 5: Cashiers cannot sell controlled drugs. Remove the controlled item or ask a Pharmacist/Owner.",
       patientName: "Patient Full Name *",
       patientCnicOrPhone: "Patient CNIC / Phone",
@@ -904,7 +928,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     controlled: {
       title: "DRAP Controlled Drugs Register",
-      subtitle: "Printable Schedule G compliance register with immutable running balances and linked correction entries.",
+      subtitle: "Printable DRAP Controlled Drug compliance register with immutable running balances and linked correction entries.",
       immutableBanner: "DRAP Immutability Rule: Existing entries cannot be edited or deleted. Append a linked Correction entry for any variance.",
       searchPlaceholder: "Search bill/GRN ref, patient, doctor, batch...",
       allProducts: "All Controlled Drugs",
@@ -924,8 +948,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       accessBlockedNotice: "DRAP Controlled Register is restricted to Owner and Pharmacist roles.",
     },
     reportsCenter: {
-      title: "P0 Financial, Inventory & DRAP Reports",
-      subtitle: "8 core pharmacy operational, compliance, and supplier reports with Excel export and clean A4 print views.",
+      title: "Financial, Inventory & DRAP Reports",
+      subtitle: "12 pharmacy operational, compliance, supplier, and P1 analytics reports with Excel export and clean A4 print views.",
       fromLabel: "From",
       toLabel: "To",
       presetToday: "Today",
@@ -1093,6 +1117,10 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       roundingNearest1: "قریبی 1 روپیہ",
       roundingCeil1: "اوپر 1 روپیہ",
       roundingNearest5: "قریبی 5 روپے",
+      sectionReorderDeadStock: "اسمارٹ ری آرڈر اور ڈیڈ اسٹاک آٹومیشن",
+      reorderSalesPeriodDays: "فروخت کی رفتار مدت (دن)",
+      reorderTargetStockDays: "ہدف اسٹاک دن",
+      deadStockDays: "ڈیڈ اسٹاک حد (بلا فروخت دن)",
     },
     audit: {
       title: "مستقل آڈٹ لاگ",
@@ -1178,14 +1206,20 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       validateFile: "فائل چیک کریں",
       confirmImport: "درست قطاریں امپورٹ کریں",
       downloadErrorCsv: "غلطیوں کی CSV ڈاؤن لوڈ",
+      printLabelsBtn: "بارکوڈ لیبل پرنٹ",
+      rackFilterAll: "تمام ریک",
+      rackPlaceholder: "مثلاً A-01, B-03",
     },
     inventory: {
-      title: "بیچ اسٹاک، الرٹس اور ایکسپائری پلان",
-      subtitle: "FEFO بیچ ترتیب، ایکسپائرڈ اسٹاک آٹو بلاک، اسٹاک ایڈجسٹمنٹ اور سپلائر ریٹرن پلان۔",
+      title: "بیچ اسٹاک، اسٹاک ٹیکنگ اور ایکسپائری پلان",
+      subtitle: "FEFO بیچ ترتیب، ایکسپائرڈ اسٹاک آٹو بلاک، فزیکل اسٹاک ٹیکنگ، سپلائر کلیمز اور ڈیڈ اسٹاک۔",
       tabAllBatches: "تمام بیچز",
       tabExpiryAlerts: "قریبِ ایکسپائری اور ایکسپائرڈ",
       tabLowStock: "کم اسٹاک الرٹس",
       tabExpiryPlan: "ایکسپائری پلان (آٹومیشن)",
+      tabStocktakes: "اسٹاک ٹیکنگ (گنتی)",
+      tabExpiryClaims: "ایکسپائری واپسی کلیمز",
+      tabDeadStock: "ڈیڈ اسٹاک",
       addOpeningBatch: "اوپننگ بیچ شامل کریں",
       adjustStock: "اسٹاک ایڈجسٹ",
       exportXlsx: "Excel ایکسپورٹ (.xlsx)",
@@ -1235,6 +1269,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       tabNewGrn: "نئی خریداری / جی آر این",
       tabHistory: "پوسٹ شدہ جی آر این",
       tabReturns: "خریداری واپسی",
+      tabSmartReorder: "اسمارٹ ری آرڈر",
+      tabPurchaseOrders: "پرچیز آرڈرز (PO)",
       postGrn: "جی آر این پوسٹ کریں",
       addLine: "دوا کی لائن شامل کریں",
       recordReturn: "سپلائر واپسی درج کریں",
@@ -1381,7 +1417,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     controlled: {
       title: "ڈریپ کنٹرولڈ ڈرگ رجسٹر",
-      subtitle: "شیڈول جی کمپلائنس رجسٹر، مستقل اوپننگ/کلوزنگ بیلنس اور تصحیح اندراجات۔",
+      subtitle: "ڈریپ کنٹرولڈ ڈرگ کمپلائنس رجسٹر، مستقل اوپننگ/کلوزنگ بیلنس اور تصحیح اندراجات۔",
       immutableBanner: "ڈریپ قانون: پرانے اندراجات میں ترمیم یا حذف ممنوع ہے۔ فرق کے لیے تصحیح اندراج شامل کریں۔",
       searchPlaceholder: "بل/جی آر این نمبر، مریض، ڈاکٹر یا بیچ تلاش کریں...",
       allProducts: "تمام کنٹرولڈ ادویات",
@@ -1401,8 +1437,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       accessBlockedNotice: "کنٹرولڈ رجسٹر صرف مالک اور فارماسسٹ کے لیے ہے۔",
     },
     reportsCenter: {
-      title: "بنیادی مالی، اسٹاک اور ڈریپ رپورٹس",
-      subtitle: "8 بنیادی رپورٹس ایکسل ایکسپورٹ اور صاف A4 پرنٹ کے ساتھ۔",
+      title: "مالی، اسٹاک اور ڈریپ رپورٹس",
+      subtitle: "12 بنیادی اور فیز 2 رپورٹس ایکسل ایکسپورٹ اور صاف A4 پرنٹ کے ساتھ۔",
       fromLabel: "از",
       toLabel: "تا",
       presetToday: "آج",

@@ -4,11 +4,14 @@ import type {
   CashMovementRecord,
   ControlledDrugRegisterRecord,
   CustomerRecord,
+  ExpiryReturnClaimRecord,
   PaymentRecord,
   PriceHistoryRecord,
   ProductBarcodeRecord,
   ProductRecord,
   PurchaseItemRecord,
+  PurchaseOrderItemRecord,
+  PurchaseOrderRecord,
   PurchaseRecord,
   PurchaseReturnRecord,
   SaleItemRecord,
@@ -16,6 +19,8 @@ import type {
   SaleReturnItemRecord,
   SaleReturnRecord,
   ShiftRecord,
+  StocktakeItemRecord,
+  StocktakeRecord,
   SupplierLedgerRecord,
   SupplierRecord,
 } from "@/db/schema";
@@ -286,7 +291,7 @@ export function createStep2SeedData(createdAt: string): {
       boxPrice: 450,
       looseAllowed: false,
       isControlled: true,
-      drapSchedule: "Schedule G (Narcotic/Psychotropic)",
+      drapSchedule: "DRAP Controlled (Narcotic/Psychotropic)",
       rxRequired: true,
       reorderLevel: 30,
       reorderQty: 60,
@@ -1012,3 +1017,75 @@ export function createStep5SeedData(): {
 
   return { backups };
 }
+
+export function createStep6SeedData(createdAt: string): {
+  stocktakes: StocktakeRecord[];
+  stocktakeItems: StocktakeItemRecord[];
+  expiryReturnClaims: ExpiryReturnClaimRecord[];
+  purchaseOrders: PurchaseOrderRecord[];
+  purchaseOrderItems: PurchaseOrderItemRecord[];
+} {
+  const baseMs = Number.isFinite(Date.parse(createdAt)) ? Date.parse(createdAt) : Date.now();
+  const twoDaysAgo = new Date(baseMs - 2 * 86400 * 1000).toISOString().slice(0, 10);
+  const oneDayAgo = new Date(baseMs - 86400 * 1000).toISOString();
+
+  const expiryReturnClaims: ExpiryReturnClaimRecord[] = [
+    {
+      id: "erc-seed-001",
+      supplierId: "sup-mp-01",
+      productId: "prd-brufen-400",
+      batchId: "bat-bru-exp",
+      batchNo: "BRU-24Z",
+      qtyReturned: 10,
+      costValue: 22.5,
+      sentDate: twoDaysAgo,
+      status: "pending_credit",
+      creditNoteNo: null,
+      creditAmountReceived: 0,
+      purchaseReturnId: null,
+      ledgerCredited: false,
+      notes: "Dispatched damaged/expired units to M&P expiry desk; awaiting credit note.",
+      createdBy: "usr-pharma-01",
+      createdAt: oneDayAgo,
+      updatedAt: oneDayAgo,
+    },
+  ];
+
+  const purchaseOrders: PurchaseOrderRecord[] = [
+    {
+      id: "po-seed-001",
+      poNo: `PO-${new Date().getUTCFullYear()}-0001`,
+      supplierId: "sup-mp-01",
+      status: "sent",
+      generatedFromSmartReorder: true,
+      expectedTotal: 1530,
+      notes: "Weekly low-stock replenishment order for Panadol 500mg.",
+      createdBy: "usr-owner-01",
+      createdAt: oneDayAgo,
+      sentAt: oneDayAgo,
+      receivedGrnId: null,
+    },
+  ];
+
+  const purchaseOrderItems: PurchaseOrderItemRecord[] = [
+    {
+      id: "poi-seed-001",
+      purchaseOrderId: "po-seed-001",
+      productId: "prd-panadol-500",
+      orderedQtyPacks: 3,
+      unitLevel: "box",
+      orderedQtySmallest: 300,
+      estimatedRate: 510,
+      avgDailySaleSnapshot: 1.5,
+    },
+  ];
+
+  return {
+    stocktakes: [],
+    stocktakeItems: [],
+    expiryReturnClaims,
+    purchaseOrders,
+    purchaseOrderItems,
+  };
+}
+

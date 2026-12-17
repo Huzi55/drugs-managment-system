@@ -52,6 +52,9 @@ export function SettingsView() {
           loosePriceRounding: form.loosePriceRounding,
           receiptSize: form.receiptSize,
           defaultLanguage: form.defaultLanguage,
+          reorderSalesPeriodDays: Number(form.reorderSalesPeriodDays),
+          reorderTargetStockDays: Number(form.reorderTargetStockDays),
+          deadStockDays: Number(form.deadStockDays),
           moduleFbrEnabled: form.moduleFbrEnabled,
           modulePrescriptionEnabled: form.modulePrescriptionEnabled,
           moduleCreditEnabled: form.moduleCreditEnabled,
@@ -310,6 +313,63 @@ export function SettingsView() {
                 <option value="en">English (LTR)</option>
                 <option value="ur">اردو (RTL)</option>
               </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Reorder & Dead Stock Automation (Phase 2) */}
+        <div className="p-6">
+          <h2 className="text-sm font-semibold text-slate-900">
+            {t.settings.sectionReorderDeadStock}
+          </h2>
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                {t.settings.reorderSalesPeriodDays}
+              </label>
+              <select
+                value={form.reorderSalesPeriodDays}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    reorderSalesPeriodDays: Number(e.target.value) === 60 ? 60 : 30,
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
+              >
+                <option value={30}>30 Days</option>
+                <option value={60}>60 Days</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                {t.settings.reorderTargetStockDays}
+              </label>
+              <input
+                type="number"
+                min={3}
+                max={90}
+                value={form.reorderTargetStockDays}
+                onChange={(e) =>
+                  setForm({ ...form, reorderTargetStockDays: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                {t.settings.deadStockDays}
+              </label>
+              <input
+                type="number"
+                min={15}
+                max={365}
+                value={form.deadStockDays}
+                onChange={(e) =>
+                  setForm({ ...form, deadStockDays: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-teal-700 focus:outline-none"
+              />
             </div>
           </div>
         </div>

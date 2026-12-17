@@ -43,6 +43,10 @@ export async function POST(req: NextRequest) {
   const dueDate = typeof body.dueDate === "string" ? body.dueDate.trim() : undefined;
   const salesTax = Number(body.salesTax ?? 0);
   const advanceTax = Number(body.advanceTax ?? 0);
+  const purchaseOrderId =
+    typeof body.purchaseOrderId === "string" && body.purchaseOrderId.trim()
+      ? body.purchaseOrderId.trim()
+      : null;
   const rawItems = Array.isArray(body.items) ? body.items : [];
 
   if (!supplierId) {
@@ -133,6 +137,7 @@ export async function POST(req: NextRequest) {
       items: parsedItems,
       userId: guard.ctx.user.id,
       canSyncMrp,
+      purchaseOrderId,
     });
 
     appendAuditLog({
@@ -149,6 +154,7 @@ export async function POST(req: NextRequest) {
         netTotal: result.purchase.netTotal,
         itemsCount: result.items.length,
         controlledEntries: result.controlledEntries.length,
+        purchaseOrderId,
       },
       overrideByUserId: overrideOwner?.id ?? null,
       overrideByName: overrideOwner?.name ?? null,

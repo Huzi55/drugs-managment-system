@@ -10,12 +10,15 @@ import type {
   ControlledDrugRegisterRecord,
   CustomerRecord,
   ExpiryPlanAction,
+  ExpiryReturnClaimRecord,
   PaymentMethod,
   PaymentRecord,
   PriceHistoryRecord,
   ProductBarcodeRecord,
   ProductRecord,
   PurchaseItemRecord,
+  PurchaseOrderItemRecord,
+  PurchaseOrderRecord,
   PurchaseRecord,
   PurchaseReturnRecord,
   RolePermissionRecord,
@@ -25,6 +28,8 @@ import type {
   SaleReturnRecord,
   SettingsRecord,
   ShiftRecord,
+  StocktakeItemRecord,
+  StocktakeRecord,
   SupplierLedgerRecord,
   SupplierRecord,
   UserRecord,
@@ -35,6 +40,7 @@ import {
   createStep3SeedData,
   createStep4SeedData,
   createStep5SeedData,
+  createStep6SeedData,
 } from "@/db/seed";
 import { calculateLooseUnitPrice } from "@/lib/currency";
 import {
@@ -67,6 +73,7 @@ import {
   getScaledMrpForSaleUnit,
   type SaleUnitLevel,
 } from "@/lib/pos";
+import { formatMedicineLabel } from "@/lib/utils";
 
 export interface StoreState {
   users: UserRecord[];
@@ -92,6 +99,11 @@ export interface StoreState {
   saleReturns: SaleReturnRecord[];
   saleReturnItems: SaleReturnItemRecord[];
   backups: BackupRecord[];
+  stocktakes: StocktakeRecord[];
+  stocktakeItems: StocktakeItemRecord[];
+  expiryReturnClaims: ExpiryReturnClaimRecord[];
+  purchaseOrders: PurchaseOrderRecord[];
+  purchaseOrderItems: PurchaseOrderItemRecord[];
 }
 
 export type PublicUser = Omit<UserRecord, "passwordHash" | "pinHash"> & {
@@ -240,6 +252,9 @@ function createInitialState(): StoreState {
     moduleFbrEnabled: false,
     modulePrescriptionEnabled: false,
     moduleCreditEnabled: false,
+    reorderSalesPeriodDays: 30,
+    reorderTargetStockDays: 15,
+    deadStockDays: 60,
     updatedAt: createdAt,
   };
 
@@ -270,6 +285,7 @@ function createInitialState(): StoreState {
   const step3Seed = createStep3SeedData(createdAt);
   const step4Seed = createStep4SeedData(createdAt);
   const step5Seed = createStep5SeedData();
+  const step6Seed = createStep6SeedData(createdAt);
   const suppliersWithBalances = step2Seed.suppliers.map((s) => ({
     ...s,
     currentBalance: step3Seed.supplierBalances[s.id] ?? s.currentBalance,
@@ -289,6 +305,7 @@ function createInitialState(): StoreState {
     controlledDrugRegister: step3Seed.controlledDrugRegister,
     ...step4Seed,
     backups: step5Seed.backups,
+    ...step6Seed,
   };
 }
 
@@ -321,13 +338,29 @@ function loadStore(): StoreState {
           !Array.isArray(parsed.saleReturns) ||
           !Array.isArray(parsed.saleReturnItems);
         const needsStep5Backfill = !Array.isArray(parsed.backups);
+        const needsStep6Backfill =
+          !Array.isArray(parsed.stocktakes) ||
+          !Array.isArray(parsed.stocktakeItems) ||
+          !Array.isArray(parsed.expiryReturnClaims) ||
+          !Array.isArray(parsed.purchaseOrders) ||
+          !Array.isArray(parsed.purchaseOrderItems) ||
+          parsed.settings.reorderSalesPeriodDays === undefined ||
+          parsed.settings.reorderTargetStockDays === undefined ||
+          parsed.settings.deadStockDays === undefined;
 
-        if (needsStep2Backfill || needsStep3Backfill || needsStep4Backfill || needsStep5Backfill) {
+        if (
+          needsStep2Backfill ||
+          needsStep3Backfill ||
+          needsStep4Backfill ||
+          needsStep5Backfill ||
+          needsStep6Backfill
+        ) {
           const ts = nowIso();
           const step2Seed = createStep2SeedData(ts);
           const step3Seed = createStep3SeedData(ts);
           const step4Seed = createStep4SeedData(ts);
           const step5Seed = createStep5SeedData();
+          const step6Seed = createStep6SeedData(ts);
           const baseSuppliers = parsed.suppliers || step2Seed.suppliers;
           const suppliers = !Array.isArray(parsed.purchases)
             ? baseSuppliers.map((s) => ({
@@ -342,7 +375,12 @@ function loadStore(): StoreState {
           const upgraded: StoreState = {
             users: parsed.users,
             rolePermissions: parsed.rolePermissions || [],
-            settings: parsed.settings,
+            settings: {
+              ...parsed.settings,
+              reorderSalesPeriodDays: parsed.settings.reorderSalesPeriodDays ?? 30,
+              reorderTargetStockDays: parsed.settings.reorderTargetStockDays ?? 15,
+              deadStockDays: parsed.settings.deadStockDays ?? 60,
+            },
             auditLogs: parsed.auditLogs,
             suppliers,
             products: parsed.products || step2Seed.products,
@@ -363,13 +401,37 @@ function loadStore(): StoreState {
             saleReturns: parsed.saleReturns || step4Seed.saleReturns,
             saleReturnItems: parsed.saleReturnItems || step4Seed.saleReturnItems,
             backups: parsed.backups || step5Seed.backups,
+            stocktakes: parsed.stocktakes || step6Seed.stocktakes,
+            stocktakeItems: parsed.stocktakeItems || step6Seed.stocktakeItems,
+            expiryReturnClaims: (parsed.expiryReturnClaims || step6Seed.expiryReturnClaims).map((c) => ({
+              ...c,
+              ledgerCredited: Boolean(c.ledgerCredited),
+            })),
+            purchaseOrders: parsed.purchaseOrders || step6Seed.purchaseOrders,
+            purchaseOrderItems: (parsed.purchaseOrderItems || step6Seed.purchaseOrderItems).map(
+              (item) => ({
+                ...item,
+                orderedQtySmallest:
+                  typeof item.orderedQtySmallest === "number" ? item.orderedQtySmallest : 0,
+              })
+            ),
           };
           memoryStore = upgraded;
           persistStore(upgraded);
           return memoryStore;
         }
 
-        memoryStore = parsed as StoreState;
+        const hydrated = parsed as StoreState;
+        hydrated.expiryReturnClaims = hydrated.expiryReturnClaims.map((c) => ({
+          ...c,
+          ledgerCredited: Boolean(c.ledgerCredited),
+        }));
+        hydrated.purchaseOrderItems = hydrated.purchaseOrderItems.map((item) => ({
+          ...item,
+          orderedQtySmallest:
+            typeof item.orderedQtySmallest === "number" ? item.orderedQtySmallest : 0,
+        }));
+        memoryStore = hydrated;
         return memoryStore;
       }
     }
@@ -886,7 +948,7 @@ export function createProductRecord(input: {
     boxPrice: input.boxPrice,
     looseAllowed,
     isControlled: Boolean(input.isControlled),
-    drapSchedule: input.isControlled ? input.drapSchedule?.trim() || "Schedule G" : null,
+    drapSchedule: input.isControlled ? input.drapSchedule?.trim() || "DRAP Controlled" : null,
     rxRequired: Boolean(input.rxRequired || input.isControlled),
     reorderLevel: Math.max(0, Math.floor(input.reorderLevel)),
     reorderQty: Math.max(1, Math.floor(input.reorderQty)),
@@ -1017,8 +1079,8 @@ export function updateProductRecord(
     isControlled: nextControlled,
     drapSchedule: nextControlled
       ? patch.drapSchedule !== undefined
-        ? patch.drapSchedule?.trim() || "Schedule G"
-        : previous.drapSchedule || "Schedule G"
+        ? patch.drapSchedule?.trim() || "DRAP Controlled"
+        : previous.drapSchedule || "DRAP Controlled"
       : null,
     rxRequired:
       nextControlled || (patch.rxRequired !== undefined ? Boolean(patch.rxRequired) : previous.rxRequired),
@@ -1692,6 +1754,7 @@ export function createPurchaseGrn(input: {
   items: CreatePurchaseGrnItemInput[];
   userId: string;
   canSyncMrp: boolean;
+  purchaseOrderId?: string | null;
 }): {
   purchase: PurchaseRecord;
   items: PurchaseItemRecord[];
@@ -1963,6 +2026,17 @@ export function createPurchaseGrn(input: {
     currentBalance: round2(supplier.currentBalance + netTotal),
   };
 
+  if (input.purchaseOrderId) {
+    const poIdx = store.purchaseOrders.findIndex((po) => po.id === input.purchaseOrderId);
+    if (poIdx >= 0 && store.purchaseOrders[poIdx].status !== "cancelled") {
+      store.purchaseOrders[poIdx] = {
+        ...store.purchaseOrders[poIdx],
+        status: "received",
+        receivedGrnId: purchase.id,
+      };
+    }
+  }
+
   persistStore(store);
   return { purchase, items: createdItems, mrpAlerts, controlledEntries };
 }
@@ -2110,6 +2184,30 @@ export function createPurchaseReturn(input: {
       createdAt,
     };
     store.controlledDrugRegister.push(controlledEntry);
+  }
+
+  if (input.reason === "expiry") {
+    store.expiryReturnClaims.push({
+      id: `erc-${crypto.randomUUID().slice(0, 8)}`,
+      supplierId: supplier.id,
+      productId: product.id,
+      batchId: batch.id,
+      batchNo: batch.batchNo,
+      qtyReturned: input.qtySmallestUnit,
+      costValue: round2(input.qtySmallestUnit * batch.bonusAdjustedCost),
+      sentDate: createdAt.slice(0, 10),
+      status: "credit_received",
+      creditNoteNo: returnRecord.id,
+      creditAmountReceived: creditAmount,
+      purchaseReturnId: returnRecord.id,
+      ledgerCredited: true,
+      notes:
+        input.notes?.trim() ||
+        `Auto-linked from expiry purchase return (${returnRecord.id})`,
+      createdBy: input.userId,
+      createdAt,
+      updatedAt: createdAt,
+    });
   }
 
   persistStore(store);
@@ -3372,7 +3470,7 @@ export function listControlledDrugRegister(filters?: {
         productBrandName: product?.brandName || entry.productId,
         productGeneric: product?.genericFormula || "",
         productStrength: product?.strength || "",
-        drapSchedule: product?.drapSchedule || "Schedule G",
+        drapSchedule: product?.drapSchedule || "DRAP Controlled",
         createdByName: actor?.name || entry.createdBy,
         createdByRole: actor?.role || "pharmacist",
         parentRefNo: parent?.refNo || null,
@@ -3520,7 +3618,7 @@ export function createControlledCorrectionEntry(input: {
       productBrandName: product.brandName,
       productGeneric: product.genericFormula,
       productStrength: product.strength,
-      drapSchedule: product.drapSchedule || "Schedule G",
+      drapSchedule: product.drapSchedule || "DRAP Controlled",
       createdByName: actor?.name || input.actorUserId,
       createdByRole: actor?.role || "pharmacist",
       parentRefNo: parent.refNo,
@@ -3538,7 +3636,11 @@ export type ReportTypeKey =
   | "stock_valuation"
   | "controlled_register"
   | "supplier_ledger"
-  | "discount_return_void";
+  | "discount_return_void"
+  | "dead_stock"
+  | "top_slow_moving"
+  | "supplier_purchases"
+  | "stock_variance";
 
 function isWithinDateRange(isoTimestamp: string, from?: string, to?: string): boolean {
   const datePart = isoTimestamp.slice(0, 10);
@@ -3549,11 +3651,18 @@ function isWithinDateRange(isoTimestamp: string, from?: string, to?: string): bo
 
 export function generateReportData(
   type: ReportTypeKey,
-  filters: { from?: string; to?: string },
+  filters: { from?: string; to?: string; deadStockDays?: number },
   viewerRole: UserRole
 ): Record<string, unknown> {
   if (type === "profit_margin" && viewerRole !== "owner") {
     throw new Error("FORBIDDEN_PROFIT_REPORT");
+  }
+  if (
+    type === "supplier_purchases" &&
+    viewerRole !== "owner" &&
+    viewerRole !== "pharmacist"
+  ) {
+    throw new Error("FORBIDDEN_SUPPLIER_REPORT");
   }
 
   const store = loadStore();
@@ -3913,7 +4022,7 @@ export function generateReportData(
 
         return {
           productId: p.id,
-          brandName: `${p.brandName} ${p.strength}`.trim(),
+          brandName: formatMedicineLabel(p.brandName, p.strength),
           genericFormula: p.genericFormula,
           category: p.category,
           sellableUnits,
@@ -4010,101 +4119,489 @@ export function generateReportData(
     };
   }
 
-  // 8. discount_return_void
-  const salesInRange = store.sales.filter((s) => isWithinDateRange(s.createdAt, from, to));
-  const returnsInRange = store.saleReturns.filter((r) => isWithinDateRange(r.createdAt, from, to));
-  const overridesInRange = store.auditLogs.filter(
-    (a) =>
-      isWithinDateRange(a.createdAt, from, to) &&
-      (a.action === "SALE_COMPLETED_WITH_OVERRIDE" || Boolean(a.overrideByUserId))
-  );
+  if (type === "discount_return_void") {
+    const salesInRange = store.sales.filter((s) => isWithinDateRange(s.createdAt, from, to));
+    const returnsInRange = store.saleReturns.filter((r) => isWithinDateRange(r.createdAt, from, to));
+    const overridesInRange = store.auditLogs.filter(
+      (a) =>
+        isWithinDateRange(a.createdAt, from, to) &&
+        (a.action === "SALE_COMPLETED_WITH_OVERRIDE" || Boolean(a.overrideByUserId))
+    );
 
-  const userSummaryMap = new Map<
-    string,
-    {
-      userId: string;
-      name: string;
-      role: UserRole;
-      completedBills: number;
-      grossSales: number;
-      itemDiscounts: number;
-      billDiscounts: number;
-      totalDiscounts: number;
-      discountOverridesCount: number;
-      voidedBillsCount: number;
-      voidedAmount: number;
-      returnsProcessedCount: number;
-      returnsAmount: number;
-    }
-  >();
+    const userSummaryMap = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        role: UserRole;
+        completedBills: number;
+        grossSales: number;
+        itemDiscounts: number;
+        billDiscounts: number;
+        totalDiscounts: number;
+        discountOverridesCount: number;
+        voidedBillsCount: number;
+        voidedAmount: number;
+        returnsProcessedCount: number;
+        returnsAmount: number;
+      }
+    >();
 
-  const ensureUserRow = (userId: string) => {
-    const existing = userSummaryMap.get(userId);
-    if (existing) return existing;
-    const u = store.users.find((usr) => usr.id === userId);
-    const created = {
-      userId,
-      name: u?.name || userId,
-      role: u?.role || ("cashier" as UserRole),
-      completedBills: 0,
-      grossSales: 0,
-      itemDiscounts: 0,
-      billDiscounts: 0,
-      totalDiscounts: 0,
-      discountOverridesCount: 0,
-      voidedBillsCount: 0,
-      voidedAmount: 0,
-      returnsProcessedCount: 0,
-      returnsAmount: 0,
+    const ensureUserRow = (userId: string) => {
+      const existing = userSummaryMap.get(userId);
+      if (existing) return existing;
+      const u = store.users.find((usr) => usr.id === userId);
+      const created = {
+        userId,
+        name: u?.name || userId,
+        role: u?.role || ("cashier" as UserRole),
+        completedBills: 0,
+        grossSales: 0,
+        itemDiscounts: 0,
+        billDiscounts: 0,
+        totalDiscounts: 0,
+        discountOverridesCount: 0,
+        voidedBillsCount: 0,
+        voidedAmount: 0,
+        returnsProcessedCount: 0,
+        returnsAmount: 0,
+      };
+      userSummaryMap.set(userId, created);
+      return created;
     };
-    userSummaryMap.set(userId, created);
-    return created;
-  };
 
-  for (const s of salesInRange) {
-    const row = ensureUserRow(s.cashierId);
-    if (s.status === "completed") {
-      row.completedBills += 1;
-      row.grossSales = round2(row.grossSales + s.subtotal);
-      row.itemDiscounts = round2(row.itemDiscounts + s.itemDiscountTotal);
-      row.billDiscounts = round2(row.billDiscounts + s.billDiscountTotal);
-      row.totalDiscounts = round2(row.totalDiscounts + s.discountTotal);
-    } else {
-      row.voidedBillsCount += 1;
-      row.voidedAmount = round2(row.voidedAmount + s.netTotal);
+    for (const s of salesInRange) {
+      const row = ensureUserRow(s.cashierId);
+      if (s.status === "completed") {
+        row.completedBills += 1;
+        row.grossSales = round2(row.grossSales + s.subtotal);
+        row.itemDiscounts = round2(row.itemDiscounts + s.itemDiscountTotal);
+        row.billDiscounts = round2(row.billDiscounts + s.billDiscountTotal);
+        row.totalDiscounts = round2(row.totalDiscounts + s.discountTotal);
+      } else {
+        row.voidedBillsCount += 1;
+        row.voidedAmount = round2(row.voidedAmount + s.netTotal);
+      }
+    }
+
+    for (const ov of overridesInRange) {
+      if (ov.action === "SALE_COMPLETED_WITH_OVERRIDE") {
+        const row = ensureUserRow(ov.userId);
+        row.discountOverridesCount += 1;
+      }
+    }
+
+    for (const r of returnsInRange) {
+      const row = ensureUserRow(r.approvedByUserId);
+      row.returnsProcessedCount += 1;
+      row.returnsAmount = round2(row.returnsAmount + r.refundAmount);
+    }
+
+    const rows = Array.from(userSummaryMap.values()).sort(
+      (a, b) => b.totalDiscounts - a.totalDiscounts
+    );
+
+    return {
+      type,
+      from,
+      to,
+      summary: {
+        totalDiscounts: round2(rows.reduce((s, r) => s + r.totalDiscounts, 0)),
+        totalOverrides: rows.reduce((s, r) => s + r.discountOverridesCount, 0),
+        totalVoidedBills: rows.reduce((s, r) => s + r.voidedBillsCount, 0),
+        totalVoidedAmount: round2(rows.reduce((s, r) => s + r.voidedAmount, 0)),
+        totalReturnsCount: rows.reduce((s, r) => s + r.returnsProcessedCount, 0),
+        totalReturnsAmount: round2(rows.reduce((s, r) => s + r.returnsAmount, 0)),
+      },
+      rows,
+    };
+  }
+
+  // 9. dead_stock (FR-2.9)
+  if (type === "dead_stock") {
+    const deadStockDays =
+      filters.deadStockDays && Number.isFinite(filters.deadStockDays) && filters.deadStockDays >= 1
+        ? Math.floor(filters.deadStockDays)
+        : store.settings.deadStockDays || 60;
+    const now = new Date();
+    const nowMs = now.getTime();
+    const windowCutoffMs = nowMs - deadStockDays * 86400 * 1000;
+
+    // Map latest completed sale date per product
+    const latestSaleMsByProduct = new Map<string, number>();
+    const saleMap = new Map<string, SaleRecord>();
+    for (const s of store.sales) {
+      if (s.status === "completed") saleMap.set(s.id, s);
+    }
+    for (const si of store.saleItems) {
+      const sale = saleMap.get(si.saleId);
+      if (!sale) continue;
+      if (si.qtySmallestUnit - si.returnedSmallestQty <= 0) continue;
+      const ms = new Date(sale.createdAt).getTime();
+      const prev = latestSaleMsByProduct.get(si.productId) ?? 0;
+      if (ms > prev) latestSaleMsByProduct.set(si.productId, ms);
+    }
+
+    const rows = store.products
+      .filter((p) => p.isActive)
+      .map((p) => {
+        const sellableBatches = store.batches.filter(
+          (b) =>
+            b.productId === p.id &&
+            b.qtySmallestUnit > 0 &&
+            getDaysUntilExpiry(b.expiryDate, now) > 0
+        );
+        const sellableStock = sellableBatches.reduce((sum, b) => sum + b.qtySmallestUnit, 0);
+        if (sellableStock <= 0) return null;
+
+        const lastSaleMs = latestSaleMsByProduct.get(p.id) ?? null;
+        if (lastSaleMs !== null && lastSaleMs > windowCutoffMs) {
+          return null; // Sold within deadStockDays window
+        }
+
+        const earliestBatchMs = sellableBatches.reduce((minMs, b) => {
+          const t = new Date(b.createdAt).getTime();
+          return Number.isFinite(t) && t < minMs ? t : minMs;
+        }, new Date(p.createdAt).getTime());
+
+        const daysIdle =
+          lastSaleMs !== null
+            ? Math.max(0, Math.floor((nowMs - lastSaleMs) / 86400000))
+            : Math.max(0, Math.floor((nowMs - earliestBatchMs) / 86400000));
+
+        const mrpValue = round2((sellableStock / Math.max(1, p.boxSize)) * p.mrp);
+        const costValue = isOwner
+          ? round2(
+              sellableBatches.reduce((sum, b) => sum + b.qtySmallestUnit * b.bonusAdjustedCost, 0)
+            )
+          : null;
+
+        const nearestExpiryBatch = [...sellableBatches].sort((a, b) =>
+          a.expiryDate.localeCompare(b.expiryDate)
+        )[0];
+
+        return {
+          productId: p.id,
+          brandName: formatMedicineLabel(p.brandName, p.strength),
+          genericFormula: p.genericFormula,
+          category: p.category,
+          rackLocation: p.rackLocation || "—",
+          sellableStock,
+          packBreakdown: formatPackBreakdown(sellableStock, p),
+          lastSoldDate: lastSaleMs ? new Date(lastSaleMs).toISOString().slice(0, 10) : "Never Sold",
+          daysIdle,
+          neverSold: lastSaleMs === null,
+          nearestBatchId: nearestExpiryBatch?.id || null,
+          nearestExpiryDate: nearestExpiryBatch?.expiryDate || "—",
+          mrpValue,
+          costValue,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .sort((a, b) => b.daysIdle - a.daysIdle || b.mrpValue - a.mrpValue);
+
+    return {
+      type,
+      from,
+      to,
+      deadStockDays,
+      isOwner,
+      summary: {
+        skusCount: rows.length,
+        neverSoldCount: rows.filter((r) => r.neverSold).length,
+        totalUnits: rows.reduce((sum, r) => sum + r.sellableStock, 0),
+        totalMrpValue: round2(rows.reduce((sum, r) => sum + r.mrpValue, 0)),
+        totalCostValue: isOwner
+          ? round2(rows.reduce((sum, r) => sum + (r.costValue ?? 0), 0))
+          : null,
+      },
+      rows,
+    };
+  }
+
+  // 10. top_slow_moving (FR-11.9)
+  if (type === "top_slow_moving") {
+    const completedSales = store.sales.filter(
+      (s) => s.status === "completed" && isWithinDateRange(s.createdAt, from, to)
+    );
+    const saleById = new Map(completedSales.map((s) => [s.id, s]));
+
+    const statsByProduct = new Map<
+      string,
+      {
+        unitsSold: number;
+        billsCount: number;
+        revenue: number;
+        cost: number;
+      }
+    >();
+
+    const billSetsByProduct = new Map<string, Set<string>>();
+
+    for (const si of store.saleItems) {
+      const sale = saleById.get(si.saleId);
+      if (!sale) continue;
+      const effectiveQty = Math.max(0, si.qtySmallestUnit - si.returnedSmallestQty);
+      if (effectiveQty <= 0) continue;
+
+      const afterItem = Math.max(0, sale.subtotal - sale.itemDiscountTotal);
+      const billRatio =
+        afterItem > 0 ? Math.max(0, (afterItem - sale.billDiscountTotal) / afterItem) : 1;
+      const retainedFraction = si.qtySmallestUnit > 0 ? effectiveQty / si.qtySmallestUnit : 1;
+      const itemNetAfterItem = Math.max(0, si.qtySold * si.unitPrice - si.itemDiscount);
+      const revenue = round2(itemNetAfterItem * billRatio * retainedFraction);
+      const cost = round2(effectiveQty * si.costSnapshot);
+
+      const cur = statsByProduct.get(si.productId) || {
+        unitsSold: 0,
+        billsCount: 0,
+        revenue: 0,
+        cost: 0,
+      };
+      cur.unitsSold += effectiveQty;
+      cur.revenue = round2(cur.revenue + revenue);
+      cur.cost = round2(cur.cost + cost);
+
+      const set = billSetsByProduct.get(si.productId) || new Set<string>();
+      set.add(sale.id);
+      billSetsByProduct.set(si.productId, set);
+      cur.billsCount = set.size;
+
+      statsByProduct.set(si.productId, cur);
+    }
+
+    const now = new Date();
+    const allProductRows = store.products
+      .filter((p) => p.isActive)
+      .map((p) => {
+        const st = statsByProduct.get(p.id) || {
+          unitsSold: 0,
+          billsCount: 0,
+          revenue: 0,
+          cost: 0,
+        };
+        const sellableStock = store.batches
+          .filter(
+            (b) =>
+              b.productId === p.id &&
+              b.qtySmallestUnit > 0 &&
+              getDaysUntilExpiry(b.expiryDate, now) > 0
+          )
+          .reduce((sum, b) => sum + b.qtySmallestUnit, 0);
+        const profit = isOwner ? round2(st.revenue - st.cost) : null;
+
+        return {
+          productId: p.id,
+          brandName: formatMedicineLabel(p.brandName, p.strength),
+          genericFormula: p.genericFormula,
+          category: p.category,
+          rackLocation: p.rackLocation || "—",
+          unitsSold: st.unitsSold,
+          billsCount: st.billsCount,
+          revenue: st.revenue,
+          cost: isOwner ? st.cost : null,
+          profit,
+          currentStock: sellableStock,
+          movementBand:
+            st.unitsSold === 0 ? "Zero Sale" : st.unitsSold >= 20 ? "Fast Moving" : "Slow Moving",
+        };
+      });
+
+    const topRows = [...allProductRows]
+      .filter((r) => r.unitsSold > 0)
+      .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
+      .slice(0, 25);
+
+    const slowRows = [...allProductRows]
+      .sort((a, b) => a.unitsSold - b.unitsSold || b.currentStock - a.currentStock)
+      .slice(0, 25);
+
+    return {
+      type,
+      from,
+      to,
+      isOwner,
+      summary: {
+        activeSkus: allProductRows.length,
+        sellingSkusCount: allProductRows.filter((r) => r.unitsSold > 0).length,
+        zeroMovingCount: allProductRows.filter((r) => r.unitsSold === 0).length,
+        totalUnitsSold: allProductRows.reduce((s, r) => s + r.unitsSold, 0),
+        totalRevenue: round2(allProductRows.reduce((s, r) => s + r.revenue, 0)),
+        totalProfit: isOwner
+          ? round2(allProductRows.reduce((s, r) => s + (r.profit ?? 0), 0))
+          : null,
+      },
+      topRows,
+      slowRows,
+      rows: allProductRows.sort((a, b) => b.unitsSold - a.unitsSold),
+    };
+  }
+
+  // 11. supplier_purchases (FR-11.10)
+  if (type === "supplier_purchases") {
+    const purchasesInRange = store.purchases.filter((p) =>
+      isWithinDateRange(p.invoiceDate, from, to)
+    );
+    const returnsInRange = store.purchaseReturns.filter((r) =>
+      isWithinDateRange(r.createdAt, from, to)
+    );
+
+    const rows = store.suppliers
+      .map((sup) => {
+        const supPurchases = purchasesInRange.filter((p) => p.supplierId === sup.id);
+        const supReturns = returnsInRange.filter((r) => r.supplierId === sup.id);
+
+        const grnsCount = supPurchases.length;
+        const subtotal = round2(supPurchases.reduce((s, p) => s + p.subtotal, 0));
+        const tradeDiscount = round2(supPurchases.reduce((s, p) => s + p.tradeDiscount, 0));
+        const taxesTotal = round2(
+          supPurchases.reduce((s, p) => s + p.salesTax + p.advanceTax, 0)
+        );
+        const netPurchased = round2(supPurchases.reduce((s, p) => s + p.netTotal, 0));
+        const paidOnGrns = round2(supPurchases.reduce((s, p) => s + p.paidAmount, 0));
+        const returnsCredit = round2(supReturns.reduce((s, r) => s + r.creditAmount, 0));
+
+        return {
+          supplierId: sup.id,
+          supplierName: sup.name,
+          phone: sup.phone,
+          creditDays: sup.creditDays,
+          grnsCount,
+          subtotal,
+          tradeDiscount,
+          taxesTotal,
+          netPurchased,
+          paidOnGrns,
+          returnsCredit,
+          currentBalance: sup.currentBalance,
+        };
+      })
+      .sort((a, b) => b.netPurchased - a.netPurchased || b.currentBalance - a.currentBalance);
+
+    return {
+      type,
+      from,
+      to,
+      summary: {
+        suppliersCount: rows.length,
+        totalGrns: rows.reduce((s, r) => s + r.grnsCount, 0),
+        totalNetPurchased: round2(rows.reduce((s, r) => s + r.netPurchased, 0)),
+        totalTradeDiscount: round2(rows.reduce((s, r) => s + r.tradeDiscount, 0)),
+        totalTaxes: round2(rows.reduce((s, r) => s + r.taxesTotal, 0)),
+        totalReturnsCredit: round2(rows.reduce((s, r) => s + r.returnsCredit, 0)),
+        totalPayableBalance: round2(
+          rows.reduce((s, r) => s + Math.max(0, r.currentBalance), 0)
+        ),
+      },
+      rows,
+    };
+  }
+
+  // 12. stock_variance (FR-11.11)
+  const varianceRows: Array<{
+    date: string;
+    source: "Stocktake" | "Manual Adjustment";
+    reference: string;
+    productName: string;
+    batchNo: string;
+    oldQty: number;
+    newQty: number;
+    varianceQty: number;
+    costImpact: number | null;
+    reason: string;
+    actorName: string;
+    approvedByName: string;
+  }> = [];
+
+  for (const st of store.stocktakes) {
+    if (st.status !== "approved") continue;
+    const refDate = st.approvedAt || st.createdAt;
+    if (!isWithinDateRange(refDate, from, to)) continue;
+    const creator = store.users.find((u) => u.id === st.createdBy);
+    const approver = st.overrideByUserId
+      ? store.users.find((u) => u.id === st.overrideByUserId)
+      : st.approvedBy
+      ? store.users.find((u) => u.id === st.approvedBy)
+      : undefined;
+
+    const items = store.stocktakeItems.filter(
+      (i) => i.stocktakeId === st.id && i.varianceQty !== 0
+    );
+    for (const item of items) {
+      const prod = store.products.find((p) => p.id === item.productId);
+      const batch = store.batches.find((b) => b.id === item.batchId);
+      const costImpact =
+        isOwner && batch ? round2(item.varianceQty * batch.bonusAdjustedCost) : null;
+
+      varianceRows.push({
+        date: refDate.slice(0, 10),
+        source: "Stocktake",
+        reference: st.sessionNo,
+        productName: prod ? formatMedicineLabel(prod.brandName, prod.strength) : item.productId,
+        batchNo: batch?.batchNo || item.batchId,
+        oldQty: item.systemQty,
+        newQty: item.countedQty,
+        varianceQty: item.varianceQty,
+        costImpact,
+        reason: item.reason || st.notes || "Physical stocktake recount",
+        actorName: creator?.name || st.createdBy,
+        approvedByName: approver?.name || st.approvedBy || "—",
+      });
     }
   }
 
-  for (const ov of overridesInRange) {
-    if (ov.action === "SALE_COMPLETED_WITH_OVERRIDE") {
-      const row = ensureUserRow(ov.userId);
-      row.discountOverridesCount += 1;
-    }
+  for (const log of store.auditLogs) {
+    if (log.action !== "STOCK_ADJUSTMENT") continue;
+    if (!isWithinDateRange(log.createdAt, from, to)) continue;
+
+    const oldVal = (log.oldValue || {}) as Record<string, unknown>;
+    const newVal = (log.newValue || {}) as Record<string, unknown>;
+    const oldQty = Number(oldVal.qtySmallestUnit ?? 0);
+    const newQty = Number(newVal.qtySmallestUnit ?? 0);
+    const varianceQty = newQty - oldQty;
+    const batch = store.batches.find((b) => b.id === log.entityId);
+    const prod = batch
+      ? store.products.find((p) => p.id === batch.productId)
+      : typeof newVal.productId === "string"
+      ? store.products.find((p) => p.id === newVal.productId)
+      : undefined;
+
+    varianceRows.push({
+      date: log.createdAt.slice(0, 10),
+      source: "Manual Adjustment",
+      reference: log.id,
+      productName: prod
+        ? formatMedicineLabel(prod.brandName, prod.strength)
+        : String(newVal.brandName || log.entityId),
+      batchNo: batch?.batchNo || String(newVal.batchNo || log.entityId),
+      oldQty,
+      newQty,
+      varianceQty,
+      costImpact:
+        isOwner && batch ? round2(varianceQty * batch.bonusAdjustedCost) : null,
+      reason: log.reason || String(newVal.reason || "Manual stock adjustment"),
+      actorName: log.username,
+      approvedByName: log.overrideByName || log.username,
+    });
   }
 
-  for (const r of returnsInRange) {
-    const row = ensureUserRow(r.approvedByUserId);
-    row.returnsProcessedCount += 1;
-    row.returnsAmount = round2(row.returnsAmount + r.refundAmount);
-  }
-
-  const rows = Array.from(userSummaryMap.values()).sort(
-    (a, b) => b.totalDiscounts - a.totalDiscounts
-  );
+  varianceRows.sort((a, b) => b.date.localeCompare(a.date));
 
   return {
     type,
     from,
     to,
+    isOwner,
     summary: {
-      totalDiscounts: round2(rows.reduce((s, r) => s + r.totalDiscounts, 0)),
-      totalOverrides: rows.reduce((s, r) => s + r.discountOverridesCount, 0),
-      totalVoidedBills: rows.reduce((s, r) => s + r.voidedBillsCount, 0),
-      totalVoidedAmount: round2(rows.reduce((s, r) => s + r.voidedAmount, 0)),
-      totalReturnsCount: rows.reduce((s, r) => s + r.returnsProcessedCount, 0),
-      totalReturnsAmount: round2(rows.reduce((s, r) => s + r.returnsAmount, 0)),
+      entriesCount: varianceRows.length,
+      stocktakeEntriesCount: varianceRows.filter((r) => r.source === "Stocktake").length,
+      manualEntriesCount: varianceRows.filter((r) => r.source === "Manual Adjustment").length,
+      netVarianceUnits: varianceRows.reduce((s, r) => s + r.varianceQty, 0),
+      netCostImpact: isOwner
+        ? round2(varianceRows.reduce((s, r) => s + (r.costImpact ?? 0), 0))
+        : null,
     },
-    rows,
+    rows: varianceRows,
   };
 }
 
@@ -4376,6 +4873,22 @@ export function restoreFullStoreSnapshot(nextState: StoreState): {
   const sanitized: StoreState = {
     ...nextState,
     backups: Array.isArray(nextState.backups) ? pruneBackupsTo30Days(nextState.backups) : [],
+    stocktakes: Array.isArray(nextState.stocktakes) ? nextState.stocktakes : [],
+    stocktakeItems: Array.isArray(nextState.stocktakeItems) ? nextState.stocktakeItems : [],
+    expiryReturnClaims: Array.isArray(nextState.expiryReturnClaims)
+      ? nextState.expiryReturnClaims.map((c) => ({
+          ...c,
+          ledgerCredited: Boolean(c.ledgerCredited),
+        }))
+      : [],
+    purchaseOrders: Array.isArray(nextState.purchaseOrders) ? nextState.purchaseOrders : [],
+    purchaseOrderItems: Array.isArray(nextState.purchaseOrderItems)
+      ? nextState.purchaseOrderItems.map((item) => ({
+          ...item,
+          orderedQtySmallest:
+            typeof item.orderedQtySmallest === "number" ? item.orderedQtySmallest : 0,
+        }))
+      : [],
   };
   persistStore(sanitized);
   return {
@@ -4386,5 +4899,1097 @@ export function restoreFullStoreSnapshot(nextState: StoreState): {
     controlledEntries: sanitized.controlledDrugRegister.length,
   };
 }
+
+// ============================================================================
+// PHASE 2 (STEP 6): STOCKTAKES, EXPIRY RETURN CLAIMS, SMART REORDER & POs
+// ============================================================================
+
+export interface EnrichedStocktakeItem extends StocktakeItemRecord {
+  productBrandName: string;
+  productStrength: string;
+  baseUnit: string;
+  batchNo: string;
+  expiryDate: string;
+  costImpact: number | null;
+}
+
+export interface EnrichedStocktakeSession extends StocktakeRecord {
+  createdByName: string;
+  approvedByName: string | null;
+  overrideByName: string | null;
+  itemsCount: number;
+  varianceLinesCount: number;
+  totalPositiveVariance: number;
+  totalNegativeVariance: number;
+  netVarianceUnits: number;
+  totalCostImpact: number | null;
+  items: EnrichedStocktakeItem[];
+}
+
+function generateNextSessionNo(existing: StocktakeRecord[]): string {
+  const year = new Date().getUTCFullYear();
+  let maxSeq = 0;
+  for (const s of existing) {
+    const match = s.sessionNo.match(/(\d+)$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `STK-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+export function listStocktakes(viewerRole: UserRole): {
+  sessions: EnrichedStocktakeSession[];
+  activeBatchesCount: number;
+} {
+  const store = loadStore();
+  const isOwner = viewerRole === "owner";
+
+  const sessions: EnrichedStocktakeSession[] = [...store.stocktakes]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((st) => {
+      const creator = store.users.find((u) => u.id === st.createdBy);
+      const approver = st.approvedBy
+        ? store.users.find((u) => u.id === st.approvedBy)
+        : undefined;
+      const overrideUser = st.overrideByUserId
+        ? store.users.find((u) => u.id === st.overrideByUserId)
+        : undefined;
+
+      const rawItems = store.stocktakeItems.filter((i) => i.stocktakeId === st.id);
+      const items: EnrichedStocktakeItem[] = rawItems.map((i) => {
+        const prod = store.products.find((p) => p.id === i.productId);
+        const batch = store.batches.find((b) => b.id === i.batchId);
+        return {
+          ...i,
+          productBrandName: prod?.brandName || i.productId,
+          productStrength: prod?.strength || "",
+          baseUnit: prod?.baseUnit || "unit",
+          batchNo: batch?.batchNo || i.batchId,
+          expiryDate: batch?.expiryDate || "",
+          costImpact:
+            isOwner && batch ? round2(i.varianceQty * batch.bonusAdjustedCost) : null,
+        };
+      });
+
+      const varianceLines = items.filter((i) => i.varianceQty !== 0);
+      const totalPositiveVariance = items
+        .filter((i) => i.varianceQty > 0)
+        .reduce((s, i) => s + i.varianceQty, 0);
+      const totalNegativeVariance = items
+        .filter((i) => i.varianceQty < 0)
+        .reduce((s, i) => s + Math.abs(i.varianceQty), 0);
+      const netVarianceUnits = items.reduce((s, i) => s + i.varianceQty, 0);
+
+      return {
+        ...st,
+        createdByName: creator?.name || st.createdBy,
+        approvedByName: approver?.name || null,
+        overrideByName: overrideUser?.name || null,
+        itemsCount: items.length,
+        varianceLinesCount: varianceLines.length,
+        totalPositiveVariance,
+        totalNegativeVariance,
+        netVarianceUnits,
+        totalCostImpact: isOwner
+          ? round2(items.reduce((s, i) => s + (i.costImpact ?? 0), 0))
+          : null,
+        items,
+      };
+    });
+
+  return {
+    sessions,
+    activeBatchesCount: store.batches.filter((b) => b.qtySmallestUnit > 0).length,
+  };
+}
+
+export function saveStocktakeSession(input: {
+  stocktakeId?: string | null;
+  status?: "draft" | "pending_approval";
+  notes?: string | null;
+  items: Array<{ batchId: string; countedQty: number; reason?: string | null }>;
+  actorUserId: string;
+}): StocktakeRecord {
+  const store = loadStore();
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error("STOCKTAKE_ITEMS_REQUIRED");
+  }
+
+  const createdAt = nowIso();
+  let sessionId = input.stocktakeId?.trim() || "";
+  const existingIdx = sessionId ? store.stocktakes.findIndex((s) => s.id === sessionId) : -1;
+  if (existingIdx >= 0 && store.stocktakes[existingIdx].status === "approved") {
+    throw new Error("STOCKTAKE_ALREADY_APPROVED");
+  }
+
+  const builtItems: StocktakeItemRecord[] = [];
+  for (const raw of input.items) {
+    const batch = store.batches.find((b) => b.id === raw.batchId);
+    if (!batch) throw new Error("BATCH_NOT_FOUND");
+    const countedQty = Math.trunc(raw.countedQty);
+    if (!Number.isInteger(countedQty) || countedQty < 0) {
+      throw new Error("NEGATIVE_STOCK_BLOCKED");
+    }
+    const systemQty = batch.qtySmallestUnit;
+    const varianceQty = countedQty - systemQty;
+    builtItems.push({
+      id: `sti-${crypto.randomUUID().slice(0, 8)}`,
+      stocktakeId: sessionId || "temp",
+      batchId: batch.id,
+      productId: batch.productId,
+      systemQty,
+      countedQty,
+      varianceQty,
+      reason: raw.reason?.trim() || null,
+    });
+  }
+
+  let session: StocktakeRecord;
+  if (existingIdx >= 0) {
+    const prev = store.stocktakes[existingIdx];
+    session = {
+      ...prev,
+      status: input.status || "pending_approval",
+      notes: input.notes?.trim() ?? prev.notes,
+    };
+    store.stocktakes[existingIdx] = session;
+    store.stocktakeItems = store.stocktakeItems.filter((i) => i.stocktakeId !== session.id);
+  } else {
+    sessionId = `stk-${crypto.randomUUID().slice(0, 8)}`;
+    session = {
+      id: sessionId,
+      sessionNo: generateNextSessionNo(store.stocktakes),
+      status: input.status || "pending_approval",
+      createdBy: input.actorUserId,
+      approvedBy: null,
+      overrideByUserId: null,
+      notes: input.notes?.trim() || null,
+      createdAt,
+      approvedAt: null,
+    };
+    store.stocktakes.push(session);
+  }
+
+  for (const item of builtItems) {
+    store.stocktakeItems.push({
+      ...item,
+      stocktakeId: session.id,
+    });
+  }
+
+  persistStore(store);
+  return session;
+}
+
+export function approveStocktakeSession(input: {
+  stocktakeId: string;
+  actorUserId: string;
+  actorRole: UserRole;
+  overrideByUserId?: string | null;
+  notes?: string | null;
+}): {
+  session: StocktakeRecord;
+  adjustments: Array<{
+    productId: string;
+    productBrandName: string;
+    batchId: string;
+    batchNo: string;
+    oldQty: number;
+    newQty: number;
+    varianceQty: number;
+    reason: string | null;
+  }>;
+} {
+  const store = loadStore();
+  const idx = store.stocktakes.findIndex((s) => s.id === input.stocktakeId);
+  if (idx === -1) throw new Error("STOCKTAKE_NOT_FOUND");
+  const session = store.stocktakes[idx];
+  if (session.status === "approved") throw new Error("STOCKTAKE_ALREADY_APPROVED");
+
+  if (input.actorRole !== "owner" && !input.overrideByUserId) {
+    throw new Error("OWNER_PIN_REQUIRED");
+  }
+
+  const items = store.stocktakeItems.filter((i) => i.stocktakeId === session.id);
+  if (items.length === 0) throw new Error("STOCKTAKE_ITEMS_REQUIRED");
+
+  const actor = store.users.find((u) => u.id === input.actorUserId);
+  const approver = input.overrideByUserId
+    ? store.users.find((u) => u.id === input.overrideByUserId)
+    : actor;
+
+  const approvedAt = nowIso();
+  const adjustments: Array<{
+    productId: string;
+    productBrandName: string;
+    batchId: string;
+    batchNo: string;
+    oldQty: number;
+    newQty: number;
+    varianceQty: number;
+    reason: string | null;
+  }> = [];
+
+  for (let i = 0; i < store.stocktakeItems.length; i++) {
+    const item = store.stocktakeItems[i];
+    if (item.stocktakeId !== session.id) continue;
+
+    const batchIdx = store.batches.findIndex((b) => b.id === item.batchId);
+    if (batchIdx === -1) throw new Error("BATCH_NOT_FOUND");
+    const batch = store.batches[batchIdx];
+    const prod = store.products.find((p) => p.id === item.productId);
+
+    if (item.countedQty < 0) {
+      throw new Error("NEGATIVE_STOCK_BLOCKED");
+    }
+
+    const oldQty = batch.qtySmallestUnit;
+    const newQty = item.countedQty;
+    const varianceQty = newQty - oldQty;
+
+    // Update stocktake item snapshot to reflect variance against latest batch qty before approval
+    store.stocktakeItems[i] = {
+      ...item,
+      systemQty: oldQty,
+      varianceQty,
+    };
+
+    if (varianceQty !== 0) {
+      const openingControlledQty = prod?.isControlled
+        ? store.batches
+            .filter((b) => b.productId === prod.id)
+            .reduce((sum, b) => sum + b.qtySmallestUnit, 0)
+        : 0;
+
+      store.batches[batchIdx] = {
+        ...batch,
+        qtySmallestUnit: newQty,
+      };
+
+      if (prod?.isControlled) {
+        store.controlledDrugRegister.push({
+          id: `cdr-${crypto.randomUUID().slice(0, 8)}`,
+          entryDate: approvedAt.slice(0, 10),
+          entryType: "correction",
+          refNo: session.sessionNo,
+          productId: prod.id,
+          batchNo: batch.batchNo,
+          patientName: null,
+          patientCnicOrPhone: null,
+          doctorName: null,
+          prescriptionRef: null,
+          pharmacistLicenseNo: approver?.pharmacistLicenseNo || actor?.pharmacistLicenseNo || null,
+          openingQty: openingControlledQty,
+          inQty: varianceQty > 0 ? varianceQty : 0,
+          outQty: varianceQty < 0 ? Math.abs(varianceQty) : 0,
+          closingQty: openingControlledQty + varianceQty,
+          parentEntryId: null,
+          correctionReason: `Stocktake ${session.sessionNo}: ${item.reason || "Physical recount variance"}`,
+          createdBy: input.actorUserId,
+          createdAt: approvedAt,
+        });
+      }
+
+      adjustments.push({
+        productId: item.productId,
+        productBrandName: prod?.brandName || item.productId,
+        batchId: batch.id,
+        batchNo: batch.batchNo,
+        oldQty,
+        newQty,
+        varianceQty,
+        reason: item.reason,
+      });
+    }
+  }
+
+  const updatedSession: StocktakeRecord = {
+    ...session,
+    status: "approved",
+    approvedBy: input.actorUserId,
+    overrideByUserId: input.overrideByUserId || null,
+    notes: input.notes?.trim() || session.notes,
+    approvedAt,
+  };
+  store.stocktakes[idx] = updatedSession;
+  persistStore(store);
+
+  return { session: updatedSession, adjustments };
+}
+
+export interface EnrichedExpiryClaim extends ExpiryReturnClaimRecord {
+  supplierName: string;
+  productBrandName: string;
+  productStrength: string;
+  baseUnit: string;
+  expiryDate: string;
+  createdByName: string;
+}
+
+export function listExpiryReturnClaims(filters?: {
+  status?: string;
+  supplierId?: string;
+}): {
+  claims: EnrichedExpiryClaim[];
+  summary: {
+    totalCount: number;
+    pendingCreditCount: number;
+    pendingCreditValue: number;
+    creditReceivedCount: number;
+    totalCreditReceived: number;
+    rejectedCount: number;
+  };
+} {
+  const store = loadStore();
+  let rows: EnrichedExpiryClaim[] = [...store.expiryReturnClaims]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((c) => {
+      const sup = store.suppliers.find((s) => s.id === c.supplierId);
+      const prod = store.products.find((p) => p.id === c.productId);
+      const batch = store.batches.find((b) => b.id === c.batchId);
+      const actor = store.users.find((u) => u.id === c.createdBy);
+      return {
+        ...c,
+        supplierName: sup?.name || c.supplierId,
+        productBrandName: prod?.brandName || c.productId,
+        productStrength: prod?.strength || "",
+        baseUnit: prod?.baseUnit || "unit",
+        expiryDate: batch?.expiryDate || "—",
+        createdByName: actor?.name || c.createdBy,
+      };
+    });
+
+  const summary = {
+    totalCount: rows.length,
+    pendingCreditCount: rows.filter((r) => r.status === "pending_credit").length,
+    pendingCreditValue: round2(
+      rows
+        .filter((r) => r.status === "pending_credit")
+        .reduce((s, r) => s + r.costValue, 0)
+    ),
+    creditReceivedCount: rows.filter((r) => r.status === "credit_received").length,
+    totalCreditReceived: round2(
+      rows
+        .filter((r) => r.status === "credit_received")
+        .reduce((s, r) => s + r.creditAmountReceived, 0)
+    ),
+    rejectedCount: rows.filter((r) => r.status === "rejected").length,
+  };
+
+  if (filters?.status && filters.status !== "all") {
+    rows = rows.filter((r) => r.status === filters.status);
+  }
+  if (filters?.supplierId && filters.supplierId !== "all") {
+    rows = rows.filter((r) => r.supplierId === filters.supplierId);
+  }
+
+  return { claims: rows, summary };
+}
+
+export function createExpiryReturnClaim(input: {
+  supplierId: string;
+  batchId: string;
+  qtyReturned: number;
+  sentDate: string;
+  costValue?: number;
+  deductFrom?: "none" | "sellable" | "non_sellable";
+  purchaseReturnId?: string | null;
+  notes?: string | null;
+  actorUserId: string;
+}): ExpiryReturnClaimRecord {
+  const store = loadStore();
+  const supplier = store.suppliers.find((s) => s.id === input.supplierId);
+  if (!supplier) throw new Error("SUPPLIER_NOT_FOUND");
+  const batchIdx = store.batches.findIndex((b) => b.id === input.batchId);
+  if (batchIdx === -1) throw new Error("BATCH_NOT_FOUND");
+  const batch = store.batches[batchIdx];
+  const product = store.products.find((p) => p.id === batch.productId);
+  if (!product) throw new Error("PRODUCT_NOT_FOUND");
+
+  const qtyReturned = Math.trunc(input.qtyReturned);
+  if (!Number.isInteger(qtyReturned) || qtyReturned <= 0) {
+    throw new Error("INVALID_QTY");
+  }
+
+  const linkedPurchaseReturn = input.purchaseReturnId
+    ? store.purchaseReturns.find((pr) => pr.id === input.purchaseReturnId)
+    : undefined;
+
+  const deductFrom = input.deductFrom || "none";
+  if (deductFrom === "sellable") {
+    if (batch.qtySmallestUnit < qtyReturned) throw new Error("NEGATIVE_STOCK_BLOCKED");
+    store.batches[batchIdx] = {
+      ...batch,
+      qtySmallestUnit: batch.qtySmallestUnit - qtyReturned,
+      expiryPlanAction: "return_to_supplier",
+      expiryPlanUpdatedAt: nowIso(),
+    };
+  } else if (deductFrom === "non_sellable") {
+    if (batch.nonSellableQty < qtyReturned) throw new Error("NEGATIVE_STOCK_BLOCKED");
+    store.batches[batchIdx] = {
+      ...batch,
+      nonSellableQty: batch.nonSellableQty - qtyReturned,
+      expiryPlanAction: "return_to_supplier",
+      expiryPlanUpdatedAt: nowIso(),
+    };
+  } else {
+    store.batches[batchIdx] = {
+      ...batch,
+      expiryPlanAction: batch.expiryPlanAction || "return_to_supplier",
+      expiryPlanUpdatedAt: nowIso(),
+    };
+  }
+
+  const now = nowIso();
+  const sentDate = /^\d{4}-\d{2}-\d{2}$/.test(input.sentDate)
+    ? input.sentDate
+    : now.slice(0, 10);
+  const costValue =
+    input.costValue !== undefined && Number.isFinite(input.costValue) && input.costValue >= 0
+      ? round2(input.costValue)
+      : round2(qtyReturned * batch.bonusAdjustedCost);
+
+  const claim: ExpiryReturnClaimRecord = {
+    id: `erc-${crypto.randomUUID().slice(0, 8)}`,
+    supplierId: supplier.id,
+    productId: product.id,
+    batchId: batch.id,
+    batchNo: batch.batchNo,
+    qtyReturned,
+    costValue,
+    sentDate,
+    status: "pending_credit",
+    creditNoteNo: null,
+    creditAmountReceived: 0,
+    purchaseReturnId: linkedPurchaseReturn?.id || input.purchaseReturnId || null,
+    ledgerCredited: Boolean(linkedPurchaseReturn),
+    notes: input.notes?.trim() || null,
+    createdBy: input.actorUserId,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  store.expiryReturnClaims.push(claim);
+  persistStore(store);
+  return claim;
+}
+
+export function updateExpiryReturnClaim(input: {
+  id: string;
+  status: "pending_credit" | "credit_received" | "rejected";
+  creditNoteNo?: string | null;
+  creditAmountReceived?: number;
+  notes?: string | null;
+}): {
+  claim: ExpiryReturnClaimRecord;
+  ledgerPosted: boolean;
+  newSupplierBalance: number | null;
+} {
+  const store = loadStore();
+  const idx = store.expiryReturnClaims.findIndex((c) => c.id === input.id);
+  if (idx === -1) throw new Error("CLAIM_NOT_FOUND");
+  const prev = store.expiryReturnClaims[idx];
+
+  const now = nowIso();
+  const creditAmt =
+    input.creditAmountReceived !== undefined && Number.isFinite(input.creditAmountReceived)
+      ? Math.max(0, round2(input.creditAmountReceived))
+      : prev.creditAmountReceived;
+
+  if (input.status === "credit_received" && creditAmt <= 0) {
+    throw new Error("CREDIT_AMOUNT_REQUIRED");
+  }
+
+  let ledgerPosted = false;
+  let nextLedgerCredited = Boolean(prev.ledgerCredited);
+  let newSupplierBalance: number | null = null;
+
+  if (input.status === "credit_received") {
+    const linkedReturn = prev.purchaseReturnId
+      ? store.purchaseReturns.find((pr) => pr.id === prev.purchaseReturnId)
+      : undefined;
+
+    if (!prev.ledgerCredited && !prev.purchaseReturnId) {
+      const supIdx = store.suppliers.findIndex((s) => s.id === prev.supplierId);
+      if (supIdx >= 0) {
+        const sup = store.suppliers[supIdx];
+        newSupplierBalance = round2(sup.currentBalance - creditAmt);
+        store.suppliers[supIdx] = {
+          ...sup,
+          currentBalance: newSupplierBalance,
+        };
+        store.supplierLedger.push({
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          supplierId: sup.id,
+          entryDate: now.slice(0, 10),
+          entryType: "expiry_claim_credit",
+          refId: prev.id,
+          referenceNo: input.creditNoteNo?.trim() || `${prev.batchNo}-CR`,
+          debit: 0,
+          credit: creditAmt,
+          paymentMethod: null,
+          notes:
+            input.notes?.trim() ||
+            `Expiry return credit note settled for batch ${prev.batchNo}`,
+          createdAt: now,
+        });
+        ledgerPosted = true;
+        nextLedgerCredited = true;
+      }
+    } else {
+      // Already credited via Purchase Return or earlier settlement — adjust ONLY settled difference if non-zero
+      const alreadyCredited = linkedReturn
+        ? linkedReturn.creditAmount
+        : prev.creditAmountReceived;
+      const diff = round2(creditAmt - alreadyCredited);
+      if (diff !== 0) {
+        const supIdx = store.suppliers.findIndex((s) => s.id === prev.supplierId);
+        if (supIdx >= 0) {
+          const sup = store.suppliers[supIdx];
+          newSupplierBalance = round2(sup.currentBalance - diff);
+          store.suppliers[supIdx] = {
+            ...sup,
+            currentBalance: newSupplierBalance,
+          };
+          store.supplierLedger.push({
+            id: `led-${crypto.randomUUID().slice(0, 8)}`,
+            supplierId: sup.id,
+            entryDate: now.slice(0, 10),
+            entryType: "expiry_claim_credit",
+            refId: prev.id,
+            referenceNo: input.creditNoteNo?.trim() || `${prev.batchNo}-CR-ADJ`,
+            debit: diff < 0 ? round2(Math.abs(diff)) : 0,
+            credit: diff > 0 ? diff : 0,
+            paymentMethod: null,
+            notes:
+              input.notes?.trim() ||
+              `Expiry claim settlement difference (${diff > 0 ? "+" : ""}${diff} PKR) vs Purchase Return`,
+            createdAt: now,
+          });
+          ledgerPosted = true;
+        }
+      }
+      nextLedgerCredited = true;
+    }
+  }
+
+  const updated: ExpiryReturnClaimRecord = {
+    ...prev,
+    status: input.status,
+    creditNoteNo:
+      input.creditNoteNo !== undefined ? input.creditNoteNo?.trim() || null : prev.creditNoteNo,
+    creditAmountReceived:
+      input.status === "credit_received"
+        ? creditAmt
+        : input.status === "rejected"
+        ? 0
+        : creditAmt,
+    ledgerCredited: nextLedgerCredited,
+    notes: input.notes !== undefined ? input.notes?.trim() || null : prev.notes,
+    updatedAt: now,
+  };
+
+  store.expiryReturnClaims[idx] = updated;
+  persistStore(store);
+
+  return { claim: updated, ledgerPosted, newSupplierBalance };
+}
+
+export interface SmartReorderProductSuggestion {
+  productId: string;
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  category: string;
+  rackLocation: string | null;
+  baseUnit: string;
+  boxSize: number;
+  stripSize: number;
+  currentSellableStock: number;
+  pendingPoQty: number;
+  soldInPeriod: number;
+  avgDailySale: number;
+  reorderLevel: number;
+  reorderQty: number;
+  calculationSource: "Sales Velocity" | "Reorder Level Fallback";
+  suggestedUnits: number;
+  suggestedBoxes: number;
+  estimatedBoxRate: number;
+  estimatedLineTotal: number;
+  supplierId: string;
+  supplierName: string;
+}
+
+export interface SmartReorderSupplierGroup {
+  supplierId: string;
+  supplierName: string;
+  supplierPhone: string;
+  creditDays: number;
+  itemsCount: number;
+  estimatedTotal: number;
+  items: SmartReorderProductSuggestion[];
+}
+
+export function getSmartReorderSuggestions(): {
+  meta: {
+    periodDays: 30 | 60;
+    targetDays: number;
+    salesHistorySpanDays: number;
+    hasSufficientHistory: boolean;
+    totalSuggestedSkus: number;
+  };
+  supplierGroups: SmartReorderSupplierGroup[];
+  allItems: SmartReorderProductSuggestion[];
+} {
+  const store = loadStore();
+  const periodDays: 30 | 60 = store.settings.reorderSalesPeriodDays === 60 ? 60 : 30;
+  const targetDays = Math.max(1, store.settings.reorderTargetStockDays || 15);
+  const now = new Date();
+  const nowMs = now.getTime();
+  const cutoffMs = nowMs - periodDays * 86400 * 1000;
+
+  const completedSales = store.sales.filter((s) => s.status === "completed");
+  let earliestSaleMs: number | null = null;
+  for (const s of completedSales) {
+    const ms = new Date(s.createdAt).getTime();
+    if (Number.isFinite(ms) && (earliestSaleMs === null || ms < earliestSaleMs)) {
+      earliestSaleMs = ms;
+    }
+  }
+
+  const salesHistorySpanDays =
+    earliestSaleMs !== null ? Math.max(0, Math.floor((nowMs - earliestSaleMs) / 86400000)) : 0;
+  const hasSufficientHistory = earliestSaleMs !== null && salesHistorySpanDays >= 30;
+
+  const saleMap = new Map(completedSales.map((s) => [s.id, s]));
+  const soldInPeriodByProduct = new Map<string, number>();
+
+  for (const si of store.saleItems) {
+    const sale = saleMap.get(si.saleId);
+    if (!sale) continue;
+    const ms = new Date(sale.createdAt).getTime();
+    if (!Number.isFinite(ms) || ms < cutoffMs) continue;
+    const netQty = Math.max(0, si.qtySmallestUnit - si.returnedSmallestQty);
+    soldInPeriodByProduct.set(
+      si.productId,
+      (soldInPeriodByProduct.get(si.productId) ?? 0) + netQty
+    );
+  }
+
+  const pendingPoByProduct = new Map<string, number>();
+  const openPoIds = new Set(
+    store.purchaseOrders
+      .filter((po) => po.status === "draft" || po.status === "sent")
+      .map((po) => po.id)
+  );
+  for (const poi of store.purchaseOrderItems) {
+    if (!openPoIds.has(poi.purchaseOrderId)) continue;
+    const prod = store.products.find((p) => p.id === poi.productId);
+    if (!prod) continue;
+    const mult = getSaleUnitMultiplier(prod, poi.unitLevel);
+    pendingPoByProduct.set(
+      poi.productId,
+      (pendingPoByProduct.get(poi.productId) ?? 0) + poi.orderedQtyPacks * mult
+    );
+  }
+
+  const defaultSupplier = store.suppliers[0];
+  const suggestions: SmartReorderProductSuggestion[] = [];
+
+  for (const p of store.products) {
+    if (!p.isActive) continue;
+
+    const sellableBatches = store.batches.filter(
+      (b) =>
+        b.productId === p.id &&
+        b.qtySmallestUnit > 0 &&
+        getDaysUntilExpiry(b.expiryDate, now) > 0
+    );
+    const currentSellableStock = sellableBatches.reduce((sum, b) => sum + b.qtySmallestUnit, 0);
+    const pendingPoQty = pendingPoByProduct.get(p.id) ?? 0;
+    const soldInPeriod = soldInPeriodByProduct.get(p.id) ?? 0;
+    const avgDailySale = Math.round((soldInPeriod / periodDays) * 1000) / 1000;
+
+    // Resolve preferred supplier & latest box rate
+    const latestBatch = [...store.batches]
+      .filter((b) => b.productId === p.id && b.supplierId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const latestPurchaseItem = [...store.purchaseItems]
+      .filter((pi) => pi.productId === p.id)
+      .reverse()[0];
+    const linkedPurchase = latestPurchaseItem
+      ? store.purchases.find((pur) => pur.id === latestPurchaseItem.purchaseId)
+      : undefined;
+
+    const supplierId =
+      linkedPurchase?.supplierId || latestBatch?.supplierId || defaultSupplier?.id || "sup-mp-01";
+    const supplier = store.suppliers.find((s) => s.id === supplierId) || defaultSupplier;
+
+    const estimatedBoxRate = latestPurchaseItem
+      ? latestPurchaseItem.unitLevel === "box"
+        ? round2(latestPurchaseItem.rate)
+        : round2(latestPurchaseItem.bonusAdjustedCost * Math.max(1, p.boxSize))
+      : latestBatch
+      ? round2(latestBatch.purchaseRate * Math.max(1, p.boxSize))
+      : round2(p.mrp * 0.85);
+
+    let calculationSource: "Sales Velocity" | "Reorder Level Fallback";
+    let suggestedUnits = 0;
+
+    if (hasSufficientHistory && soldInPeriod > 0) {
+      calculationSource = "Sales Velocity";
+      suggestedUnits = Math.max(
+        0,
+        Math.ceil(avgDailySale * targetDays - currentSellableStock - pendingPoQty)
+      );
+    } else {
+      calculationSource = "Reorder Level Fallback";
+      if (currentSellableStock <= p.reorderLevel) {
+        suggestedUnits = Math.max(0, p.reorderQty - pendingPoQty);
+      }
+    }
+
+    if (suggestedUnits <= 0) continue;
+
+    const suggestedBoxes = Math.max(1, Math.ceil(suggestedUnits / Math.max(1, p.boxSize)));
+    const estimatedLineTotal = round2(suggestedBoxes * estimatedBoxRate);
+
+    suggestions.push({
+      productId: p.id,
+      brandName: p.brandName,
+      genericFormula: p.genericFormula,
+      strength: p.strength,
+      category: p.category,
+      rackLocation: p.rackLocation,
+      baseUnit: p.baseUnit,
+      boxSize: p.boxSize,
+      stripSize: p.stripSize,
+      currentSellableStock,
+      pendingPoQty,
+      soldInPeriod,
+      avgDailySale,
+      reorderLevel: p.reorderLevel,
+      reorderQty: p.reorderQty,
+      calculationSource,
+      suggestedUnits,
+      suggestedBoxes,
+      estimatedBoxRate,
+      estimatedLineTotal,
+      supplierId: supplier?.id || supplierId,
+      supplierName: supplier?.name || supplierId,
+    });
+  }
+
+  const groupMap = new Map<string, SmartReorderSupplierGroup>();
+  for (const item of suggestions) {
+    const sup = store.suppliers.find((s) => s.id === item.supplierId);
+    const group = groupMap.get(item.supplierId) || {
+      supplierId: item.supplierId,
+      supplierName: item.supplierName,
+      supplierPhone: sup?.phone || "",
+      creditDays: sup?.creditDays ?? 15,
+      itemsCount: 0,
+      estimatedTotal: 0,
+      items: [],
+    };
+    group.items.push(item);
+    group.itemsCount = group.items.length;
+    group.estimatedTotal = round2(group.estimatedTotal + item.estimatedLineTotal);
+    groupMap.set(item.supplierId, group);
+  }
+
+  const supplierGroups = Array.from(groupMap.values()).sort(
+    (a, b) => b.estimatedTotal - a.estimatedTotal
+  );
+
+  return {
+    meta: {
+      periodDays,
+      targetDays,
+      salesHistorySpanDays,
+      hasSufficientHistory,
+      totalSuggestedSkus: suggestions.length,
+    },
+    supplierGroups,
+    allItems: suggestions,
+  };
+}
+
+export interface EnrichedPurchaseOrderItem extends PurchaseOrderItemRecord {
+  productBrandName: string;
+  productGeneric: string;
+  productStrength: string;
+  boxSize: number;
+  stripSize: number;
+  baseUnit: string;
+  mrp: number;
+  lineTotal: number;
+}
+
+export interface EnrichedPurchaseOrder extends PurchaseOrderRecord {
+  supplierName: string;
+  supplierPhone: string;
+  supplierCreditDays: number;
+  createdByName: string;
+  receivedGrnNo: string | null;
+  items: EnrichedPurchaseOrderItem[];
+}
+
+function generateNextPoNo(existing: PurchaseOrderRecord[]): string {
+  const year = new Date().getUTCFullYear();
+  let maxSeq = 0;
+  for (const po of existing) {
+    const match = po.poNo.match(/(\d+)$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `PO-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+export function listPurchaseOrders(filters?: {
+  status?: string;
+  supplierId?: string;
+}): EnrichedPurchaseOrder[] {
+  const store = loadStore();
+  let rows = [...store.purchaseOrders];
+
+  if (filters?.status && filters.status !== "all") {
+    rows = rows.filter((po) => po.status === filters.status);
+  }
+  if (filters?.supplierId && filters.supplierId !== "all") {
+    rows = rows.filter((po) => po.supplierId === filters.supplierId);
+  }
+
+  return rows
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((po) => {
+      const sup = store.suppliers.find((s) => s.id === po.supplierId);
+      const creator = store.users.find((u) => u.id === po.createdBy);
+      const grn = po.receivedGrnId
+        ? store.purchases.find((p) => p.id === po.receivedGrnId)
+        : undefined;
+
+      const items: EnrichedPurchaseOrderItem[] = store.purchaseOrderItems
+        .filter((i) => i.purchaseOrderId === po.id)
+        .map((i) => {
+          const prod = store.products.find((p) => p.id === i.productId);
+          return {
+            ...i,
+            productBrandName: prod?.brandName || i.productId,
+            productGeneric: prod?.genericFormula || "",
+            productStrength: prod?.strength || "",
+            boxSize: prod?.boxSize || 1,
+            stripSize: prod?.stripSize || 1,
+            baseUnit: prod?.baseUnit || "unit",
+            mrp: prod?.mrp || 0,
+            lineTotal: round2(i.orderedQtyPacks * i.estimatedRate),
+          };
+        });
+
+      return {
+        ...po,
+        supplierName: sup?.name || po.supplierId,
+        supplierPhone: sup?.phone || "",
+        supplierCreditDays: sup?.creditDays ?? 15,
+        createdByName: creator?.name || po.createdBy,
+        receivedGrnNo: grn?.grnNo || null,
+        items,
+      };
+    });
+}
+
+export function createPurchaseOrder(input: {
+  supplierId: string;
+  generatedFromSmartReorder?: boolean;
+  status?: "draft" | "sent";
+  notes?: string | null;
+  items: Array<{
+    productId: string;
+    orderedQtyPacks: number;
+    unitLevel?: "box" | "strip" | "tablet";
+    estimatedRate?: number;
+    avgDailySaleSnapshot?: number;
+  }>;
+  actorUserId: string;
+}): EnrichedPurchaseOrder {
+  const store = loadStore();
+  const supplier = store.suppliers.find((s) => s.id === input.supplierId);
+  if (!supplier) throw new Error("SUPPLIER_NOT_FOUND");
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error("PO_ITEMS_REQUIRED");
+  }
+
+  const now = nowIso();
+  const poId = `po-${crypto.randomUUID().slice(0, 8)}`;
+  const poNo = generateNextPoNo(store.purchaseOrders);
+  const status = input.status === "sent" ? "sent" : "draft";
+
+  let expectedTotal = 0;
+  const createdItems: PurchaseOrderItemRecord[] = [];
+
+  for (const raw of input.items) {
+    const prod = store.products.find((p) => p.id === raw.productId);
+    if (!prod) throw new Error("PRODUCT_NOT_FOUND");
+    const packs = Math.trunc(raw.orderedQtyPacks);
+    if (!Number.isInteger(packs) || packs <= 0) throw new Error("INVALID_PO_QTY");
+    const unitLevel =
+      raw.unitLevel === "strip" || raw.unitLevel === "tablet" ? raw.unitLevel : "box";
+    const rate =
+      raw.estimatedRate !== undefined && Number.isFinite(raw.estimatedRate) && raw.estimatedRate >= 0
+        ? round2(raw.estimatedRate)
+        : round2(prod.mrp * 0.85);
+    expectedTotal = round2(expectedTotal + packs * rate);
+
+    const orderedQtySmallest = packs * getSaleUnitMultiplier(prod, unitLevel);
+
+    createdItems.push({
+      id: `poi-${crypto.randomUUID().slice(0, 8)}`,
+      purchaseOrderId: poId,
+      productId: prod.id,
+      orderedQtyPacks: packs,
+      unitLevel,
+      orderedQtySmallest,
+      estimatedRate: rate,
+      avgDailySaleSnapshot: round2(raw.avgDailySaleSnapshot ?? 0),
+    });
+  }
+
+  const po: PurchaseOrderRecord = {
+    id: poId,
+    poNo,
+    supplierId: supplier.id,
+    status,
+    generatedFromSmartReorder: Boolean(input.generatedFromSmartReorder),
+    expectedTotal,
+    notes: input.notes?.trim() || null,
+    createdBy: input.actorUserId,
+    createdAt: now,
+    sentAt: status === "sent" ? now : null,
+    receivedGrnId: null,
+  };
+
+  store.purchaseOrders.push(po);
+  store.purchaseOrderItems.push(...createdItems);
+  persistStore(store);
+
+  return listPurchaseOrders().find((p) => p.id === po.id)!;
+}
+
+export function updatePurchaseOrderStatus(input: {
+  id: string;
+  status: "draft" | "sent" | "cancelled";
+  notes?: string | null;
+}): EnrichedPurchaseOrder {
+  const store = loadStore();
+  const idx = store.purchaseOrders.findIndex((p) => p.id === input.id);
+  if (idx === -1) throw new Error("PO_NOT_FOUND");
+  const prev = store.purchaseOrders[idx];
+  if (prev.status === "received") {
+    throw new Error("PO_ALREADY_RECEIVED");
+  }
+
+  const now = nowIso();
+  store.purchaseOrders[idx] = {
+    ...prev,
+    status: input.status,
+    sentAt: input.status === "sent" ? prev.sentAt || now : prev.sentAt,
+    notes: input.notes !== undefined ? input.notes?.trim() || null : prev.notes,
+  };
+  persistStore(store);
+  return listPurchaseOrders().find((p) => p.id === prev.id)!;
+}
+
+export function ensureProductBarcodeLabel(input: {
+  productId: string;
+  canGenerate: boolean;
+}): {
+  barcode: string;
+  barcodes: string[];
+  generatedNew: boolean;
+  labelPayload: {
+    shopName: string;
+    productId: string;
+    brandName: string;
+    genericFormula: string;
+    strength: string;
+    rackLocation: string | null;
+    mrp: number;
+    boxPrice: number;
+    stripPrice: number;
+    looseAllowed: boolean;
+    looseUnitPrice: number;
+    stripSize: number;
+    boxSize: number;
+    baseUnit: string;
+  };
+} {
+  const store = loadStore();
+  const prod = store.products.find((p) => p.id === input.productId);
+  if (!prod) throw new Error("PRODUCT_NOT_FOUND");
+
+  const existing = store.productBarcodes
+    .filter((b) => b.productId === prod.id)
+    .map((b) => b.barcode);
+
+  let generatedNew = false;
+  let barcodes = [...existing];
+
+  if (barcodes.length === 0) {
+    if (!input.canGenerate) {
+      throw new Error("BARCODE_GENERATE_FORBIDDEN");
+    }
+
+    const baseCode = `PHM-${prod.id.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 12) || "ITEM"}`;
+    let candidate = baseCode;
+    let seq = 1;
+    const taken = new Set(store.productBarcodes.map((b) => b.barcode.toUpperCase()));
+    while (taken.has(candidate.toUpperCase())) {
+      candidate = `${baseCode}-${seq}`;
+      seq += 1;
+    }
+
+    store.productBarcodes.push({
+      id: `bc-${crypto.randomUUID().slice(0, 8)}`,
+      productId: prod.id,
+      barcode: candidate,
+      isPrimary: true,
+    });
+    persistStore(store);
+    barcodes = [candidate];
+    generatedNew = true;
+  }
+
+  const looseUnitPrice = prod.looseAllowed
+    ? calculateLooseUnitPrice(prod.mrp, prod.boxSize, store.settings.loosePriceRounding)
+    : 0;
+
+  return {
+    barcode: barcodes[0],
+    barcodes,
+    generatedNew,
+    labelPayload: {
+      shopName: store.settings.shopName,
+      productId: prod.id,
+      brandName: prod.brandName,
+      genericFormula: prod.genericFormula,
+      strength: prod.strength,
+      rackLocation: prod.rackLocation,
+      mrp: prod.mrp,
+      boxPrice: prod.boxPrice,
+      stripPrice: prod.stripPrice,
+      looseAllowed: prod.looseAllowed,
+      looseUnitPrice,
+      stripSize: prod.stripSize,
+      boxSize: prod.boxSize,
+      baseUnit: prod.baseUnit,
+    },
+  };
+}
+
+
 
 

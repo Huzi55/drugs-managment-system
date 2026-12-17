@@ -111,6 +111,39 @@ export async function PATCH(req: NextRequest) {
     patch.moduleCreditEnabled = body.moduleCreditEnabled;
   }
 
+  if (body.reorderSalesPeriodDays !== undefined) {
+    const n = Number(body.reorderSalesPeriodDays);
+    if (n !== 30 && n !== 60) {
+      return NextResponse.json(
+        { error: "Reorder sales velocity period must be 30 or 60 days." },
+        { status: 400 }
+      );
+    }
+    patch.reorderSalesPeriodDays = n;
+  }
+
+  if (body.reorderTargetStockDays !== undefined) {
+    const n = Number(body.reorderTargetStockDays);
+    if (!Number.isInteger(n) || n < 3 || n > 90) {
+      return NextResponse.json(
+        { error: "Reorder target stock days must be 3–90." },
+        { status: 400 }
+      );
+    }
+    patch.reorderTargetStockDays = n;
+  }
+
+  if (body.deadStockDays !== undefined) {
+    const n = Number(body.deadStockDays);
+    if (!Number.isInteger(n) || n < 15 || n > 365) {
+      return NextResponse.json(
+        { error: "Dead stock threshold must be 15–365 days." },
+        { status: 400 }
+      );
+    }
+    patch.deadStockDays = n;
+  }
+
   const { previous, updated } = updateSettingsRecord(patch);
 
   // Build diff of changed keys only for clean audit readability

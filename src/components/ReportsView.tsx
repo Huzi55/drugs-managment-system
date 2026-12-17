@@ -69,6 +69,30 @@ const REPORT_TABS: ReportTabDef[] = [
     labelUr: "ڈسکاؤنٹ، واپسی اور وائیڈ",
     visible: () => true,
   },
+  {
+    key: "dead_stock",
+    labelEn: "Dead Stock (P1)",
+    labelUr: "ڈیڈ اسٹاک",
+    visible: () => true,
+  },
+  {
+    key: "top_slow_moving",
+    labelEn: "Top & Slow Moving (P1)",
+    labelUr: "تیز اور سست فروخت",
+    visible: () => true,
+  },
+  {
+    key: "supplier_purchases",
+    labelEn: "Supplier Purchases (P1)",
+    labelUr: "سپلائر خریداری",
+    visible: (role) => role === "owner" || role === "pharmacist",
+  },
+  {
+    key: "stock_variance",
+    labelEn: "Stock Variance (P1)",
+    labelUr: "اسٹاک فرق",
+    visible: () => true,
+  },
 ];
 
 function getTodayIso(): string {
@@ -90,11 +114,18 @@ export function ReportsView() {
   const [activeReport, setActiveReport] = useState<ReportTypeKey>("daily_sales_cash");
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
+  const [deadStockDays, setDeadStockDays] = useState<number>(settings?.deadStockDays || 60);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [reportData, setReportData] = useState<Record<string, any> | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (settings?.deadStockDays) {
+      setDeadStockDays(settings.deadStockDays);
+    }
+  }, [settings?.deadStockDays]);
 
   const role = user?.role || "cashier";
   const isOwner = role === "owner";
@@ -117,10 +148,13 @@ export function ReportsView() {
       params.set("type", typeParam);
       if (fromDate) params.set("from", fromDate);
       if (toDate) params.set("to", toDate);
+      if (typeParam === "dead_stock") {
+        params.set("deadStockDays", String(Math.max(1, Math.floor(deadStockDays || 60))));
+      }
       if (format) params.set("format", format);
       return params.toString();
     },
-    [fromDate, toDate]
+    [deadStockDays, fromDate, toDate]
   );
 
   const loadReport = useCallback(async () => {
@@ -752,66 +786,394 @@ export function ReportsView() {
       );
     }
 
-    // discount_return_void
+    if (activeReport === "discount_return_void") {
+      const rows = (reportData.rows || []) as Array<Record<string, unknown>>;
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <SummaryCard label="Total Discounts" value={pkr(summary.totalDiscounts)} />
+            <SummaryCard label="PIN Overrides" value={String(summary.totalOverrides ?? 0)} />
+            <SummaryCard label="Voided Bills" value={String(summary.totalVoidedBills ?? 0)} />
+            <SummaryCard label="Voided Value" value={pkr(summary.totalVoidedAmount)} />
+            <SummaryCard label="Returns Count" value={String(summary.totalReturnsCount ?? 0)} />
+            <SummaryCard label="Returns Value" value={pkr(summary.totalReturnsAmount)} highlight />
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-300 text-slate-600">
+                  <th className="py-2 pe-3 text-start">Staff Member</th>
+                  <th className="py-2 px-3 text-end">Bills</th>
+                  <th className="py-2 px-3 text-end">Gross Sales</th>
+                  <th className="py-2 px-3 text-end">Item Disc.</th>
+                  <th className="py-2 px-3 text-end">Bill Disc.</th>
+                  <th className="py-2 px-3 text-end">Total Disc.</th>
+                  <th className="py-2 px-3 text-end">Overrides</th>
+                  <th className="py-2 px-3 text-end">Voided</th>
+                  <th className="py-2 ps-3 text-end">Returns</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-6 text-center text-slate-500">
+                      No staff activity recorded in selected date range.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((r) => (
+                    <tr key={String(r.userId)} className="hover:bg-slate-50">
+                      <td className="py-2 pe-3">
+                        <div className="font-medium text-slate-900">{String(r.name)}</div>
+                        <div className="font-mono text-[11px] uppercase text-slate-500">{String(r.role)}</div>
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.completedBills)}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.grossSales))}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.itemDiscounts))}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.billDiscounts))}</td>
+                      <td className="py-2 px-3 text-end font-mono font-semibold tabular-nums">
+                        {pkr(Number(r.totalDiscounts))}
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">
+                        {String(r.discountOverridesCount)}
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono text-red-700 tabular-nums">
+                        {String(r.voidedBillsCount)} ({pkr(Number(r.voidedAmount))})
+                      </td>
+                      <td className="py-2 ps-3 text-end font-mono text-amber-700 tabular-nums">
+                        {String(r.returnsProcessedCount)} ({pkr(Number(r.returnsAmount))})
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === "dead_stock") {
+      const rows = (reportData.rows || []) as Array<Record<string, unknown>>;
+      return (
+        <div className="space-y-5">
+          <div className={`grid grid-cols-2 gap-3 ${isOwner ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+            <SummaryCard
+              label={`Idle SKUs (${String(reportData.deadStockDays ?? deadStockDays)}d+)`}
+              value={`${String(summary.skusCount ?? 0)} (${String(summary.neverSoldCount ?? 0)} never sold)`}
+            />
+            <SummaryCard label="Total Idle Units" value={String(summary.totalUnits ?? 0)} />
+            <SummaryCard label="MRP Value Tied Up" value={pkr(summary.totalMrpValue)} highlight />
+            {isOwner && (
+              <SummaryCard label="Cost Value (Owner)" value={pkr(summary.totalCostValue)} />
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-300 text-slate-600">
+                  <th className="py-2 pe-3 text-start">Medicine &amp; Generic</th>
+                  <th className="py-2 px-3 text-start">Rack</th>
+                  <th className="py-2 px-3 text-start">Sellable Stock</th>
+                  <th className="py-2 px-3 text-start">Last Sold</th>
+                  <th className="py-2 px-3 text-end">Days Idle</th>
+                  <th className="py-2 px-3 text-start">Nearest Expiry</th>
+                  <th className="py-2 px-3 text-end">MRP Value</th>
+                  {isOwner && <th className="py-2 ps-3 text-end">Cost Value</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={isOwner ? 8 : 7} className="py-6 text-center text-slate-500">
+                      No dead stock SKUs exceeding {String(reportData.deadStockDays ?? deadStockDays)} days.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((r) => (
+                    <tr key={String(r.productId)} className="hover:bg-slate-50">
+                      <td className="py-2 pe-3">
+                        <div className="font-medium text-slate-900">{String(r.brandName)}</div>
+                        <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                      </td>
+                      <td className="py-2 px-3 font-mono">{String(r.rackLocation)}</td>
+                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.packBreakdown)}</td>
+                      <td className="py-2 px-3 font-mono">{String(r.lastSoldDate)}</td>
+                      <td className="py-2 px-3 text-end font-mono font-bold text-red-700 tabular-nums">
+                        {String(r.daysIdle)}d
+                      </td>
+                      <td className="py-2 px-3 font-mono">{String(r.nearestExpiryDate)}</td>
+                      <td className="py-2 px-3 text-end font-mono font-semibold tabular-nums">
+                        {pkr(Number(r.mrpValue))}
+                      </td>
+                      {isOwner && (
+                        <td className="py-2 ps-3 text-end font-mono tabular-nums">
+                          {pkr(r.costValue as number | null)}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === "top_slow_moving") {
+      const topRows = (reportData.topRows || []) as Array<Record<string, unknown>>;
+      const slowRows = (reportData.slowRows || []) as Array<Record<string, unknown>>;
+      return (
+        <div className="space-y-6">
+          <div className={`grid grid-cols-2 gap-3 ${isOwner ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
+            <SummaryCard label="Active SKUs" value={String(summary.activeSkus ?? 0)} />
+            <SummaryCard label="Selling SKUs" value={String(summary.sellingSkusCount ?? 0)} />
+            <SummaryCard label="Zero Moving SKUs" value={String(summary.zeroMovingCount ?? 0)} />
+            <SummaryCard label="Revenue" value={pkr(summary.totalRevenue)} highlight />
+            {isOwner && (
+              <SummaryCard label="Gross Profit (Owner)" value={pkr(summary.totalProfit)} />
+            )}
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Top Selling Medicines (Top 25)
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-start text-xs">
+                <thead>
+                  <tr className="border-b border-slate-300 text-slate-600">
+                    <th className="py-2 pe-3 text-start">Medicine</th>
+                    <th className="py-2 px-3 text-start">Rack</th>
+                    <th className="py-2 px-3 text-end">Units Sold</th>
+                    <th className="py-2 px-3 text-end">Bills</th>
+                    <th className="py-2 px-3 text-end">Revenue</th>
+                    {isOwner && <th className="py-2 px-3 text-end">Profit</th>}
+                    <th className="py-2 ps-3 text-end">Stock Left</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {topRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={isOwner ? 7 : 6} className="py-6 text-center text-slate-500">
+                        No completed sales in selected date range.
+                      </td>
+                    </tr>
+                  ) : (
+                    topRows.map((r) => (
+                      <tr key={String(r.productId)} className="hover:bg-slate-50">
+                        <td className="py-2 pe-3">
+                          <div className="font-medium text-slate-900">{String(r.brandName)}</div>
+                          <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                        </td>
+                        <td className="py-2 px-3 font-mono">{String(r.rackLocation)}</td>
+                        <td className="py-2 px-3 text-end font-mono font-bold text-teal-800 tabular-nums">
+                          {String(r.unitsSold)}
+                        </td>
+                        <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.billsCount)}</td>
+                        <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.revenue))}</td>
+                        {isOwner && (
+                          <td className="py-2 px-3 text-end font-mono font-semibold text-emerald-700 tabular-nums">
+                            {pkr(r.profit as number | null)}
+                          </td>
+                        )}
+                        <td className="py-2 ps-3 text-end font-mono tabular-nums">{String(r.currentStock)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Slow &amp; Zero Moving Medicines (Bottom 25)
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-start text-xs">
+                <thead>
+                  <tr className="border-b border-slate-300 text-slate-600">
+                    <th className="py-2 pe-3 text-start">Medicine</th>
+                    <th className="py-2 px-3 text-start">Band</th>
+                    <th className="py-2 px-3 text-end">Units Sold</th>
+                    <th className="py-2 px-3 text-end">Revenue</th>
+                    {isOwner && <th className="py-2 px-3 text-end">Profit</th>}
+                    <th className="py-2 ps-3 text-end">On-Hand Stock</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {slowRows.map((r) => (
+                    <tr key={`slow-${String(r.productId)}`} className="hover:bg-slate-50">
+                      <td className="py-2 pe-3">
+                        <div className="font-medium text-slate-900">{String(r.brandName)}</div>
+                        <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                      </td>
+                      <td className="py-2 px-3">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            String(r.movementBand) === "Zero Sale"
+                              ? "bg-red-50 text-red-700"
+                              : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {String(r.movementBand)}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.unitsSold)}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.revenue))}</td>
+                      {isOwner && (
+                        <td className="py-2 px-3 text-end font-mono tabular-nums">
+                          {pkr(r.profit as number | null)}
+                        </td>
+                      )}
+                      <td className="py-2 ps-3 text-end font-mono font-semibold tabular-nums">
+                        {String(r.currentStock)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === "supplier_purchases") {
+      const rows = (reportData.rows || []) as Array<Record<string, unknown>>;
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <SummaryCard label="GRNs Posted" value={String(summary.totalGrns ?? 0)} />
+            <SummaryCard label="Net Purchased" value={pkr(summary.totalNetPurchased)} highlight />
+            <SummaryCard label="Trade Discounts" value={pkr(summary.totalTradeDiscount)} />
+            <SummaryCard label="Returns Credit" value={pkr(summary.totalReturnsCredit)} />
+            <SummaryCard label="Payable Balance" value={pkr(summary.totalPayableBalance)} />
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-300 text-slate-600">
+                  <th className="py-2 pe-3 text-start">Supplier</th>
+                  <th className="py-2 px-3 text-end">GRNs</th>
+                  <th className="py-2 px-3 text-end">Subtotal</th>
+                  <th className="py-2 px-3 text-end">Trade Disc.</th>
+                  <th className="py-2 px-3 text-end">Taxes</th>
+                  <th className="py-2 px-3 text-end">Net Purchased</th>
+                  <th className="py-2 px-3 text-end">Paid on GRNs</th>
+                  <th className="py-2 px-3 text-end">Returns Credit</th>
+                  <th className="py-2 ps-3 text-end">Current Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr key={String(r.supplierId)} className="hover:bg-slate-50">
+                    <td className="py-2 pe-3">
+                      <div className="font-medium text-slate-900">{String(r.supplierName)}</div>
+                      <div className="font-mono text-[11px] text-slate-500">
+                        {String(r.phone)} · {String(r.creditDays)}d
+                      </div>
+                    </td>
+                    <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.grnsCount)}</td>
+                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.subtotal))}</td>
+                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.tradeDiscount))}</td>
+                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.taxesTotal))}</td>
+                    <td className="py-2 px-3 text-end font-mono font-semibold tabular-nums">
+                      {pkr(Number(r.netPurchased))}
+                    </td>
+                    <td className="py-2 px-3 text-end font-mono text-emerald-700 tabular-nums">
+                      {pkr(Number(r.paidOnGrns))}
+                    </td>
+                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.returnsCredit))}</td>
+                    <td className="py-2 ps-3 text-end font-mono font-bold tabular-nums">
+                      {pkr(Number(r.currentBalance))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    // stock_variance
     const rows = (reportData.rows || []) as Array<Record<string, unknown>>;
     return (
       <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <SummaryCard label="Total Discounts" value={pkr(summary.totalDiscounts)} />
-          <SummaryCard label="PIN Overrides" value={String(summary.totalOverrides ?? 0)} />
-          <SummaryCard label="Voided Bills" value={String(summary.totalVoidedBills ?? 0)} />
-          <SummaryCard label="Voided Value" value={pkr(summary.totalVoidedAmount)} />
-          <SummaryCard label="Returns Count" value={String(summary.totalReturnsCount ?? 0)} />
-          <SummaryCard label="Returns Value" value={pkr(summary.totalReturnsAmount)} highlight />
+        <div className={`grid grid-cols-2 gap-3 ${isOwner ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
+          <SummaryCard label="Variance Entries" value={String(summary.entriesCount ?? 0)} />
+          <SummaryCard label="From Stocktakes" value={String(summary.stocktakeEntriesCount ?? 0)} />
+          <SummaryCard label="Manual Adjustments" value={String(summary.manualEntriesCount ?? 0)} />
+          <SummaryCard label="Net Variance Units" value={String(summary.netVarianceUnits ?? 0)} highlight />
+          {isOwner && (
+            <SummaryCard label="Net Cost Impact (Owner)" value={pkr(summary.netCostImpact)} />
+          )}
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-start text-xs">
             <thead>
               <tr className="border-b border-slate-300 text-slate-600">
-                <th className="py-2 pe-3 text-start">Staff Member</th>
-                <th className="py-2 px-3 text-end">Bills</th>
-                <th className="py-2 px-3 text-end">Gross Sales</th>
-                <th className="py-2 px-3 text-end">Item Disc.</th>
-                <th className="py-2 px-3 text-end">Bill Disc.</th>
-                <th className="py-2 px-3 text-end">Total Disc.</th>
-                <th className="py-2 px-3 text-end">Overrides</th>
-                <th className="py-2 px-3 text-end">Voided</th>
-                <th className="py-2 ps-3 text-end">Returns</th>
+                <th className="py-2 pe-3 text-start">Date &amp; Source</th>
+                <th className="py-2 px-3 text-start">Reference</th>
+                <th className="py-2 px-3 text-start">Medicine &amp; Batch</th>
+                <th className="py-2 px-3 text-end">Old</th>
+                <th className="py-2 px-3 text-end">New</th>
+                <th className="py-2 px-3 text-end">Variance</th>
+                {isOwner && <th className="py-2 px-3 text-end">Cost Impact</th>}
+                <th className="py-2 px-3 text-start">Actor / Approver</th>
+                <th className="py-2 ps-3 text-start">Reason</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-6 text-center text-slate-500">
-                    No staff activity recorded in selected date range.
+                  <td colSpan={isOwner ? 9 : 8} className="py-6 text-center text-slate-500">
+                    No stocktake or manual variance adjustments in selected date range.
                   </td>
                 </tr>
               ) : (
-                rows.map((r) => (
-                  <tr key={String(r.userId)} className="hover:bg-slate-50">
-                    <td className="py-2 pe-3">
-                      <div className="font-medium text-slate-900">{String(r.name)}</div>
-                      <div className="font-mono text-[11px] uppercase text-slate-500">{String(r.role)}</div>
-                    </td>
-                    <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.completedBills)}</td>
-                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.grossSales))}</td>
-                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.itemDiscounts))}</td>
-                    <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.billDiscounts))}</td>
-                    <td className="py-2 px-3 text-end font-mono font-semibold tabular-nums">
-                      {pkr(Number(r.totalDiscounts))}
-                    </td>
-                    <td className="py-2 px-3 text-end font-mono tabular-nums">
-                      {String(r.discountOverridesCount)}
-                    </td>
-                    <td className="py-2 px-3 text-end font-mono text-red-700 tabular-nums">
-                      {String(r.voidedBillsCount)} ({pkr(Number(r.voidedAmount))})
-                    </td>
-                    <td className="py-2 ps-3 text-end font-mono text-amber-700 tabular-nums">
-                      {String(r.returnsProcessedCount)} ({pkr(Number(r.returnsAmount))})
-                    </td>
-                  </tr>
-                ))
+                rows.map((r, idx) => {
+                  const v = Number(r.varianceQty ?? 0);
+                  return (
+                    <tr key={`${String(r.reference)}-${String(r.batchNo)}-${idx}`} className="hover:bg-slate-50">
+                      <td className="py-2 pe-3 font-mono text-[11px]">
+                        <div>{String(r.date)}</div>
+                        <div className="text-slate-500">{String(r.source)}</div>
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.reference)}</td>
+                      <td className="py-2 px-3">
+                        <div className="font-medium text-slate-900">{String(r.productName)}</div>
+                        <div className="font-mono text-[11px] text-slate-500">B: {String(r.batchNo)}</div>
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.oldQty)}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.newQty)}</td>
+                      <td
+                        className={`py-2 px-3 text-end font-mono font-bold tabular-nums ${
+                          v > 0 ? "text-emerald-700" : v < 0 ? "text-red-700" : "text-slate-500"
+                        }`}
+                      >
+                        {v > 0 ? `+${v}` : v}
+                      </td>
+                      {isOwner && (
+                        <td className="py-2 px-3 text-end font-mono tabular-nums">
+                          {pkr(r.costImpact as number | null)}
+                        </td>
+                      )}
+                      <td className="py-2 px-3 text-[11px]">
+                        <div>{String(r.actorName)}</div>
+                        <div className="text-slate-500">App: {String(r.approvedByName)}</div>
+                      </td>
+                      <td className="py-2 ps-3 text-slate-600">{String(r.reason)}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -915,6 +1277,37 @@ export function ReportsView() {
               className="mt-1 rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs focus:border-teal-700 focus:outline-none"
             />
           </div>
+          {activeReport === "dead_stock" && (
+            <div className="flex flex-wrap items-end gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-500">
+                  Idle Days
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={deadStockDays}
+                  onChange={(e) => setDeadStockDays(Number(e.target.value) || 60)}
+                  className="mt-1 w-20 rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              {[30, 60, 90].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDeadStockDays(d)}
+                  className={`rounded border px-2.5 py-1.5 text-xs font-semibold ${
+                    deadStockDays === d
+                      ? "border-teal-700 bg-teal-700 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {d}d
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

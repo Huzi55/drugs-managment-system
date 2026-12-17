@@ -21,6 +21,10 @@ const VALID_REPORT_TYPES: ReportTypeKey[] = [
   "controlled_register",
   "supplier_ledger",
   "discount_return_void",
+  "dead_stock",
+  "top_slow_moving",
+  "supplier_purchases",
+  "stock_variance",
 ];
 
 export async function GET(req: NextRequest) {
@@ -32,6 +36,8 @@ export async function GET(req: NextRequest) {
   const type = searchParams.get("type") || "daily_sales_cash";
   const from = searchParams.get("from") || undefined;
   const to = searchParams.get("to") || undefined;
+  const deadStockDaysParam = searchParams.get("deadStockDays");
+  const deadStockDays = deadStockDaysParam ? Number(deadStockDaysParam) : undefined;
   const format = searchParams.get("format") || "json";
 
   if (type === "full_data_export") {
@@ -75,15 +81,19 @@ export async function GET(req: NextRequest) {
       { status: 403 }
     );
   }
-  if (reportType === "supplier_ledger" && role !== "owner" && role !== "pharmacist") {
+  if (
+    (reportType === "supplier_ledger" || reportType === "supplier_purchases") &&
+    role !== "owner" &&
+    role !== "pharmacist"
+  ) {
     return NextResponse.json(
-      { error: "Supplier Ledger report is restricted to Owner and Pharmacist." },
+      { error: "Supplier reports are restricted to Owner and Pharmacist." },
       { status: 403 }
     );
   }
 
   try {
-    const data = generateReportData(reportType, { from, to }, role);
+    const data = generateReportData(reportType, { from, to, deadStockDays }, role);
 
     if (format === "xlsx") {
       const buffer =

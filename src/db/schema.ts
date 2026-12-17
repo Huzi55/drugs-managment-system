@@ -76,6 +76,9 @@ export const settings = sqliteTable("settings", {
     .notNull()
     .default(false),
   moduleCreditEnabled: integer("module_credit_enabled", { mode: "boolean" }).notNull().default(false),
+  reorderSalesPeriodDays: integer("reorder_sales_period_days").notNull().default(30),
+  reorderTargetStockDays: integer("reorder_target_stock_days").notNull().default(15),
+  deadStockDays: integer("dead_stock_days").notNull().default(60),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -249,7 +252,7 @@ export const supplierLedger = sqliteTable("supplier_ledger", {
     .notNull()
     .references(() => suppliers.id),
   entryDate: text("entry_date").notNull(),
-  entryType: text("entry_type").$type<"purchase" | "payment" | "purchase_return" | "opening">().notNull(),
+  entryType: text("entry_type").$type<"purchase" | "payment" | "purchase_return" | "expiry_claim_credit" | "opening">().notNull(),
   refId: text("ref_id"),
   referenceNo: text("reference_no"),
   debit: real("debit").notNull().default(0),
@@ -441,6 +444,113 @@ export const backups = sqliteTable("backups", {
 });
 
 // ============================================================================
+// 6. PHASE 2 (STEP 6): STOCKTAKES, EXPIRY RETURN CLAIMS & PURCHASE ORDERS
+// ============================================================================
+
+export const stocktakes = sqliteTable("stocktakes", {
+  id: text("id").primaryKey(),
+  sessionNo: text("session_no").notNull().unique(),
+  status: text("status")
+    .$type<"draft" | "pending_approval" | "approved">()
+    .notNull()
+    .default("draft"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  approvedBy: text("approved_by").references(() => users.id),
+  overrideByUserId: text("override_by_user_id").references(() => users.id),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  approvedAt: text("approved_at"),
+});
+
+export const stocktakeItems = sqliteTable("stocktake_items", {
+  id: text("id").primaryKey(),
+  stocktakeId: text("stocktake_id")
+    .notNull()
+    .references(() => stocktakes.id),
+  batchId: text("batch_id")
+    .notNull()
+    .references(() => batches.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  systemQty: integer("system_qty").notNull(),
+  countedQty: integer("counted_qty").notNull(),
+  varianceQty: integer("variance_qty").notNull(),
+  reason: text("reason"),
+});
+
+export const expiryReturnClaims = sqliteTable("expiry_return_claims", {
+  id: text("id").primaryKey(),
+  supplierId: text("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  batchId: text("batch_id")
+    .notNull()
+    .references(() => batches.id),
+  batchNo: text("batch_no").notNull(),
+  qtyReturned: integer("qty_returned").notNull(),
+  costValue: real("cost_value").notNull(),
+  sentDate: text("sent_date").notNull(),
+  status: text("status")
+    .$type<"pending_credit" | "credit_received" | "rejected">()
+    .notNull()
+    .default("pending_credit"),
+  creditNoteNo: text("credit_note_no"),
+  creditAmountReceived: real("credit_amount_received").notNull().default(0),
+  purchaseReturnId: text("purchase_return_id"),
+  ledgerCredited: integer("ledger_credited", { mode: "boolean" }).notNull().default(false),
+  notes: text("notes"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const purchaseOrders = sqliteTable("purchase_orders", {
+  id: text("id").primaryKey(),
+  poNo: text("po_no").notNull().unique(),
+  supplierId: text("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  status: text("status")
+    .$type<"draft" | "sent" | "received" | "cancelled">()
+    .notNull()
+    .default("draft"),
+  generatedFromSmartReorder: integer("generated_from_smart_reorder", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  expectedTotal: real("expected_total").notNull().default(0),
+  notes: text("notes"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  sentAt: text("sent_at"),
+  receivedGrnId: text("received_grn_id"),
+});
+
+export const purchaseOrderItems = sqliteTable("purchase_order_items", {
+  id: text("id").primaryKey(),
+  purchaseOrderId: text("purchase_order_id")
+    .notNull()
+    .references(() => purchaseOrders.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  orderedQtyPacks: integer("ordered_qty_packs").notNull(),
+  unitLevel: text("unit_level").$type<"box" | "strip" | "tablet">().notNull().default("box"),
+  orderedQtySmallest: integer("ordered_qty_smallest").notNull().default(0),
+  estimatedRate: real("estimated_rate").notNull().default(0),
+  avgDailySaleSnapshot: real("avg_daily_sale_snapshot").notNull().default(0),
+});
+
+// ============================================================================
 // INFERRED TYPES FOR ADAPTERS & SERVICES
 // ============================================================================
 
@@ -467,3 +577,8 @@ export type SaleReturnRecord = typeof saleReturns.$inferSelect;
 export type SaleReturnItemRecord = typeof saleReturnItems.$inferSelect;
 export type ControlledDrugRegisterRecord = typeof controlledDrugRegister.$inferSelect;
 export type BackupRecord = typeof backups.$inferSelect;
+export type StocktakeRecord = typeof stocktakes.$inferSelect;
+export type StocktakeItemRecord = typeof stocktakeItems.$inferSelect;
+export type ExpiryReturnClaimRecord = typeof expiryReturnClaims.$inferSelect;
+export type PurchaseOrderRecord = typeof purchaseOrders.$inferSelect;
+export type PurchaseOrderItemRecord = typeof purchaseOrderItems.$inferSelect;
