@@ -10,11 +10,12 @@ interface OwnerPinModalProps {
   entityType?: string;
   entityId?: string;
   onClose: () => void;
-  onApproved: (result: {
+  onApproved?: (result: {
     overrideBy: { id: string; name: string; username: string };
     auditLogId: string;
     reason: string;
   }) => void;
+  onVerifyWithPin?: (pin: string, reason: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export function OwnerPinModal({
@@ -24,6 +25,7 @@ export function OwnerPinModal({
   entityId,
   onClose,
   onApproved,
+  onVerifyWithPin,
 }: OwnerPinModalProps) {
   const { apiFetch, t } = useAppSession();
   const [pin, setPin] = useState("");
@@ -44,6 +46,19 @@ export function OwnerPinModal({
 
     setSubmitting(true);
     try {
+      if (onVerifyWithPin) {
+        const customResult = await onVerifyWithPin(pin.trim(), reason.trim());
+        if (!customResult.ok) {
+          setError(customResult.error || t.pinModal.invalidPin);
+          setSubmitting(false);
+          return;
+        }
+        setPin("");
+        setReason("");
+        setSubmitting(false);
+        return;
+      }
+
       const res = await apiFetch("/api/auth/verify-pin", {
         method: "POST",
         body: JSON.stringify({
@@ -65,7 +80,7 @@ export function OwnerPinModal({
       setPin("");
       setReason("");
       setSubmitting(false);
-      onApproved({
+      onApproved?.({
         overrideBy: data.overrideBy,
         auditLogId: data.auditLogId,
         reason: cleanReason,

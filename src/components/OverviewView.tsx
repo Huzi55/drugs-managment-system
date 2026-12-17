@@ -1,16 +1,51 @@
 "use client";
 
-import React, { useState } from "react";
-import { Check, KeyRound, Lock, ShieldAlert } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { AlertTriangle, Check, KeyRound, Lock, Package, ShieldAlert } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { OwnerPinModal } from "@/components/OwnerPinModal";
+import type { InventoryTab } from "@/components/InventoryView";
 import { PERMISSION_MATRIX_DEFINITIONS } from "@/lib/permissions";
 import { formatPKR } from "@/lib/currency";
 
-export function OverviewView() {
-  const { user, settings, can, language, t } = useAppSession();
+interface OverviewMetrics {
+  totalActiveSkus: number;
+  lowStockCount: number;
+  near15dCount: number;
+  urgent7dCount: number;
+  expiredCount: number;
+}
+
+interface OverviewViewProps {
+  onNavigate?: (section: "products" | "inventory", inventoryTab?: InventoryTab) => void;
+}
+
+export function OverviewView({ onNavigate }: OverviewViewProps) {
+  const { user, settings, can, apiFetch, language, t } = useAppSession();
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [lastOverrideNotice, setLastOverrideNotice] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<OverviewMetrics | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadMetrics() {
+      try {
+        const res = await apiFetch("/api/batches?includeOverview=1");
+        if (res.ok && active) {
+          const data = await res.json();
+          setMetrics(data.overviewMetrics || null);
+        }
+      } catch {
+        // Non-blocking overview metrics fetch
+      }
+    }
+    if (user) {
+      void loadMetrics();
+    }
+    return () => {
+      active = false;
+    };
+  }, [apiFetch, user]);
 
   if (!user || !settings) return null;
 
@@ -38,6 +73,79 @@ export function OverviewView() {
         </div>
       )}
 
+      {/* Live Step 2 Inventory & Expiry KPI Strip */}
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <button
+          type="button"
+          onClick={() => onNavigate?.("products")}
+          className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-teal-700"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>{t.overviewCounts.activeSkus}</span>
+            <Package className="h-4 w-4 text-teal-700" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            {metrics ? metrics.totalActiveSkus : "—"}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate?.("inventory", "low_stock")}
+          className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-amber-400"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>{t.overviewCounts.lowStock}</span>
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold text-amber-700 tabular-nums">
+            {metrics ? metrics.lowStockCount : "—"}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate?.("inventory", "alerts")}
+          className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-amber-400"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>{t.overviewCounts.nearExpiry15}</span>
+            <AlertTriangle className="h-4 w-4 text-amber-600" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold text-amber-700 tabular-nums">
+            {metrics ? metrics.near15dCount : "—"}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate?.("inventory", "expiry_plan")}
+          className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-red-400"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>{t.overviewCounts.urgentExpiry7}</span>
+            <ShieldAlert className="h-4 w-4 text-red-600" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold text-red-700 tabular-nums">
+            {metrics ? metrics.urgent7dCount : "—"}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate?.("inventory", "alerts")}
+          className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-red-400"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>{t.overviewCounts.expiredBlocked}</span>
+            <Lock className="h-4 w-4 text-red-600" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold text-red-700 tabular-nums">
+            {metrics ? metrics.expiredCount : "—"}
+          </div>
+        </button>
+      </div>
+
       {/* Flat 2-column summary surface */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-white p-6">
@@ -49,7 +157,9 @@ export function OverviewView() {
             </div>
             <div className="flex items-center justify-between gap-4 py-2.5">
               <dt className="text-slate-500">{t.overview.licenseNo}</dt>
-              <dd className="font-mono text-xs font-medium text-slate-900">{settings.drugSaleLicenseNo}</dd>
+              <dd className="font-mono text-xs font-medium text-slate-900">
+                {settings.drugSaleLicenseNo}
+              </dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-2.5">
               <dt className="text-slate-500">{t.settings.phone}</dt>
@@ -74,8 +184,8 @@ export function OverviewView() {
             <div className="flex items-center justify-between gap-4 py-2.5">
               <dt className="text-slate-500">{t.overview.expiryWindows}</dt>
               <dd className="font-mono text-xs font-medium text-slate-900 tabular-nums">
-                {settings.primaryExpiryAlertDays} {t.overview.daysUnit} / {settings.followupExpiryAlertDays}{" "}
-                {t.overview.daysUnit}
+                {settings.primaryExpiryAlertDays} {t.overview.daysUnit} /{" "}
+                {settings.followupExpiryAlertDays} {t.overview.daysUnit}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-2.5">
@@ -95,8 +205,8 @@ export function OverviewView() {
               <dt className="text-slate-500">{t.overview.p2Hooks}</dt>
               <dd className="text-xs text-slate-700">
                 FBR: {settings.moduleFbrEnabled ? t.overview.enabled : t.overview.disabled} · Rx:{" "}
-                {settings.modulePrescriptionEnabled ? t.overview.enabled : t.overview.disabled} · Credit:{" "}
-                {settings.moduleCreditEnabled ? t.overview.enabled : t.overview.disabled}
+                {settings.modulePrescriptionEnabled ? t.overview.enabled : t.overview.disabled} ·
+                Credit: {settings.moduleCreditEnabled ? t.overview.enabled : t.overview.disabled}
               </dd>
             </div>
           </dl>

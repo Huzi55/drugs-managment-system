@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { OverviewView } from "@/components/OverviewView";
+import { ProductsView } from "@/components/ProductsView";
+import { InventoryView, type InventoryTab } from "@/components/InventoryView";
 import { UsersPermissionsView } from "@/components/UsersPermissionsView";
 import { SettingsView } from "@/components/SettingsView";
 import { AuditLogView } from "@/components/AuditLogView";
@@ -28,11 +30,11 @@ import { UpcomingModuleView } from "@/components/UpcomingModuleView";
 
 export type NavSectionKey =
   | "overview"
+  | "products"
+  | "inventory"
   | "users"
   | "settings"
   | "auditLog"
-  | "products"
-  | "inventory"
   | "purchases"
   | "pos"
   | "controlled"
@@ -40,11 +42,9 @@ export type NavSectionKey =
   | "reports";
 
 const UPCOMING_TABLES: Record<
-  Exclude<NavSectionKey, "overview" | "users" | "settings" | "auditLog">,
+  Exclude<NavSectionKey, "overview" | "products" | "inventory" | "users" | "settings" | "auditLog">,
   string[]
 > = {
-  products: ["products", "product_barcodes", "price_history"],
-  inventory: ["batches", "products", "settings"],
   purchases: ["suppliers", "purchases", "purchase_items", "supplier_ledger"],
   pos: ["sales", "sale_items", "payments", "sale_returns", "sale_return_items", "customers"],
   controlled: ["controlled_drug_register", "products", "users"],
@@ -55,6 +55,7 @@ const UPCOMING_TABLES: Record<
 export function WorkspaceShell() {
   const { user, settings, can, t, toggleLanguage, logout, expiresAt } = useAppSession();
   const [activeNav, setActiveNav] = useState<NavSectionKey>("overview");
+  const [inventoryTab, setInventoryTab] = useState<InventoryTab>("all");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
 
@@ -82,18 +83,18 @@ export function WorkspaceShell() {
     visible: boolean;
   }> = [
     { key: "overview", label: t.nav.overview, icon: LayoutDashboard, visible: true },
+    { key: "products", label: t.nav.products, icon: Pill, visible: true },
+    { key: "inventory", label: t.nav.inventory, icon: Package, visible: true },
     { key: "users", label: t.nav.users, icon: Users, visible: isAdmin },
     { key: "settings", label: t.nav.settings, icon: Settings, visible: isAdmin },
     { key: "auditLog", label: t.nav.auditLog, icon: ClipboardList, visible: isAdmin },
   ];
 
   const upcomingNavItems: Array<{
-    key: Exclude<NavSectionKey, "overview" | "users" | "settings" | "auditLog">;
+    key: Exclude<NavSectionKey, "overview" | "products" | "inventory" | "users" | "settings" | "auditLog">;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { key: "products", label: t.nav.products, icon: Pill },
-    { key: "inventory", label: t.nav.inventory, icon: Package },
     { key: "purchases", label: t.nav.purchases, icon: Truck },
     { key: "pos", label: t.nav.pos, icon: Receipt },
     { key: "controlled", label: t.nav.controlled, icon: ShieldAlert },
@@ -109,7 +110,18 @@ export function WorkspaceShell() {
   function renderContent() {
     switch (activeNav) {
       case "overview":
-        return <OverviewView />;
+        return (
+          <OverviewView
+            onNavigate={(section, tab) => {
+              if (tab) setInventoryTab(tab);
+              setActiveNav(section);
+            }}
+          />
+        );
+      case "products":
+        return <ProductsView />;
+      case "inventory":
+        return <InventoryView initialTab={inventoryTab} />;
       case "users":
         return <UsersPermissionsView />;
       case "settings":

@@ -4,11 +4,28 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import type {
   AuditLogRecord,
+  BatchRecord,
+  ExpiryPlanAction,
+  PriceHistoryRecord,
+  ProductBarcodeRecord,
+  ProductRecord,
   RolePermissionRecord,
   SettingsRecord,
+  SupplierRecord,
   UserRecord,
   UserRole,
 } from "@/db/schema";
+import { createStep2SeedData } from "@/db/seed";
+import { calculateLooseUnitPrice } from "@/lib/currency";
+import {
+  formatPackBreakdown,
+  getDaysUntilExpiry,
+  getExpiryStatus,
+  getFefoBatches,
+  isDosageFormLooseLocked,
+  suggestExpiryPlanAction,
+  type ExpiryStatus,
+} from "@/lib/inventory";
 import {
   DEFAULT_ROLE_PERMISSIONS,
   isPermissionLocked,
@@ -21,11 +38,58 @@ export interface StoreState {
   rolePermissions: RolePermissionRecord[];
   settings: SettingsRecord;
   auditLogs: AuditLogRecord[];
+  suppliers: SupplierRecord[];
+  products: ProductRecord[];
+  productBarcodes: ProductBarcodeRecord[];
+  batches: BatchRecord[];
+  priceHistory: PriceHistoryRecord[];
 }
 
 export type PublicUser = Omit<UserRecord, "passwordHash" | "pinHash"> & {
   hasPinConfigured: boolean;
 };
+
+export interface SubstituteSummary {
+  id: string;
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  manufacturer: string;
+  mrp: number;
+  boxPrice: number;
+  stripPrice: number;
+  looseUnitPrice: number;
+  sellableStock: number;
+}
+
+export interface EnrichedProduct extends ProductRecord {
+  barcodes: string[];
+  sellableStock: number;
+  nonSellableStock: number;
+  expiredStock: number;
+  looseUnitPrice: number;
+  isLowStock: boolean;
+  packBreakdown: string;
+  batchesCount: number;
+  substitutes: SubstituteSummary[];
+}
+
+export interface EnrichedBatch extends BatchRecord {
+  productBrandName: string;
+  productGeneric: string;
+  productStrength: string;
+  productDosageForm: string;
+  productReorderLevel: number;
+  isControlled: boolean;
+  supplierName: string;
+  supplierExpiryReturnDays: number;
+  daysRemaining: number;
+  expiryStatus: ExpiryStatus;
+  packBreakdown: string;
+  costValue: number;
+  suggestedAction: ExpiryPlanAction;
+  effectiveAction: ExpiryPlanAction;
+}
 
 const DATA_DIR = path.resolve(process.cwd(), process.env.DATA_DIR || "data");
 const STORE_FILE = path.resolve(DATA_DIR, "pharmacy-store.json");
@@ -153,11 +217,14 @@ function createInitialState(): StoreState {
     },
   ];
 
+  const step2Seed = createStep2SeedData(createdAt);
+
   return {
     users: seededUsers,
     rolePermissions: seededPermissions,
     settings: seededSettings,
     auditLogs: seededAuditLogs,
+    ...step2Seed,
   };
 }
 
@@ -169,9 +236,32 @@ function loadStore(): StoreState {
   try {
     if (isWithinDataDir(STORE_FILE) && fs.existsSync(STORE_FILE)) {
       const raw = fs.readFileSync(STORE_FILE, "utf8");
-      const parsed = JSON.parse(raw) as StoreState;
+      const parsed = JSON.parse(raw) as Partial<StoreState>;
       if (parsed && Array.isArray(parsed.users) && parsed.settings && Array.isArray(parsed.auditLogs)) {
-        memoryStore = parsed;
+        const needsStep2Backfill =
+          !Array.isArray(parsed.products) ||
+          !Array.isArray(parsed.batches) ||
+          !Array.isArray(parsed.suppliers);
+
+        if (needsStep2Backfill) {
+          const step2Seed = createStep2SeedData(nowIso());
+          const upgraded: StoreState = {
+            users: parsed.users,
+            rolePermissions: parsed.rolePermissions || [],
+            settings: parsed.settings,
+            auditLogs: parsed.auditLogs,
+            suppliers: parsed.suppliers || step2Seed.suppliers,
+            products: parsed.products || step2Seed.products,
+            productBarcodes: parsed.productBarcodes || step2Seed.productBarcodes,
+            batches: parsed.batches || step2Seed.batches,
+            priceHistory: parsed.priceHistory || step2Seed.priceHistory,
+          };
+          memoryStore = upgraded;
+          persistStore(upgraded);
+          return memoryStore;
+        }
+
+        memoryStore = parsed as StoreState;
         return memoryStore;
       }
     }
@@ -451,4 +541,628 @@ export function listAuditLogs(filters?: {
   }
   const limit = Math.min(Math.max(filters?.limit ?? 200, 1), 500);
   return rows.slice(0, limit);
+}
+
+// ============================================================================
+// STEP 2: PRODUCT MASTER, BARCODES, SUPPLIERS, BATCHES & EXPIRY PLAN
+// ============================================================================
+
+export function listSuppliers(): SupplierRecord[] {
+  return [...loadStore().suppliers];
+}
+
+export function findOrCreateSupplierByName(name: string): SupplierRecord {
+  const store = loadStore();
+  const clean = name.trim();
+  const existing = store.suppliers.find((s) => s.name.toLowerCase() === clean.toLowerCase());
+  if (existing) return existing;
+
+  const created: SupplierRecord = {
+    id: `sup-${crypto.randomUUID().slice(0, 8)}`,
+    name: clean,
+    phone: "—",
+    address: null,
+    creditDays: 15,
+    expiryReturnDays: 30,
+    openingBalance: 0,
+    currentBalance: 0,
+    createdAt: nowIso(),
+  };
+  store.suppliers.push(created);
+  persistStore(store);
+  return created;
+}
+
+function computeProductEnrichment(store: StoreState): EnrichedProduct[] {
+  const now = new Date();
+  const rounding = store.settings.loosePriceRounding;
+
+  const baseEnriched = store.products.map((p) => {
+    const barcodes = store.productBarcodes
+      .filter((b) => b.productId === p.id)
+      .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
+      .map((b) => b.barcode);
+
+    const productBatches = store.batches.filter((b) => b.productId === p.id);
+    let sellableStock = 0;
+    let nonSellableStock = 0;
+    let expiredStock = 0;
+
+    for (const batch of productBatches) {
+      nonSellableStock += batch.nonSellableQty;
+      if (getDaysUntilExpiry(batch.expiryDate, now) > 0) {
+        sellableStock += batch.qtySmallestUnit;
+      } else {
+        expiredStock += batch.qtySmallestUnit;
+      }
+    }
+
+    const looseUnitPrice = p.looseAllowed
+      ? calculateLooseUnitPrice(p.mrp, p.boxSize, rounding)
+      : 0;
+
+    return {
+      ...p,
+      barcodes,
+      sellableStock,
+      nonSellableStock,
+      expiredStock,
+      looseUnitPrice,
+      isLowStock: p.isActive && sellableStock <= p.reorderLevel,
+      packBreakdown: formatPackBreakdown(sellableStock, p),
+      batchesCount: productBatches.length,
+    };
+  });
+
+  return baseEnriched.map((item) => {
+    const substitutes: SubstituteSummary[] = baseEnriched
+      .filter(
+        (other) =>
+          other.id !== item.id &&
+          other.isActive &&
+          other.genericFormula.trim().toLowerCase() === item.genericFormula.trim().toLowerCase() &&
+          other.strength.trim().toLowerCase() === item.strength.trim().toLowerCase()
+      )
+      .map((other) => ({
+        id: other.id,
+        brandName: other.brandName,
+        genericFormula: other.genericFormula,
+        strength: other.strength,
+        manufacturer: other.manufacturer,
+        mrp: other.mrp,
+        boxPrice: other.boxPrice,
+        stripPrice: other.stripPrice,
+        looseUnitPrice: other.looseUnitPrice,
+        sellableStock: other.sellableStock,
+      }));
+
+    return {
+      ...item,
+      substitutes,
+    };
+  });
+}
+
+export function listProducts(filters?: {
+  search?: string;
+  category?: string;
+  controlledOnly?: boolean;
+  rxOnly?: boolean;
+  lowStockOnly?: boolean;
+}): EnrichedProduct[] {
+  const store = loadStore();
+  let items = computeProductEnrichment(store);
+
+  if (filters?.category && filters.category !== "all") {
+    items = items.filter((p) => p.category === filters.category);
+  }
+  if (filters?.controlledOnly) {
+    items = items.filter((p) => p.isControlled);
+  }
+  if (filters?.rxOnly) {
+    items = items.filter((p) => p.rxRequired);
+  }
+  if (filters?.lowStockOnly) {
+    items = items.filter((p) => p.isLowStock);
+  }
+  if (filters?.search && filters.search.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    items = items.filter((p) => {
+      const textMatch = [
+        p.brandName,
+        p.genericFormula,
+        p.strength,
+        p.manufacturer,
+        p.category,
+        p.searchAliases,
+        p.rackLocation,
+      ]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+      const barcodeMatch = p.barcodes.some((bc) => bc.toLowerCase().includes(q));
+      return textMatch || barcodeMatch;
+    });
+  }
+
+  return items;
+}
+
+export function findProductById(id: string): ProductRecord | undefined {
+  return loadStore().products.find((p) => p.id === id);
+}
+
+export function isBarcodeTaken(barcode: string, excludeProductId?: string): boolean {
+  const clean = barcode.trim();
+  if (!clean) return false;
+  return loadStore().productBarcodes.some(
+    (b) => b.barcode === clean && b.productId !== excludeProductId
+  );
+}
+
+export function validateProductPrices(input: {
+  mrp: number;
+  boxPrice: number;
+  stripPrice: number;
+  boxSize: number;
+  stripSize: number;
+}): string | null {
+  if (!Number.isFinite(input.mrp) || input.mrp <= 0) {
+    return "MRP must be greater than 0.";
+  }
+  if (!Number.isFinite(input.boxPrice) || input.boxPrice <= 0) {
+    return "Box/Pack selling price must be greater than 0.";
+  }
+  if (!Number.isFinite(input.stripPrice) || input.stripPrice <= 0) {
+    return "Strip selling price must be greater than 0.";
+  }
+  if (input.boxPrice > input.mrp + 0.001) {
+    return "Rule 6 violation: Selling box price cannot exceed MRP.";
+  }
+  const stripsPerBox = Math.max(1, input.boxSize / Math.max(1, input.stripSize));
+  const maxStripMrp = input.mrp / stripsPerBox;
+  if (input.stripPrice > maxStripMrp + 0.05) {
+    return `Rule 6 violation: Strip price (${input.stripPrice}) cannot exceed MRP per strip (${maxStripMrp.toFixed(2)}).`;
+  }
+  return null;
+}
+
+export function createProductRecord(input: {
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  dosageForm: string;
+  manufacturer: string;
+  category: string;
+  baseUnit?: string;
+  stripSize: number;
+  boxSize: number;
+  mrp: number;
+  stripPrice: number;
+  boxPrice: number;
+  looseAllowed: boolean;
+  isControlled: boolean;
+  drapSchedule?: string | null;
+  rxRequired: boolean;
+  reorderLevel: number;
+  reorderQty: number;
+  rackLocation?: string | null;
+  searchAliases?: string | null;
+  barcodes?: string[];
+}): EnrichedProduct {
+  const store = loadStore();
+  const cleanBarcodes = Array.from(
+    new Set((input.barcodes || []).map((b) => b.trim()).filter(Boolean))
+  );
+
+  for (const bc of cleanBarcodes) {
+    if (isBarcodeTaken(bc)) {
+      throw new Error(`BARCODE_EXISTS:${bc}`);
+    }
+  }
+
+  const looseAllowed = isDosageFormLooseLocked(input.dosageForm) ? false : Boolean(input.looseAllowed);
+
+  const product: ProductRecord = {
+    id: `prd-${crypto.randomUUID().slice(0, 8)}`,
+    brandName: input.brandName.trim(),
+    genericFormula: input.genericFormula.trim(),
+    strength: input.strength.trim(),
+    dosageForm: input.dosageForm.trim(),
+    manufacturer: input.manufacturer.trim(),
+    category: input.category.trim(),
+    baseUnit: (input.baseUnit || "tablet").trim(),
+    stripSize: Math.max(1, Math.floor(input.stripSize)),
+    boxSize: Math.max(1, Math.floor(input.boxSize)),
+    mrp: input.mrp,
+    stripPrice: input.stripPrice,
+    boxPrice: input.boxPrice,
+    looseAllowed,
+    isControlled: Boolean(input.isControlled),
+    drapSchedule: input.isControlled ? input.drapSchedule?.trim() || "Schedule G" : null,
+    rxRequired: Boolean(input.rxRequired || input.isControlled),
+    reorderLevel: Math.max(0, Math.floor(input.reorderLevel)),
+    reorderQty: Math.max(1, Math.floor(input.reorderQty)),
+    rackLocation: input.rackLocation?.trim() || null,
+    searchAliases: input.searchAliases?.trim() || null,
+    isActive: true,
+    createdAt: nowIso(),
+  };
+
+  store.products.unshift(product);
+  cleanBarcodes.forEach((barcode, index) => {
+    store.productBarcodes.push({
+      id: `bc-${crypto.randomUUID().slice(0, 8)}`,
+      productId: product.id,
+      barcode,
+      isPrimary: index === 0,
+    });
+  });
+
+  persistStore(store);
+  const enriched = computeProductEnrichment(store).find((p) => p.id === product.id);
+  if (!enriched) throw new Error("PRODUCT_NOT_FOUND");
+  return enriched;
+}
+
+export function updateProductRecord(
+  productId: string,
+  patch: Partial<{
+    brandName: string;
+    genericFormula: string;
+    strength: string;
+    dosageForm: string;
+    manufacturer: string;
+    category: string;
+    baseUnit: string;
+    stripSize: number;
+    boxSize: number;
+    mrp: number;
+    stripPrice: number;
+    boxPrice: number;
+    looseAllowed: boolean;
+    isControlled: boolean;
+    drapSchedule: string | null;
+    rxRequired: boolean;
+    reorderLevel: number;
+    reorderQty: number;
+    rackLocation: string | null;
+    searchAliases: string | null;
+    isActive: boolean;
+    barcodes: string[];
+  }>,
+  changedByUserId: string
+): { previous: ProductRecord; updated: EnrichedProduct; priceChanged: boolean } {
+  const store = loadStore();
+  const idx = store.products.findIndex((p) => p.id === productId);
+  if (idx === -1) throw new Error("PRODUCT_NOT_FOUND");
+
+  const previous = { ...store.products[idx] };
+  const nextDosageForm = patch.dosageForm !== undefined ? patch.dosageForm.trim() : previous.dosageForm;
+  const nextLoose = isDosageFormLooseLocked(nextDosageForm)
+    ? false
+    : patch.looseAllowed !== undefined
+    ? Boolean(patch.looseAllowed)
+    : previous.looseAllowed;
+
+  const nextControlled =
+    patch.isControlled !== undefined ? Boolean(patch.isControlled) : previous.isControlled;
+
+  const nextMrp = patch.mrp !== undefined ? patch.mrp : previous.mrp;
+  const nextBoxPrice = patch.boxPrice !== undefined ? patch.boxPrice : previous.boxPrice;
+  const nextStripPrice = patch.stripPrice !== undefined ? patch.stripPrice : previous.stripPrice;
+  const nextBoxSize =
+    patch.boxSize !== undefined ? Math.max(1, Math.floor(patch.boxSize)) : previous.boxSize;
+  const nextStripSize =
+    patch.stripSize !== undefined ? Math.max(1, Math.floor(patch.stripSize)) : previous.stripSize;
+
+  const priceErr = validateProductPrices({
+    mrp: nextMrp,
+    boxPrice: nextBoxPrice,
+    stripPrice: nextStripPrice,
+    boxSize: nextBoxSize,
+    stripSize: nextStripSize,
+  });
+  if (priceErr) {
+    throw new Error(`PRICE_VALIDATION:${priceErr}`);
+  }
+
+  if (patch.barcodes !== undefined) {
+    const cleanBarcodes = Array.from(new Set(patch.barcodes.map((b) => b.trim()).filter(Boolean)));
+    for (const bc of cleanBarcodes) {
+      if (isBarcodeTaken(bc, productId)) {
+        throw new Error(`BARCODE_EXISTS:${bc}`);
+      }
+    }
+    store.productBarcodes = store.productBarcodes.filter((b) => b.productId !== productId);
+    cleanBarcodes.forEach((barcode, index) => {
+      store.productBarcodes.push({
+        id: `bc-${crypto.randomUUID().slice(0, 8)}`,
+        productId,
+        barcode,
+        isPrimary: index === 0,
+      });
+    });
+  }
+
+  const priceChanged =
+    nextMrp !== previous.mrp ||
+    nextBoxPrice !== previous.boxPrice ||
+    nextStripPrice !== previous.stripPrice;
+
+  const updatedProduct: ProductRecord = {
+    ...previous,
+    brandName: patch.brandName !== undefined ? patch.brandName.trim() : previous.brandName,
+    genericFormula:
+      patch.genericFormula !== undefined ? patch.genericFormula.trim() : previous.genericFormula,
+    strength: patch.strength !== undefined ? patch.strength.trim() : previous.strength,
+    dosageForm: nextDosageForm,
+    manufacturer:
+      patch.manufacturer !== undefined ? patch.manufacturer.trim() : previous.manufacturer,
+    category: patch.category !== undefined ? patch.category.trim() : previous.category,
+    baseUnit: patch.baseUnit !== undefined ? patch.baseUnit.trim() : previous.baseUnit,
+    stripSize: nextStripSize,
+    boxSize: nextBoxSize,
+    mrp: nextMrp,
+    stripPrice: nextStripPrice,
+    boxPrice: nextBoxPrice,
+    looseAllowed: nextLoose,
+    isControlled: nextControlled,
+    drapSchedule: nextControlled
+      ? patch.drapSchedule !== undefined
+        ? patch.drapSchedule?.trim() || "Schedule G"
+        : previous.drapSchedule || "Schedule G"
+      : null,
+    rxRequired:
+      nextControlled || (patch.rxRequired !== undefined ? Boolean(patch.rxRequired) : previous.rxRequired),
+    reorderLevel:
+      patch.reorderLevel !== undefined
+        ? Math.max(0, Math.floor(patch.reorderLevel))
+        : previous.reorderLevel,
+    reorderQty:
+      patch.reorderQty !== undefined
+        ? Math.max(1, Math.floor(patch.reorderQty))
+        : previous.reorderQty,
+    rackLocation:
+      patch.rackLocation !== undefined ? patch.rackLocation?.trim() || null : previous.rackLocation,
+    searchAliases:
+      patch.searchAliases !== undefined
+        ? patch.searchAliases?.trim() || null
+        : previous.searchAliases,
+    isActive: patch.isActive !== undefined ? Boolean(patch.isActive) : previous.isActive,
+  };
+
+  store.products[idx] = updatedProduct;
+
+  if (priceChanged) {
+    store.priceHistory.unshift({
+      id: `ph-${crypto.randomUUID().slice(0, 8)}`,
+      productId,
+      oldMrp: previous.mrp,
+      newMrp: nextMrp,
+      oldSellingPrice: previous.boxPrice,
+      newSellingPrice: nextBoxPrice,
+      changedByUserId,
+      createdAt: nowIso(),
+    });
+  }
+
+  persistStore(store);
+  const enriched = computeProductEnrichment(store).find((p) => p.id === productId);
+  if (!enriched) throw new Error("PRODUCT_NOT_FOUND");
+  return { previous, updated: enriched, priceChanged };
+}
+
+export function listPriceHistory(productId?: string): Array<
+  PriceHistoryRecord & { productBrandName: string; changedByName: string }
+> {
+  const store = loadStore();
+  let rows = [...store.priceHistory];
+  if (productId) {
+    rows = rows.filter((r) => r.productId === productId);
+  }
+  return rows.map((r) => {
+    const prod = store.products.find((p) => p.id === r.productId);
+    const usr = store.users.find((u) => u.id === r.changedByUserId);
+    return {
+      ...r,
+      productBrandName: prod?.brandName || r.productId,
+      changedByName: usr?.name || r.changedByUserId,
+    };
+  });
+}
+
+export function listBatches(filters?: { productId?: string; status?: string }): {
+  batches: EnrichedBatch[];
+  fefoBatchIdsByProduct: Record<string, string[]>;
+} {
+  const store = loadStore();
+  const now = new Date();
+  let rows: EnrichedBatch[] = store.batches.map((b) => {
+    const product = store.products.find((p) => p.id === b.productId);
+    const supplier = store.suppliers.find((s) => s.id === b.supplierId);
+    const daysRemaining = getDaysUntilExpiry(b.expiryDate, now);
+    const expiryStatus = getExpiryStatus(b.expiryDate, store.settings, now);
+    const suggestedAction = suggestExpiryPlanAction(daysRemaining, supplier?.expiryReturnDays);
+    return {
+      ...b,
+      productBrandName: product?.brandName || b.productId,
+      productGeneric: product?.genericFormula || "",
+      productStrength: product?.strength || "",
+      productDosageForm: product?.dosageForm || "",
+      productReorderLevel: product?.reorderLevel ?? 0,
+      isControlled: Boolean(product?.isControlled),
+      supplierName: supplier?.name || "Unassigned Supplier",
+      supplierExpiryReturnDays: supplier?.expiryReturnDays ?? 30,
+      daysRemaining,
+      expiryStatus,
+      packBreakdown: product
+        ? formatPackBreakdown(b.qtySmallestUnit, product)
+        : `${b.qtySmallestUnit}U`,
+      costValue: Math.round(b.qtySmallestUnit * b.bonusAdjustedCost * 100) / 100,
+      suggestedAction,
+      effectiveAction: b.expiryPlanAction || suggestedAction,
+    };
+  });
+
+  if (filters?.productId) {
+    rows = rows.filter((r) => r.productId === filters.productId);
+  }
+  if (filters?.status && filters.status !== "all") {
+    if (filters.status === "alerts") {
+      rows = rows.filter((r) => r.expiryStatus !== "ok");
+    } else {
+      rows = rows.filter((r) => r.expiryStatus === filters.status);
+    }
+  }
+
+  rows.sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+
+  const fefoBatchIdsByProduct: Record<string, string[]> = {};
+  for (const p of store.products) {
+    fefoBatchIdsByProduct[p.id] = getFefoBatches(store.batches, p.id, now).map((b) => b.id);
+  }
+
+  return { batches: rows, fefoBatchIdsByProduct };
+}
+
+export function createBatchRecord(input: {
+  productId: string;
+  batchNo: string;
+  expiryDate: string;
+  purchaseRate: number;
+  bonusAdjustedCost?: number;
+  mrp: number;
+  qtySmallestUnit: number;
+  supplierId?: string | null;
+}): BatchRecord {
+  const store = loadStore();
+  const product = store.products.find((p) => p.id === input.productId);
+  if (!product) throw new Error("PRODUCT_NOT_FOUND");
+  if (!Number.isInteger(input.qtySmallestUnit) || input.qtySmallestUnit < 0) {
+    throw new Error("INVALID_QTY");
+  }
+
+  const batch: BatchRecord = {
+    id: `bat-${crypto.randomUUID().slice(0, 8)}`,
+    productId: input.productId,
+    batchNo: input.batchNo.trim(),
+    expiryDate: input.expiryDate.slice(0, 10),
+    purchaseRate: input.purchaseRate,
+    bonusAdjustedCost: input.bonusAdjustedCost ?? input.purchaseRate,
+    mrp: input.mrp || product.mrp,
+    qtySmallestUnit: input.qtySmallestUnit,
+    nonSellableQty: 0,
+    supplierId: input.supplierId || null,
+    expiryPlanAction: null,
+    expiryPlanUpdatedAt: null,
+    createdAt: nowIso(),
+  };
+
+  store.batches.push(batch);
+  persistStore(store);
+  return batch;
+}
+
+export function adjustBatchStock(input: {
+  batchId: string;
+  deltaSellable: number;
+  moveToNonSellable: boolean;
+}): {
+  batch: BatchRecord;
+  product: ProductRecord;
+  oldQty: number;
+  newQty: number;
+  oldNonSellable: number;
+  newNonSellable: number;
+} {
+  const store = loadStore();
+  const idx = store.batches.findIndex((b) => b.id === input.batchId);
+  if (idx === -1) throw new Error("BATCH_NOT_FOUND");
+
+  const batch = store.batches[idx];
+  const product = store.products.find((p) => p.id === batch.productId);
+  if (!product) throw new Error("PRODUCT_NOT_FOUND");
+
+  const oldQty = batch.qtySmallestUnit;
+  const oldNonSellable = batch.nonSellableQty;
+  const newQty = oldQty + input.deltaSellable;
+
+  // Rule 1: Negative stock block
+  if (newQty < 0) {
+    throw new Error("NEGATIVE_STOCK_BLOCKED");
+  }
+
+  const deducted = input.deltaSellable < 0 ? Math.abs(input.deltaSellable) : 0;
+  const newNonSellable =
+    input.moveToNonSellable && deducted > 0 ? oldNonSellable + deducted : oldNonSellable;
+
+  const updated: BatchRecord = {
+    ...batch,
+    qtySmallestUnit: newQty,
+    nonSellableQty: newNonSellable,
+  };
+  store.batches[idx] = updated;
+  persistStore(store);
+
+  return { batch: updated, product, oldQty, newQty, oldNonSellable, newNonSellable };
+}
+
+export function getExpiryPlanItems(): {
+  items: EnrichedBatch[];
+  totalCostAtRisk: number;
+  counts: { expired: number; urgent_7d: number; near_15d: number };
+} {
+  const { batches } = listBatches({ status: "alerts" });
+  const activeAlertItems = batches.filter((b) => b.qtySmallestUnit > 0 || b.nonSellableQty > 0);
+  const totalCostAtRisk =
+    Math.round(activeAlertItems.reduce((acc, item) => acc + item.costValue, 0) * 100) / 100;
+
+  return {
+    items: activeAlertItems,
+    totalCostAtRisk,
+    counts: {
+      expired: activeAlertItems.filter((b) => b.expiryStatus === "expired").length,
+      urgent_7d: activeAlertItems.filter((b) => b.expiryStatus === "urgent_7d").length,
+      near_15d: activeAlertItems.filter((b) => b.expiryStatus === "near_15d").length,
+    },
+  };
+}
+
+export function setBatchExpiryPlanAction(
+  batchId: string,
+  action: ExpiryPlanAction
+): { previousAction: ExpiryPlanAction | null; batch: BatchRecord } {
+  const store = loadStore();
+  const idx = store.batches.findIndex((b) => b.id === batchId);
+  if (idx === -1) throw new Error("BATCH_NOT_FOUND");
+  const previousAction = store.batches[idx].expiryPlanAction ?? null;
+  store.batches[idx] = {
+    ...store.batches[idx],
+    expiryPlanAction: action,
+    expiryPlanUpdatedAt: nowIso(),
+  };
+  persistStore(store);
+  return { previousAction, batch: store.batches[idx] };
+}
+
+export function getOverviewMetrics(): {
+  totalActiveSkus: number;
+  lowStockCount: number;
+  near15dCount: number;
+  urgent7dCount: number;
+  expiredCount: number;
+} {
+  const store = loadStore();
+  const products = computeProductEnrichment(store);
+  const totalActiveSkus = products.filter((p) => p.isActive).length;
+  const lowStockCount = products.filter((p) => p.isLowStock).length;
+
+  const { counts } = getExpiryPlanItems();
+  return {
+    totalActiveSkus,
+    lowStockCount,
+    near15dCount: counts.near_15d,
+    urgent7dCount: counts.urgent_7d,
+    expiredCount: counts.expired,
+  };
 }

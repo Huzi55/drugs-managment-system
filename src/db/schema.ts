@@ -94,6 +94,7 @@ export const products = sqliteTable("products", {
   baseUnit: text("base_unit").notNull().default("tablet"),
   stripSize: integer("strip_size").notNull().default(10),
   boxSize: integer("box_size").notNull().default(100),
+  mrp: real("mrp").notNull().default(0),
   stripPrice: real("strip_price").notNull().default(0),
   boxPrice: real("box_price").notNull().default(0),
   looseAllowed: integer("loose_allowed", { mode: "boolean" }).notNull().default(true),
@@ -103,6 +104,7 @@ export const products = sqliteTable("products", {
   reorderLevel: integer("reorder_level").notNull().default(20),
   reorderQty: integer("reorder_qty").notNull().default(100),
   rackLocation: text("rack_location"), // P1 hook
+  searchAliases: text("search_aliases"),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),
 });
@@ -143,6 +145,8 @@ export const suppliers = sqliteTable("suppliers", {
   createdAt: text("created_at").notNull(),
 });
 
+export type ExpiryPlanAction = "return_to_supplier" | "discount_sale" | "counter_front";
+
 export const batches = sqliteTable("batches", {
   id: text("id").primaryKey(),
   productId: text("product_id")
@@ -156,6 +160,8 @@ export const batches = sqliteTable("batches", {
   qtySmallestUnit: integer("qty_smallest_unit").notNull().default(0),
   nonSellableQty: integer("non_sellable_qty").notNull().default(0),
   supplierId: text("supplier_id").references(() => suppliers.id),
+  expiryPlanAction: text("expiry_plan_action").$type<ExpiryPlanAction>(),
+  expiryPlanUpdatedAt: text("expiry_plan_updated_at"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -377,3 +383,8 @@ export type UserRecord = typeof users.$inferSelect;
 export type RolePermissionRecord = typeof rolePermissions.$inferSelect;
 export type AuditLogRecord = typeof auditLogs.$inferSelect;
 export type SettingsRecord = typeof settings.$inferSelect;
+export type ProductRecord = typeof products.$inferSelect;
+export type ProductBarcodeRecord = typeof productBarcodes.$inferSelect;
+export type PriceHistoryRecord = typeof priceHistory.$inferSelect;
+export type SupplierRecord = typeof suppliers.$inferSelect;
+export type BatchRecord = typeof batches.$inferSelect;

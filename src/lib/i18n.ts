@@ -170,6 +170,71 @@ export interface TranslationDictionary {
     description: string;
     schemaReady: string;
   };
+  overviewCounts: {
+    activeSkus: string;
+    lowStock: string;
+    nearExpiry15: string;
+    urgentExpiry7: string;
+    expiredBlocked: string;
+    viewInventory: string;
+  };
+  products: {
+    title: string;
+    subtitle: string;
+    addProduct: string;
+    bulkImport: string;
+    searchPlaceholder: string;
+    allCategories: string;
+    controlledFilter: string;
+    rxFilter: string;
+    lowStockFilter: string;
+    brandCol: string;
+    categoryCol: string;
+    unitsCol: string;
+    pricingCol: string;
+    stockCol: string;
+    flagsCol: string;
+    actionsCol: string;
+    substitutesBtn: string;
+    editBtn: string;
+    priceHistoryBtn: string;
+    ownerOnlyPriceLock: string;
+    noProducts: string;
+    substitutesTitle: string;
+    noSubstitutes: string;
+    priceHistoryTitle: string;
+    noPriceHistory: string;
+    importTitle: string;
+    downloadXlsx: string;
+    downloadCsv: string;
+    uploadLabel: string;
+    validateFile: string;
+    confirmImport: string;
+    downloadErrorCsv: string;
+  };
+  inventory: {
+    title: string;
+    subtitle: string;
+    tabAllBatches: string;
+    tabExpiryAlerts: string;
+    tabLowStock: string;
+    tabExpiryPlan: string;
+    addOpeningBatch: string;
+    adjustStock: string;
+    exportXlsx: string;
+    printPlan: string;
+    costAtRisk: string;
+    statusExpired: string;
+    statusUrgent7d: string;
+    statusNear15d: string;
+    statusHealthy: string;
+    actionReturnSupplier: string;
+    actionDiscountSale: string;
+    actionCounterFront: string;
+    adjustModalTitle: string;
+    pharmacistPinNotice: string;
+    cashierBlockedNotice: string;
+  };
 }
 
 export const translations: Record<AppLanguage, TranslationDictionary> = {
@@ -339,6 +404,71 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       description: "The database schema and compliance hooks for this module are already provisioned in Step 1. Its UI and workflows will be built in upcoming steps.",
       schemaReady: "Database tables & foreign keys provisioned",
     },
+    overviewCounts: {
+      activeSkus: "Active SKUs",
+      lowStock: "Low Stock Alerts",
+      nearExpiry15: "15-Day Expiry Alerts",
+      urgentExpiry7: "7-Day Follow-up",
+      expiredBlocked: "Expired (Blocked)",
+      viewInventory: "Open Inventory",
+    },
+    products: {
+      title: "Product Master & Substitutes",
+      subtitle: "Manage brand & generic formulas, box/strip/tablet conversions, MRP caps, barcodes, and Urdu/Roman search.",
+      addProduct: "Add Product",
+      bulkImport: "Bulk Import (.xlsx/.csv)",
+      searchPlaceholder: "Search brand, generic, barcode, or Urdu/Roman (e.g. bukhar, maida, بخار)...",
+      allCategories: "All Categories",
+      controlledFilter: "Controlled (DRAP)",
+      rxFilter: "Rx Only",
+      lowStockFilter: "Low Stock",
+      brandCol: "Medicine & Generic",
+      categoryCol: "Category & Rack",
+      unitsCol: "Pack & Conversions",
+      pricingCol: "MRP & Selling (PKR)",
+      stockCol: "Sellable Stock",
+      flagsCol: "DRAP / Rules",
+      actionsCol: "Actions",
+      substitutesBtn: "Substitutes",
+      editBtn: "Edit",
+      priceHistoryBtn: "Price History",
+      ownerOnlyPriceLock: "Rule 12: MRP & selling prices can only be edited by the Owner.",
+      noProducts: "No medicines matched your search filters.",
+      substitutesTitle: "Same Generic + Strength Substitutes",
+      noSubstitutes: "No alternative brands found with identical generic formula and strength.",
+      priceHistoryTitle: "Preserved Price & MRP History",
+      noPriceHistory: "No price updates recorded yet for this product.",
+      importTitle: "Bulk Import Products & Opening Stock",
+      downloadXlsx: "Download .xlsx Template",
+      downloadCsv: "Download .csv Template",
+      uploadLabel: "Upload .xlsx or .csv file",
+      validateFile: "Validate Spreadsheet",
+      confirmImport: "Confirm & Import Valid Rows",
+      downloadErrorCsv: "Download Error CSV",
+    },
+    inventory: {
+      title: "Batch Inventory, Alerts & Expiry Plan",
+      subtitle: "FEFO batch tracking, automatic expired stock blocking, stock adjustments, and supplier expiry automation.",
+      tabAllBatches: "All Batches",
+      tabExpiryAlerts: "Near-Expiry & Expired",
+      tabLowStock: "Low Stock Alerts",
+      tabExpiryPlan: "Expiry Plan (Automation)",
+      addOpeningBatch: "Add Opening Batch",
+      adjustStock: "Adjust Stock",
+      exportXlsx: "Export Excel (.xlsx)",
+      printPlan: "Print Plan",
+      costAtRisk: "Total Cost at Risk",
+      statusExpired: "Expired · Blocked",
+      statusUrgent7d: "7-Day Urgent Follow-up",
+      statusNear15d: "15-Day Expiry Alert",
+      statusHealthy: "Healthy",
+      actionReturnSupplier: "Return to Supplier",
+      actionDiscountSale: "Sell on Discount",
+      actionCounterFront: "Move to Counter Front",
+      adjustModalTitle: "Stock Adjustment",
+      pharmacistPinNotice: "Pharmacist adjustments require Owner PIN verification and are logged permanently.",
+      cashierBlockedNotice: "Stock adjustments are restricted to Owner and Pharmacist roles.",
+    },
   },
   ur: {
     appTitle: "میڈ کور فارمیسی",
@@ -505,6 +635,71 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       title: "آئندہ ماڈیول — اگلے مراحل میں",
       description: "اس ماڈیول کا ڈیٹا بیس اسکیما اور کمپلائنس ہکس پہلے مرحلے میں تیار کر دیے گئے ہیں۔ اس کا یوزر انٹرفیس اگلے مرحلے میں بنے گا۔",
       schemaReady: "ڈیٹا بیس ٹیبلز اور لنکس تیار ہیں",
+    },
+    overviewCounts: {
+      activeSkus: "فعال ادویات (SKUs)",
+      lowStock: "کم اسٹاک الرٹ",
+      nearExpiry15: "15 دن ایکسپائری الرٹ",
+      urgentExpiry7: "7 دن فوری فالو اپ",
+      expiredBlocked: "ایکسپائرڈ (بلاک)",
+      viewInventory: "اسٹاک دیکھیں",
+    },
+    products: {
+      title: "پروڈکٹ ماسٹر اور متبادل ادویات",
+      subtitle: "برانڈ، فارمولا، باکس/اسٹرپ/گولی کی تقسیم، ایم آر پی حد، بارکوڈ اور اردو/رومن تلاش منظم کریں۔",
+      addProduct: "نئی دوا شامل کریں",
+      bulkImport: "بلک امپورٹ (.xlsx/.csv)",
+      searchPlaceholder: "برانڈ، فارمولا، بارکوڈ یا اردو/رومن لکھیں (مثلاً بخار، معدہ، bukhar)...",
+      allCategories: "تمام کیٹیگریز",
+      controlledFilter: "کنٹرولڈ (ڈریپ)",
+      rxFilter: "صرف نسخہ (Rx)",
+      lowStockFilter: "کم اسٹاک",
+      brandCol: "دوا اور فارمولا",
+      categoryCol: "کیٹیگری اور ریک",
+      unitsCol: "پیکنگ اور یونٹس",
+      pricingCol: "ایم آر پی اور قیمت",
+      stockCol: "فروخت کے قابل اسٹاک",
+      flagsCol: "ڈریپ قوانین",
+      actionsCol: "عمل",
+      substitutesBtn: "متبادل",
+      editBtn: "ترمیم",
+      priceHistoryBtn: "قیمت ہسٹری",
+      ownerOnlyPriceLock: "قانون 12: قیمت اور ایم آر پی صرف مالک تبدیل کر سکتا ہے۔",
+      noProducts: "تلاش کے مطابق کوئی دوا نہیں ملی۔",
+      substitutesTitle: "یکساں فارمولا اور طاقت کے متبادل",
+      noSubstitutes: "اس فارمولے اور طاقت کا کوئی متبادل برانڈ موجود نہیں۔",
+      priceHistoryTitle: "محفوظ قیمت اور ایم آر پی ہسٹری",
+      noPriceHistory: "اس دوا کی قیمت میں ابھی تک کوئی تبدیلی نہیں ہوئی۔",
+      importTitle: "بلک پروڈکٹ اور اوپننگ اسٹاک امپورٹ",
+      downloadXlsx: "Excel ٹیمپلیٹ ڈاؤن لوڈ",
+      downloadCsv: "CSV ٹیمپلیٹ ڈاؤن لوڈ",
+      uploadLabel: ".xlsx یا .csv فائل منتخب کریں",
+      validateFile: "فائل چیک کریں",
+      confirmImport: "درست قطاریں امپورٹ کریں",
+      downloadErrorCsv: "غلطیوں کی CSV ڈاؤن لوڈ",
+    },
+    inventory: {
+      title: "بیچ اسٹاک، الرٹس اور ایکسپائری پلان",
+      subtitle: "FEFO بیچ ترتیب، ایکسپائرڈ اسٹاک آٹو بلاک، اسٹاک ایڈجسٹمنٹ اور سپلائر ریٹرن پلان۔",
+      tabAllBatches: "تمام بیچز",
+      tabExpiryAlerts: "قریبِ ایکسپائری اور ایکسپائرڈ",
+      tabLowStock: "کم اسٹاک الرٹس",
+      tabExpiryPlan: "ایکسپائری پلان (آٹومیشن)",
+      addOpeningBatch: "اوپننگ بیچ شامل کریں",
+      adjustStock: "اسٹاک ایڈجسٹ",
+      exportXlsx: "Excel ایکسپورٹ (.xlsx)",
+      printPlan: "پرنٹ پلان",
+      costAtRisk: "خطرے میں کل لاگت",
+      statusExpired: "ایکسپائرڈ · بلاک",
+      statusUrgent7d: "7 دن فوری فالو اپ",
+      statusNear15d: "15 دن ایکسپائری الرٹ",
+      statusHealthy: "محفوظ",
+      actionReturnSupplier: "سپلائر کو واپس",
+      actionDiscountSale: "ڈسکاؤنٹ پر فروخت",
+      actionCounterFront: "کاؤنٹر فرنٹ پر رکھیں",
+      adjustModalTitle: "اسٹاک ایڈجسٹمنٹ",
+      pharmacistPinNotice: "فارماسسٹ ایڈجسٹمنٹ کے لیے اونر پن ضروری ہے اور آڈٹ لاگ میں محفوظ ہوتی ہے۔",
+      cashierBlockedNotice: "اسٹاک ایڈجسٹمنٹ صرف مالک اور فارماسسٹ کر سکتے ہیں۔",
     },
   },
 };
