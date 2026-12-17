@@ -171,6 +171,7 @@ export const batches = sqliteTable("batches", {
 
 export const purchases = sqliteTable("purchases", {
   id: text("id").primaryKey(),
+  grnNo: text("grn_no").notNull().unique(),
   supplierId: text("supplier_id")
     .notNull()
     .references(() => suppliers.id),
@@ -182,7 +183,18 @@ export const purchases = sqliteTable("purchases", {
   salesTax: real("sales_tax").notNull().default(0),
   advanceTax: real("advance_tax").notNull().default(0),
   netTotal: real("net_total").notNull(),
-  status: text("status").$type<"received" | "partial_return" | "returned">().notNull().default("received"),
+  paidAmount: real("paid_amount").notNull().default(0),
+  paymentStatus: text("payment_status")
+    .$type<"unpaid" | "partial" | "paid">()
+    .notNull()
+    .default("unpaid"),
+  status: text("status")
+    .$type<"received" | "partial_return" | "returned">()
+    .notNull()
+    .default("received"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
   createdAt: text("created_at").notNull(),
 });
 
@@ -196,12 +208,39 @@ export const purchaseItems = sqliteTable("purchase_items", {
     .references(() => products.id),
   batchNo: text("batch_no").notNull(),
   expiryDate: text("expiry_date").notNull(),
+  unitLevel: text("unit_level").$type<"box" | "strip" | "tablet">().notNull().default("box"),
   paidQty: integer("paid_qty").notNull(),
   bonusQty: integer("bonus_qty").notNull().default(0),
+  paidQtySmallest: integer("paid_qty_smallest").notNull().default(0),
+  bonusQtySmallest: integer("bonus_qty_smallest").notNull().default(0),
   rate: real("rate").notNull(),
   tradeDiscountPct: real("trade_discount_pct").notNull().default(0),
   bonusAdjustedCost: real("bonus_adjusted_cost").notNull(),
   mrp: real("mrp").notNull(),
+  mrpChangedFlag: integer("mrp_changed_flag", { mode: "boolean" }).notNull().default(false),
+});
+
+export const purchaseReturns = sqliteTable("purchase_returns", {
+  id: text("id").primaryKey(),
+  supplierId: text("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  purchaseId: text("purchase_id").references(() => purchases.id),
+  batchId: text("batch_id")
+    .notNull()
+    .references(() => batches.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  reason: text("reason").$type<"expiry" | "damage" | "wrong_item">().notNull(),
+  returnSource: text("return_source").$type<"sellable" | "non_sellable">().notNull(),
+  qtySmallestUnit: integer("qty_smallest_unit").notNull(),
+  creditAmount: real("credit_amount").notNull(),
+  notes: text("notes"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
 });
 
 export const supplierLedger = sqliteTable("supplier_ledger", {
@@ -209,8 +248,10 @@ export const supplierLedger = sqliteTable("supplier_ledger", {
   supplierId: text("supplier_id")
     .notNull()
     .references(() => suppliers.id),
+  entryDate: text("entry_date").notNull(),
   entryType: text("entry_type").$type<"purchase" | "payment" | "purchase_return" | "opening">().notNull(),
   refId: text("ref_id"),
+  referenceNo: text("reference_no"),
   debit: real("debit").notNull().default(0),
   credit: real("credit").notNull().default(0),
   paymentMethod: text("payment_method"),
@@ -388,3 +429,8 @@ export type ProductBarcodeRecord = typeof productBarcodes.$inferSelect;
 export type PriceHistoryRecord = typeof priceHistory.$inferSelect;
 export type SupplierRecord = typeof suppliers.$inferSelect;
 export type BatchRecord = typeof batches.$inferSelect;
+export type PurchaseRecord = typeof purchases.$inferSelect;
+export type PurchaseItemRecord = typeof purchaseItems.$inferSelect;
+export type PurchaseReturnRecord = typeof purchaseReturns.$inferSelect;
+export type SupplierLedgerRecord = typeof supplierLedger.$inferSelect;
+export type ControlledDrugRegisterRecord = typeof controlledDrugRegister.$inferSelect;

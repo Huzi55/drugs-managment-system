@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Check, KeyRound, Lock, Package, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Building2, Check, KeyRound, Lock, Package, ShieldAlert } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { OwnerPinModal } from "@/components/OwnerPinModal";
 import type { InventoryTab } from "@/components/InventoryView";
@@ -14,10 +14,13 @@ interface OverviewMetrics {
   near15dCount: number;
   urgent7dCount: number;
   expiredCount: number;
+  overduePaymentsCount: number;
+  dueSoonPaymentsCount: number;
+  totalSupplierPayable: number;
 }
 
 interface OverviewViewProps {
-  onNavigate?: (section: "products" | "inventory", inventoryTab?: InventoryTab) => void;
+  onNavigate?: (section: "products" | "inventory" | "suppliers", inventoryTab?: InventoryTab) => void;
 }
 
 export function OverviewView({ onNavigate }: OverviewViewProps) {
@@ -73,8 +76,12 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
         </div>
       )}
 
-      {/* Live Step 2 Inventory & Expiry KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      {/* Live Inventory, Expiry & Supplier Payable KPI Strip */}
+      <div
+        className={`grid grid-cols-2 gap-4 ${
+          can("purchases.manage") ? "md:grid-cols-3 lg:grid-cols-6" : "md:grid-cols-5"
+        }`}
+      >
         <button
           type="button"
           onClick={() => onNavigate?.("products")}
@@ -144,6 +151,27 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
             {metrics ? metrics.expiredCount : "—"}
           </div>
         </button>
+
+        {can("purchases.manage") && (
+          <button
+            type="button"
+            onClick={() => onNavigate?.("suppliers")}
+            className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-teal-700"
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>{t.overviewCounts.supplierPayable}</span>
+              <Building2 className="h-4 w-4 text-teal-700" />
+            </div>
+            <div className="mt-2 font-mono text-base font-bold text-slate-900 tabular-nums">
+              {metrics ? formatPKR(metrics.totalSupplierPayable, { locale: language }) : "—"}
+            </div>
+            {metrics && (metrics.overduePaymentsCount > 0 || metrics.dueSoonPaymentsCount > 0) && (
+              <div className="mt-1 font-mono text-[11px] font-semibold text-red-700 tabular-nums">
+                {metrics.overduePaymentsCount} overdue · {metrics.dueSoonPaymentsCount} due &le;3d
+              </div>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Flat 2-column summary surface */}

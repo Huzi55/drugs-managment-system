@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  Building2,
   ClipboardList,
   Clock,
   FileSpreadsheet,
@@ -23,6 +24,8 @@ import { useAppSession } from "@/components/AppSessionProvider";
 import { OverviewView } from "@/components/OverviewView";
 import { ProductsView } from "@/components/ProductsView";
 import { InventoryView, type InventoryTab } from "@/components/InventoryView";
+import { SuppliersView } from "@/components/SuppliersView";
+import { PurchasesView } from "@/components/PurchasesView";
 import { UsersPermissionsView } from "@/components/UsersPermissionsView";
 import { SettingsView } from "@/components/SettingsView";
 import { AuditLogView } from "@/components/AuditLogView";
@@ -32,20 +35,23 @@ export type NavSectionKey =
   | "overview"
   | "products"
   | "inventory"
+  | "suppliers"
+  | "purchases"
   | "users"
   | "settings"
   | "auditLog"
-  | "purchases"
   | "pos"
   | "controlled"
   | "shifts"
   | "reports";
 
 const UPCOMING_TABLES: Record<
-  Exclude<NavSectionKey, "overview" | "products" | "inventory" | "users" | "settings" | "auditLog">,
+  Exclude<
+    NavSectionKey,
+    "overview" | "products" | "inventory" | "suppliers" | "purchases" | "users" | "settings" | "auditLog"
+  >,
   string[]
 > = {
-  purchases: ["suppliers", "purchases", "purchase_items", "supplier_ledger"],
   pos: ["sales", "sale_items", "payments", "sale_returns", "sale_return_items", "customers"],
   controlled: ["controlled_drug_register", "products", "users"],
   shifts: ["shifts", "cash_movements", "payments"],
@@ -75,6 +81,7 @@ export function WorkspaceShell() {
   if (!user) return null;
 
   const isAdmin = can("system.admin");
+  const canPurchases = can("purchases.manage");
 
   const coreNavItems: Array<{
     key: NavSectionKey;
@@ -85,17 +92,21 @@ export function WorkspaceShell() {
     { key: "overview", label: t.nav.overview, icon: LayoutDashboard, visible: true },
     { key: "products", label: t.nav.products, icon: Pill, visible: true },
     { key: "inventory", label: t.nav.inventory, icon: Package, visible: true },
+    { key: "suppliers", label: t.nav.suppliers, icon: Building2, visible: canPurchases },
+    { key: "purchases", label: t.nav.purchases, icon: Truck, visible: canPurchases },
     { key: "users", label: t.nav.users, icon: Users, visible: isAdmin },
     { key: "settings", label: t.nav.settings, icon: Settings, visible: isAdmin },
     { key: "auditLog", label: t.nav.auditLog, icon: ClipboardList, visible: isAdmin },
   ];
 
   const upcomingNavItems: Array<{
-    key: Exclude<NavSectionKey, "overview" | "products" | "inventory" | "users" | "settings" | "auditLog">;
+    key: Exclude<
+      NavSectionKey,
+      "overview" | "products" | "inventory" | "suppliers" | "purchases" | "users" | "settings" | "auditLog"
+    >;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { key: "purchases", label: t.nav.purchases, icon: Truck },
     { key: "pos", label: t.nav.pos, icon: Receipt },
     { key: "controlled", label: t.nav.controlled, icon: ShieldAlert },
     { key: "shifts", label: t.nav.shifts, icon: Clock },
@@ -122,6 +133,10 @@ export function WorkspaceShell() {
         return <ProductsView />;
       case "inventory":
         return <InventoryView initialTab={inventoryTab} />;
+      case "suppliers":
+        return <SuppliersView />;
+      case "purchases":
+        return <PurchasesView />;
       case "users":
         return <UsersPermissionsView />;
       case "settings":

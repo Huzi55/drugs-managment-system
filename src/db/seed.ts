@@ -1,8 +1,13 @@
 import type {
   BatchRecord,
+  ControlledDrugRegisterRecord,
   PriceHistoryRecord,
   ProductBarcodeRecord,
   ProductRecord,
+  PurchaseItemRecord,
+  PurchaseRecord,
+  PurchaseReturnRecord,
+  SupplierLedgerRecord,
   SupplierRecord,
 } from "@/db/schema";
 
@@ -544,4 +549,218 @@ export function createStep2SeedData(createdAt: string): {
   ];
 
   return { suppliers, products, productBarcodes, batches, priceHistory };
+}
+
+export function createStep3SeedData(createdAt: string): {
+  purchases: PurchaseRecord[];
+  purchaseItems: PurchaseItemRecord[];
+  purchaseReturns: PurchaseReturnRecord[];
+  supplierLedger: SupplierLedgerRecord[];
+  controlledDrugRegister: ControlledDrugRegisterRecord[];
+  supplierBalances: Record<string, number>;
+} {
+  const purchases: PurchaseRecord[] = [
+    {
+      id: "pur-seed-001",
+      grnNo: "GRN-2026-0001",
+      supplierId: "sup-mp-01",
+      invoiceNo: "MP-INV-8821",
+      invoiceDate: addDaysIsoDate(-19),
+      dueDate: addDaysIsoDate(-4), // Overdue by 4 days
+      subtotal: 18500,
+      tradeDiscount: 925,
+      salesTax: 525,
+      advanceTax: 400,
+      netTotal: 18500,
+      paidAmount: 0,
+      paymentStatus: "unpaid",
+      status: "received",
+      createdBy: "usr-owner-01",
+      createdAt,
+    },
+    {
+      id: "pur-seed-002",
+      grnNo: "GRN-2026-0002",
+      supplierId: "sup-prem-02",
+      invoiceNo: "PREM-4410",
+      invoiceDate: addDaysIsoDate(-19),
+      dueDate: addDaysIsoDate(2), // Due within 3 days
+      subtotal: 24500,
+      tradeDiscount: 1200,
+      salesTax: 450,
+      advanceTax: 250,
+      netTotal: 24000,
+      paidAmount: 10000,
+      paymentStatus: "partial",
+      status: "received",
+      createdBy: "usr-pharma-01",
+      createdAt,
+    },
+    {
+      id: "pur-seed-003",
+      grnNo: "GRN-2026-0003",
+      supplierId: "sup-udl-03",
+      invoiceNo: "UDL-1094",
+      invoiceDate: addDaysIsoDate(-5),
+      dueDate: addDaysIsoDate(9),
+      subtotal: 12000,
+      tradeDiscount: 0,
+      salesTax: 0,
+      advanceTax: 0,
+      netTotal: 12000,
+      paidAmount: 0,
+      paymentStatus: "unpaid",
+      status: "received",
+      createdBy: "usr-pharma-01",
+      createdAt,
+    },
+  ];
+
+  const purchaseItems: PurchaseItemRecord[] = [
+    {
+      id: "pi-seed-001",
+      purchaseId: "pur-seed-001",
+      productId: "prd-panadol-500",
+      batchNo: "PAN-26A",
+      expiryDate: addDaysIsoDate(210),
+      unitLevel: "box",
+      paidQty: 10,
+      bonusQty: 1, // 10+1 bonus
+      paidQtySmallest: 2000,
+      bonusQtySmallest: 200,
+      rate: 510,
+      tradeDiscountPct: 5,
+      bonusAdjustedCost: 2.2023,
+      mrp: 600,
+      mrpChangedFlag: false,
+    },
+    {
+      id: "pi-seed-002",
+      purchaseId: "pur-seed-002",
+      productId: "prd-xanax-05",
+      batchNo: "XAN-26B",
+      expiryDate: addDaysIsoDate(300),
+      unitLevel: "box",
+      paidQty: 3,
+      bonusQty: 0,
+      paidQtySmallest: 90,
+      bonusQtySmallest: 0,
+      rate: 375,
+      tradeDiscountPct: 0,
+      bonusAdjustedCost: 12.5,
+      mrp: 450,
+      mrpChangedFlag: false,
+    },
+    {
+      id: "pi-seed-003",
+      purchaseId: "pur-seed-003",
+      productId: "prd-risek-20",
+      batchNo: "RSK-26D",
+      expiryDate: addDaysIsoDate(220),
+      unitLevel: "box",
+      paidQty: 4,
+      bonusQty: 0,
+      paidQtySmallest: 56,
+      bonusQtySmallest: 0,
+      rate: 336,
+      tradeDiscountPct: 0,
+      bonusAdjustedCost: 24,
+      mrp: 420,
+      mrpChangedFlag: false,
+    },
+  ];
+
+  const supplierLedger: SupplierLedgerRecord[] = [
+    {
+      id: "led-seed-001",
+      supplierId: "sup-mp-01",
+      entryDate: addDaysIsoDate(-19),
+      entryType: "purchase",
+      refId: "pur-seed-001",
+      referenceNo: "GRN-2026-0001 / MP-INV-8821",
+      debit: 18500,
+      credit: 0,
+      paymentMethod: null,
+      notes: "Stock GRN received (15d credit)",
+      createdAt,
+    },
+    {
+      id: "led-seed-002",
+      supplierId: "sup-prem-02",
+      entryDate: addDaysIsoDate(-19),
+      entryType: "purchase",
+      refId: "pur-seed-002",
+      referenceNo: "GRN-2026-0002 / PREM-4410",
+      debit: 24000,
+      credit: 0,
+      paymentMethod: null,
+      notes: "Stock GRN received (21d credit)",
+      createdAt,
+    },
+    {
+      id: "led-seed-003",
+      supplierId: "sup-prem-02",
+      entryDate: addDaysIsoDate(-10),
+      entryType: "payment",
+      refId: "pur-seed-002",
+      referenceNo: "CHQ-771209",
+      debit: 0,
+      credit: 10000,
+      paymentMethod: "cheque",
+      notes: "Partial payment against PREM-4410",
+      createdAt,
+    },
+    {
+      id: "led-seed-004",
+      supplierId: "sup-udl-03",
+      entryDate: addDaysIsoDate(-5),
+      entryType: "purchase",
+      refId: "pur-seed-003",
+      referenceNo: "GRN-2026-0003 / UDL-1094",
+      debit: 12000,
+      credit: 0,
+      paymentMethod: null,
+      notes: "Stock GRN received (14d credit)",
+      createdAt,
+    },
+  ];
+
+  const controlledDrugRegister: ControlledDrugRegisterRecord[] = [
+    {
+      id: "cdr-seed-001",
+      entryDate: addDaysIsoDate(-19),
+      entryType: "purchase",
+      refNo: "GRN-2026-0002",
+      productId: "prd-xanax-05",
+      batchNo: "XAN-26B",
+      patientName: null,
+      patientCnicOrPhone: null,
+      doctorName: null,
+      prescriptionRef: null,
+      pharmacistLicenseNo: "PH-PB-22819",
+      openingQty: 0,
+      inQty: 90,
+      outQty: 0,
+      closingQty: 90,
+      parentEntryId: null,
+      correctionReason: null,
+      createdBy: "usr-pharma-01",
+      createdAt,
+    },
+  ];
+
+  const supplierBalances: Record<string, number> = {
+    "sup-mp-01": 18500,
+    "sup-prem-02": 14000,
+    "sup-udl-03": 12000,
+  };
+
+  return {
+    purchases,
+    purchaseItems,
+    purchaseReturns: [],
+    supplierLedger,
+    controlledDrugRegister,
+    supplierBalances,
+  };
 }

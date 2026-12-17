@@ -15,6 +15,7 @@ export interface TranslationDictionary {
     upcomingGroup: string;
     products: string;
     inventory: string;
+    suppliers: string;
     purchases: string;
     pos: string;
     controlled: string;
@@ -176,6 +177,7 @@ export interface TranslationDictionary {
     nearExpiry15: string;
     urgentExpiry7: string;
     expiredBlocked: string;
+    supplierPayable: string;
     viewInventory: string;
   };
   products: {
@@ -235,6 +237,63 @@ export interface TranslationDictionary {
     pharmacistPinNotice: string;
     cashierBlockedNotice: string;
   };
+  suppliers: {
+    title: string;
+    subtitle: string;
+    tabDirectory: string;
+    tabReminders: string;
+    tabLedger: string;
+    addSupplier: string;
+    editSupplier: string;
+    recordPayment: string;
+    name: string;
+    phone: string;
+    address: string;
+    creditDays: string;
+    expiryReturnDays: string;
+    openingBalance: string;
+    currentBalance: string;
+    overdueLabel: string;
+    dueTodayLabel: string;
+    dueSoonLabel: string;
+    noReminders: string;
+    noSuppliers: string;
+    noLedger: string;
+    accessBlockedNotice: string;
+    paymentMethodCash: string;
+    paymentMethodBank: string;
+    paymentMethodCheque: string;
+  };
+  purchases: {
+    title: string;
+    subtitle: string;
+    tabNewGrn: string;
+    tabHistory: string;
+    tabReturns: string;
+    postGrn: string;
+    addLine: string;
+    recordReturn: string;
+    supplier: string;
+    invoiceNo: string;
+    invoiceDate: string;
+    dueDate: string;
+    salesTax: string;
+    advanceTax: string;
+    paidQty: string;
+    bonusQty: string;
+    unitLevel: string;
+    rate: string;
+    tradeDiscPct: string;
+    bonusCost: string;
+    mrpChangedWarning: string;
+    syncMrpOwner: string;
+    syncMrpPin: string;
+    controlledGrnNotice: string;
+    immutableNotice: string;
+    noPurchases: string;
+    noReturns: string;
+    accessBlockedNotice: string;
+  };
 }
 
 export const translations: Record<AppLanguage, TranslationDictionary> = {
@@ -249,7 +308,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       upcomingGroup: "Planned Modules",
       products: "Product Master",
       inventory: "Inventory & Expiry",
-      purchases: "Purchases & Suppliers",
+      suppliers: "Suppliers & Ledger",
+      purchases: "Purchases / GRN",
       pos: "POS / Billing",
       controlled: "Controlled Register",
       shifts: "Shifts & Cash",
@@ -410,6 +470,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       nearExpiry15: "15-Day Expiry Alerts",
       urgentExpiry7: "7-Day Follow-up",
       expiredBlocked: "Expired (Blocked)",
+      supplierPayable: "Supplier Payable",
       viewInventory: "Open Inventory",
     },
     products: {
@@ -469,6 +530,63 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       pharmacistPinNotice: "Pharmacist adjustments require Owner PIN verification and are logged permanently.",
       cashierBlockedNotice: "Stock adjustments are restricted to Owner and Pharmacist roles.",
     },
+    suppliers: {
+      title: "Suppliers, Payment Reminders & Ledger",
+      subtitle: "Manage distributor credit terms, due-date reminders, PKR payable balances, and chronological supplier statements.",
+      tabDirectory: "Suppliers Directory",
+      tabReminders: "Payment Reminders",
+      tabLedger: "Supplier Ledger",
+      addSupplier: "Add Supplier",
+      editSupplier: "Edit Supplier",
+      recordPayment: "Record Payment",
+      name: "Supplier Name",
+      phone: "Phone",
+      address: "Address",
+      creditDays: "Credit Days",
+      expiryReturnDays: "Expiry Return Window (Days)",
+      openingBalance: "Opening Balance (PKR)",
+      currentBalance: "Current Payable (PKR)",
+      overdueLabel: "Overdue",
+      dueTodayLabel: "Due Today",
+      dueSoonLabel: "Due <= 3 Days",
+      noReminders: "No overdue or upcoming supplier payments due within 3 days.",
+      noSuppliers: "No suppliers registered yet.",
+      noLedger: "No ledger transactions recorded yet.",
+      accessBlockedNotice: "Suppliers, purchases, and ledger records are restricted to Owner and Pharmacist roles.",
+      paymentMethodCash: "Cash",
+      paymentMethodBank: "Bank / Raast",
+      paymentMethodCheque: "Cheque",
+    },
+    purchases: {
+      title: "Purchase / GRN & Purchase Returns",
+      subtitle: "Receive supplier invoices with 10+1 bonus-adjusted costing, MRP change checks, controlled drug register auto-logging, and batch returns.",
+      tabNewGrn: "New Purchase / GRN",
+      tabHistory: "Posted GRNs",
+      tabReturns: "Purchase Returns",
+      postGrn: "Post GRN & Update Stock",
+      addLine: "Add Line Item",
+      recordReturn: "Record Purchase Return",
+      supplier: "Supplier",
+      invoiceNo: "Supplier Invoice No.",
+      invoiceDate: "Invoice Date",
+      dueDate: "Calculated Due Date",
+      salesTax: "Sales Tax (PKR)",
+      advanceTax: "Advance Tax (PKR)",
+      paidQty: "Paid Qty",
+      bonusQty: "Bonus Qty",
+      unitLevel: "Unit",
+      rate: "Rate (PKR)",
+      tradeDiscPct: "Trade Disc %",
+      bonusCost: "Bonus-Adj Cost / Unit",
+      mrpChangedWarning: "MRP differs from Product Master",
+      syncMrpOwner: "Sync master MRP (Owner)",
+      syncMrpPin: "Sync master MRP (Owner PIN)",
+      controlledGrnNotice: "Controlled drug (Schedule G) items automatically append an immutable IN entry to the DRAP Controlled Register.",
+      immutableNotice: "Rule 10: Posted GRNs are immutable — hard delete and editing are permanently disabled. Use Purchase Returns for corrections.",
+      noPurchases: "No purchase GRNs posted yet.",
+      noReturns: "No purchase returns recorded yet.",
+      accessBlockedNotice: "Purchase entry and supplier returns are restricted to Owner and Pharmacist roles.",
+    },
   },
   ur: {
     appTitle: "میڈ کور فارمیسی",
@@ -481,7 +599,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       upcomingGroup: "آئندہ ماڈیولز",
       products: "پروڈکٹ ماسٹر",
       inventory: "اسٹاک اور ایکسپائری",
-      purchases: "خریداری اور سپلائرز",
+      suppliers: "سپلائرز اور کھاتہ",
+      purchases: "خریداری / جی آر این",
       pos: "پوس / بلنگ",
       controlled: "کنٹرولڈ ڈرگ رجسٹر",
       shifts: "شفٹ اور کیش",
@@ -642,6 +761,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       nearExpiry15: "15 دن ایکسپائری الرٹ",
       urgentExpiry7: "7 دن فوری فالو اپ",
       expiredBlocked: "ایکسپائرڈ (بلاک)",
+      supplierPayable: "سپلائر واجب الادا",
       viewInventory: "اسٹاک دیکھیں",
     },
     products: {
@@ -700,6 +820,63 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       adjustModalTitle: "اسٹاک ایڈجسٹمنٹ",
       pharmacistPinNotice: "فارماسسٹ ایڈجسٹمنٹ کے لیے اونر پن ضروری ہے اور آڈٹ لاگ میں محفوظ ہوتی ہے۔",
       cashierBlockedNotice: "اسٹاک ایڈجسٹمنٹ صرف مالک اور فارماسسٹ کر سکتے ہیں۔",
+    },
+    suppliers: {
+      title: "سپلائرز، ادائیگی یاددہانی اور کھاتہ",
+      subtitle: "سپلائرز کی کریڈٹ مدت، واجب الادا بلز کی یاددہانی اور مکمل لیجر تفصیلات۔",
+      tabDirectory: "سپلائرز فہرست",
+      tabReminders: "ادائیگی یاددہانی",
+      tabLedger: "سپلائر کھاتہ",
+      addSupplier: "نیا سپلائر شامل کریں",
+      editSupplier: "سپلائر ترمیم",
+      recordPayment: "ادائیگی درج کریں",
+      name: "سپلائر کا نام",
+      phone: "فون نمبر",
+      address: "پتہ",
+      creditDays: "کریڈٹ دن",
+      expiryReturnDays: "ایکسپائری واپسی دن",
+      openingBalance: "اوپننگ بیلنس (PKR)",
+      currentBalance: "موجودہ واجب الادا (PKR)",
+      overdueLabel: "مدت گزر چکی",
+      dueTodayLabel: "آج واجب الادا",
+      dueSoonLabel: "3 دن میں واجب الادا",
+      noReminders: "کوئی زائد المیعاد یا 3 دن میں واجب الادا بل موجود نہیں۔",
+      noSuppliers: "ابھی کوئی سپلائر درج نہیں ہے۔",
+      noLedger: "ابھی کوئی کھاتہ اندراج موجود نہیں ہے۔",
+      accessBlockedNotice: "سپلائرز اور کھاتہ صرف مالک اور فارماسسٹ کے لیے مختص ہیں۔",
+      paymentMethodCash: "کیش",
+      paymentMethodBank: "بینک / راست",
+      paymentMethodCheque: "چیک",
+    },
+    purchases: {
+      title: "خریداری / جی آر این اور واپسی",
+      subtitle: "بونس یونٹس (10+1) کی لاگت، ایم آر پی تبدیلی کی جانچ، کنٹرولڈ دوا رجسٹر اور بیچ واپسی۔",
+      tabNewGrn: "نئی خریداری / جی آر این",
+      tabHistory: "پوسٹ شدہ جی آر این",
+      tabReturns: "خریداری واپسی",
+      postGrn: "جی آر این پوسٹ کریں",
+      addLine: "دوا کی لائن شامل کریں",
+      recordReturn: "سپلائر واپسی درج کریں",
+      supplier: "سپلائر",
+      invoiceNo: "سپلائر انوائس نمبر",
+      invoiceDate: "انوائس تاریخ",
+      dueDate: "واجب الادا تاریخ",
+      salesTax: "سیلز ٹیکس (PKR)",
+      advanceTax: "ایڈوانس ٹیکس (PKR)",
+      paidQty: "ادائیگی مقدار",
+      bonusQty: "بونس مقدار",
+      unitLevel: "یونٹ",
+      rate: "ریٹ (PKR)",
+      tradeDiscPct: "ٹریڈ ڈسکاؤنٹ %",
+      bonusCost: "بونس ایڈجسٹڈ لاگت",
+      mrpChangedWarning: "ایم آر پی پروڈکٹ ماسٹر سے مختلف ہے",
+      syncMrpOwner: "ماسٹر ایم آر پی اپڈیٹ کریں (مالک)",
+      syncMrpPin: "ماسٹر ایم آر پی اپڈیٹ (اونر پن)",
+      controlledGrnNotice: "کنٹرولڈ ادویات کا اندراج خودکار طور پر ڈریپ کنٹرولڈ رجسٹر میں شامل ہو جاتا ہے۔",
+      immutableNotice: "قانون 10: پوسٹ شدہ جی آر این حذف یا تبدیل نہیں ہو سکتا۔ تصحیح کے لیے خریداری واپسی استعمال کریں۔",
+      noPurchases: "ابھی کوئی جی آر این پوسٹ نہیں ہوا۔",
+      noReturns: "ابھی کوئی خریداری واپسی درج نہیں ہوئی۔",
+      accessBlockedNotice: "خریداری اور واپسی صرف مالک اور فارماسسٹ کے لیے مختص ہیں۔",
     },
   },
 };
