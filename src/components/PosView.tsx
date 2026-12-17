@@ -1,0 +1,1694 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Banknote,
+  KeyRound,
+  Lock,
+  Plus,
+  Printer,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
+import { useAppSession } from "@/components/AppSessionProvider";
+import { OwnerPinModal } from "@/components/OwnerPinModal";
+import {
+  ThermalReceiptModal,
+  type EnrichedSaleClient,
+} from "@/components/ThermalReceipt";
+import { formatPKR } from "@/lib/currency";
+import {
+  computeEffectiveDiscountPct,
+  computeSellingUnitPrice,
+  getSaleUnitMultiplier,
+  type SaleUnitLevel,
+} from "@/lib/pos";
+import type { PaymentMethod } from "@/db/schema";
+
+interface PosSubstitute {
+  id: string;
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  manufacturer: string;
+  mrp: number;
+  boxPrice: number;
+  stripPrice: number;
+  looseUnitPrice: number;
+  sellableStock: number;
+}
+
+interface PosProduct {
+  id: string;
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  dosageForm: string;
+  manufacturer: string;
+  category: string;
+  baseUnit: string;
+  stripSize: number;
+  boxSize: number;
+  mrp: number;
+  stripPrice: number;
+  boxPrice: number;
+  looseAllowed: boolean;
+  isControlled: boolean;
+  rxRequired: boolean;
+  rackLocation: string | null;
+  searchAliases: string | null;
+  barcodes: string[];
+  sellableStock: number;
+  expiredStock: number;
+  looseUnitPrice: number;
+  packBreakdown: string;
+  isActive: boolean;
+  substitutes: PosSubstitute[];
+}
+
+interface PosBatch {
+  id: string;
+  productId: string;
+  batchNo: string;
+  expiryDate: string;
+  qtySmallestUnit: number;
+  daysRemaining: number;
+  expiryStatus: "ok" | "near_15d" | "urgent_7d" | "expired";
+  bonusAdjustedCost: number;
+}
+
+interface CartLine {
+  uid: string;
+  productId: string;
+  unitLevel: SaleUnitLevel;
+  qtySold: number;
+  itemDiscount: number;
+  preferredBatchId: string | null;
+}
+
+interface PaymentRow {
+  uid: string;
+  method: PaymentMethod;
+  amount: string;
+  tendered: string;
+}
+
+interface PosViewProps {
+  onNavigateShifts?: () => void;
+}
+
+export function PosView({ onNavigateShifts }: PosViewProps) {
+  const { user, settings, can, apiFetch, language, t } = useAppSession();
+  const [activeTab, setActiveTab] = useState<"terminal" | "bills">("terminal");
+
+  const [products, setProducts] = useState<PosProduct[]>([]);
+  const [batches, setBatches] = useState<PosBatch[]>([]);
+  const [fefoByProduct, setFefoByProduct] = useState<Record<string, string[]>>({});
+  const [activeShift, setActiveShift] = useState<{ id: string; openedByName: string } | null>(null);
+  const [recentSales, setRecentSales] = useState<EnrichedSaleClient[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [draftRecoveredBanner, setDraftRecoveredBanner] = useState(false);
+
+  const [quickOpeningCash, setQuickOpeningCash] = useState("5000");
+  const [quickOpeningSubmit, setQuickOpeningSubmit] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const billDiscountInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [billDiscount, setBillDiscount] = useState<string>("0");
+  const [patientName, setPatientName] = useState("");
+  const [patientCnicOrPhone, setPatientCnicOrPhone] = useState("");
+  const [doctorName, setDoctorName] = useState("");
+  const [prescriptionRef, setPrescriptionRef] = useState("");
+
+  const [splitMode, setSplitMode] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [cashTendered, setCashTendered] = useState("");
+  const [splitPayments, setSplitPayments] = useState<PaymentRow[]>([
+    { uid: "p1", method: "cash", amount: "", tendered: "" },
+    { uid: "p2", method: "jazzcash", amount: "", tendered: "" },
+  ]);
+
+  const [submittingSale, setSubmittingSale] = useState(false);
+  const [receiptSale, setReceiptSale] = useState<EnrichedSaleClient | null>(null);
+  const [billSearch, setBillSearch] = useState("");
+
+  // Owner PIN modals
+  const [discountPinModalOpen, setDiscountPinModalOpen] = useState(false);
+  const [voidTargetSale, setVoidTargetSale] = useState<EnrichedSaleClient | null>(null);
+  const [voidReasonInput, setVoidReasonInput] = useState("");
+  const [voidPinModalOpen, setVoidPinModalOpen] = useState(false);
+
+  const hasAccess = can("pos.billing");
+  const canSwitchBatch = user?.role === "owner" || user?.role === "pharmacist";
+  const canVoidBill = user?.role === "owner" || user?.role === "pharmacist";
+  const draftStorageKey = user ? `medcore_pos_draft_${user.id}` : null;
+
+  const loadPosData = useCallback(async () => {
+    if (!hasAccess) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const [prodRes, batchRes, shiftRes, salesRes] = await Promise.all([
+        apiFetch("/api/products"),
+        apiFetch("/api/batches"),
+        apiFetch("/api/shifts"),
+        apiFetch("/api/sales?limit=50"),
+      ]);
+      if (prodRes.ok) {
+        const pd = await prodRes.json();
+        setProducts(Array.isArray(pd.products) ? pd.products : []);
+      }
+      if (batchRes.ok) {
+        const bd = await batchRes.json();
+        setBatches(Array.isArray(bd.batches) ? bd.batches : []);
+        setFefoByProduct(bd.fefoBatchIdsByProduct || {});
+      }
+      if (shiftRes.ok) {
+        const sd = await shiftRes.json();
+        setActiveShift(sd.activeShift || null);
+      }
+      if (salesRes.ok) {
+        const sald = await salesRes.json();
+        setRecentSales(Array.isArray(sald.sales) ? sald.sales : []);
+      }
+    } catch {
+      setError("Failed to refresh POS inventory and shift state.");
+    } finally {
+      setLoading(false);
+    }
+  }, [apiFetch, hasAccess]);
+
+  useEffect(() => {
+    void loadPosData();
+  }, [loadPosData]);
+
+  // Recover draft cart on power-cut / reload (NFR-6)
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    try {
+      const raw = window.localStorage.getItem(draftStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        cart?: CartLine[];
+        billDiscount?: string;
+        patientName?: string;
+        patientCnicOrPhone?: string;
+        doctorName?: string;
+        prescriptionRef?: string;
+      };
+      if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+        setCart(parsed.cart);
+        if (parsed.billDiscount !== undefined) setBillDiscount(parsed.billDiscount);
+        if (parsed.patientName) setPatientName(parsed.patientName);
+        if (parsed.patientCnicOrPhone) setPatientCnicOrPhone(parsed.patientCnicOrPhone);
+        if (parsed.doctorName) setDoctorName(parsed.doctorName);
+        if (parsed.prescriptionRef) setPrescriptionRef(parsed.prescriptionRef);
+        setDraftRecoveredBanner(true);
+      }
+    } catch {
+      // ignore corrupted draft
+    }
+  }, [draftStorageKey]);
+
+  // Persist draft cart continuously
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    try {
+      if (cart.length === 0) {
+        window.localStorage.removeItem(draftStorageKey);
+      } else {
+        window.localStorage.setItem(
+          draftStorageKey,
+          JSON.stringify({
+            cart,
+            billDiscount,
+            patientName,
+            patientCnicOrPhone,
+            doctorName,
+            prescriptionRef,
+          })
+        );
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    draftStorageKey,
+    cart,
+    billDiscount,
+    patientName,
+    patientCnicOrPhone,
+    doctorName,
+    prescriptionRef,
+  ]);
+
+  const productMap = useMemo(() => {
+    const map = new Map<string, PosProduct>();
+    for (const p of products) map.set(p.id, p);
+    return map;
+  }, [products]);
+
+  const sellableBatchesByProduct = useMemo(() => {
+    const map = new Map<string, PosBatch[]>();
+    const fefoLookup = fefoByProduct;
+    for (const b of batches) {
+      if (b.expiryStatus === "expired" || b.qtySmallestUnit <= 0) continue;
+      const list = map.get(b.productId) || [];
+      list.push(b);
+      map.set(b.productId, list);
+    }
+    for (const [pid, list] of map.entries()) {
+      const order = fefoLookup[pid] || [];
+      list.sort((a, b) => {
+        const ia = order.indexOf(a.id);
+        const ib = order.indexOf(b.id);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        return a.expiryDate.localeCompare(b.expiryDate);
+      });
+    }
+    return map;
+  }, [batches, fefoByProduct]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const activeOnly = products.filter((p) => p.isActive);
+    if (!q) return activeOnly.slice(0, 12);
+    return activeOnly
+      .filter((p) => {
+        const textMatch = [
+          p.brandName,
+          p.genericFormula,
+          p.strength,
+          p.category,
+          p.searchAliases,
+        ]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q));
+        const barcodeMatch = p.barcodes.some((bc) => bc.toLowerCase().includes(q));
+        return textMatch || barcodeMatch;
+      })
+      .slice(0, 20);
+  }, [products, searchQuery]);
+
+  const cartSummary = useMemo(() => {
+    if (!settings) {
+      return {
+        subtotal: 0,
+        itemDiscountTotal: 0,
+        billDiscountTotal: 0,
+        netTotal: 0,
+        effectiveDiscountPct: 0,
+        roleDiscountLimit: 0,
+        requiresDiscountPin: false,
+        hasControlled: false,
+        lines: [] as Array<{
+          line: CartLine;
+          product: PosProduct;
+          unitPrice: number;
+          lineGross: number;
+          lineNet: number;
+          neededSmallest: number;
+          productBatches: PosBatch[];
+          selectedBatch: PosBatch | null;
+          needsFefoSplit: boolean;
+          exceedsStock: boolean;
+        }>,
+      };
+    }
+
+    let subtotal = 0;
+    let itemDiscountTotal = 0;
+    let hasControlled = false;
+
+    const lines = cart
+      .map((line) => {
+        const product = productMap.get(line.productId);
+        if (!product) return null;
+        if (product.isControlled) hasControlled = true;
+
+        const unitPrice = computeSellingUnitPrice(
+          product,
+          line.unitLevel,
+          settings.loosePriceRounding
+        );
+        const lineGross = Math.round(line.qtySold * unitPrice * 100) / 100;
+        const safeDisc = Math.min(Math.max(0, line.itemDiscount), lineGross);
+        const lineNet = Math.round((lineGross - safeDisc) * 100) / 100;
+
+        subtotal = Math.round((subtotal + lineGross) * 100) / 100;
+        itemDiscountTotal = Math.round((itemDiscountTotal + safeDisc) * 100) / 100;
+
+        const multiplier = getSaleUnitMultiplier(product, line.unitLevel);
+        const neededSmallest = line.qtySold * multiplier;
+        const productBatches = sellableBatchesByProduct.get(product.id) || [];
+        const selectedBatch =
+          (line.preferredBatchId
+            ? productBatches.find((b) => b.id === line.preferredBatchId)
+            : null) ||
+          productBatches[0] ||
+          null;
+
+        const needsFefoSplit =
+          Boolean(selectedBatch) &&
+          neededSmallest > (selectedBatch?.qtySmallestUnit ?? 0) &&
+          neededSmallest <= product.sellableStock;
+
+        const exceedsStock = neededSmallest > product.sellableStock;
+
+        return {
+          line,
+          product,
+          unitPrice,
+          lineGross,
+          lineNet,
+          neededSmallest,
+          productBatches,
+          selectedBatch,
+          needsFefoSplit,
+          exceedsStock,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const parsedBillDisc = Math.max(0, Number(billDiscount) || 0);
+    const maxBillDisc = Math.max(0, Math.round((subtotal - itemDiscountTotal) * 100) / 100);
+    const billDiscountTotal = Math.min(parsedBillDisc, maxBillDisc);
+    const netTotal = Math.max(
+      0,
+      Math.round((subtotal - itemDiscountTotal - billDiscountTotal) * 100) / 100
+    );
+
+    const effectiveDiscountPct = computeEffectiveDiscountPct(
+      subtotal,
+      itemDiscountTotal,
+      billDiscountTotal
+    );
+
+    const roleDiscountLimit =
+      user?.role === "owner"
+        ? 100
+        : user?.role === "pharmacist"
+        ? settings.maxPharmacistDiscountPct
+        : settings.maxCashierDiscountPct;
+
+    const requiresDiscountPin =
+      user?.role !== "owner" && effectiveDiscountPct > roleDiscountLimit + 0.01;
+
+    return {
+      subtotal,
+      itemDiscountTotal,
+      billDiscountTotal,
+      netTotal,
+      effectiveDiscountPct,
+      roleDiscountLimit,
+      requiresDiscountPin,
+      hasControlled,
+      lines,
+    };
+  }, [cart, billDiscount, productMap, sellableBatchesByProduct, settings, user?.role]);
+
+  const addProductToCart = useCallback(
+    (product: PosProduct) => {
+      setError(null);
+      if (product.sellableStock <= 0) {
+        setError(
+          `Rule 1 & 3: "${product.brandName}" has 0 sellable non-expired stock. Pick an available substitute below.`
+        );
+        return;
+      }
+
+      if (product.isControlled && user?.role === "cashier") {
+        setError(t.pos.controlledCashierBlocked);
+        return;
+      }
+
+      const defaultUnit: SaleUnitLevel =
+        product.sellableStock >= product.stripSize
+          ? "strip"
+          : product.looseAllowed
+          ? "tablet"
+          : "box";
+
+      setCart((prev) => {
+        const existingIdx = prev.findIndex(
+          (l) => l.productId === product.id && l.unitLevel === defaultUnit && !l.preferredBatchId
+        );
+        if (existingIdx >= 0) {
+          const existing = prev[existingIdx];
+          const multiplier = getSaleUnitMultiplier(product, existing.unitLevel);
+          const nextNeeded = (existing.qtySold + 1) * multiplier;
+          if (nextNeeded > product.sellableStock) {
+            setError(
+              `Rule 1: Insufficient sellable stock for ${product.brandName} (${product.packBreakdown} available).`
+            );
+            return prev;
+          }
+          const next = [...prev];
+          next[existingIdx] = { ...existing, qtySold: existing.qtySold + 1 };
+          return next;
+        }
+
+        return [
+          ...prev,
+          {
+            uid: `cl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            productId: product.id,
+            unitLevel: defaultUnit,
+            qtySold: 1,
+            itemDiscount: 0,
+            preferredBatchId: null,
+          },
+        ];
+      });
+    },
+    [t.pos.controlledCashierBlocked, user?.role]
+  );
+
+  function cycleCartLineUnit(uid: string) {
+    setCart((prev) =>
+      prev.map((line) => {
+        if (line.uid !== uid) return line;
+        const prod = productMap.get(line.productId);
+        if (!prod) return line;
+        const order: SaleUnitLevel[] = prod.looseAllowed
+          ? ["box", "strip", "tablet"]
+          : ["box", "strip"];
+        const idx = order.indexOf(line.unitLevel);
+        const nextUnit = order[(idx + 1) % order.length];
+        return { ...line, unitLevel: nextUnit };
+      })
+    );
+  }
+
+  function clearCart() {
+    setCart([]);
+    setBillDiscount("0");
+    setPatientName("");
+    setPatientCnicOrPhone("");
+    setDoctorName("");
+    setPrescriptionRef("");
+    setCashTendered("");
+    setDraftRecoveredBanner(false);
+    if (draftStorageKey) window.localStorage.removeItem(draftStorageKey);
+  }
+
+  function buildPaymentPayload(): Array<{
+    method: PaymentMethod;
+    amount: number;
+    tenderedAmount?: number;
+  }> {
+    if (!splitMode) {
+      const tendered =
+        paymentMethod === "cash" && Number(cashTendered) > 0
+          ? Number(cashTendered)
+          : cartSummary.netTotal;
+      return [
+        {
+          method: paymentMethod,
+          amount: cartSummary.netTotal,
+          tenderedAmount: tendered,
+        },
+      ];
+    }
+
+    return splitPayments
+      .filter((r) => Number(r.amount) > 0)
+      .map((r) => ({
+        method: r.method,
+        amount: Number(r.amount),
+        tenderedAmount:
+          r.method === "cash" && Number(r.tendered) > 0
+            ? Number(r.tendered)
+            : Number(r.amount),
+      }));
+  }
+
+  const executeCheckout = useCallback(
+    async (ownerPin?: string, overrideReason?: string): Promise<{ ok: boolean; error?: string }> => {
+      setError(null);
+      setNotice(null);
+
+      if (!activeShift) {
+        const msg = t.pos.noOpenShiftWarning;
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+      if (cartSummary.lines.length === 0) {
+        const msg = "Add at least one medicine to the cart.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+      if (cartSummary.lines.some((l) => l.exceedsStock)) {
+        const msg = "Rule 1: One or more items exceed available non-expired stock.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+      if (cartSummary.hasControlled && user?.role === "cashier") {
+        const msg = t.pos.controlledCashierBlocked;
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+      if (
+        cartSummary.hasControlled &&
+        (!patientName.trim() || !doctorName.trim() || !prescriptionRef.trim())
+      ) {
+        const msg =
+          "Rule 5: Patient Name, Doctor Name, and Prescription Reference are mandatory for controlled drugs.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+
+      const paymentsPayload = buildPaymentPayload();
+      const paidSum = paymentsPayload.reduce((sum, p) => sum + p.amount, 0);
+      if (paidSum < cartSummary.netTotal - 0.01) {
+        const msg = `Payment total (${formatPKR(paidSum)}) is less than Net Payable (${formatPKR(
+          cartSummary.netTotal
+        )}).`;
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+
+      if (cartSummary.requiresDiscountPin && !ownerPin) {
+        setDiscountPinModalOpen(true);
+        return { ok: false, error: "PIN_REQUIRED" };
+      }
+
+      setSubmittingSale(true);
+      try {
+        const res = await apiFetch("/api/sales", {
+          method: "POST",
+          body: JSON.stringify({
+            items: cartSummary.lines.map((l) => ({
+              productId: l.line.productId,
+              unitLevel: l.line.unitLevel,
+              qtySold: l.line.qtySold,
+              unitPrice: l.unitPrice,
+              itemDiscount: l.line.itemDiscount,
+              preferredBatchId: l.line.preferredBatchId,
+            })),
+            billDiscount: cartSummary.billDiscountTotal,
+            payments: paymentsPayload,
+            patientName: patientName.trim() || null,
+            patientCnicOrPhone: patientCnicOrPhone.trim() || null,
+            doctorName: doctorName.trim() || null,
+            prescriptionRef: prescriptionRef.trim() || null,
+            ownerPin: ownerPin || undefined,
+            overrideReason: overrideReason || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (data.code === "OWNER_PIN_REQUIRED") {
+            setDiscountPinModalOpen(true);
+          }
+          setError(data.error || "Checkout failed.");
+          return { ok: false, error: data.error || "Checkout failed." };
+        }
+
+        const completedSale: EnrichedSaleClient = data.sale;
+        const usedCash = completedSale.payments.some((p) => p.method === "cash" && p.amount > 0);
+        setNotice(
+          `${completedSale.billNo} completed (${formatPKR(completedSale.netTotal, {
+            locale: language,
+          })}).${usedCash ? ` ${t.pos.drawerOpenedNotice}` : ""}`
+        );
+        setReceiptSale(completedSale);
+        clearCart();
+        await loadPosData();
+        return { ok: true };
+      } catch {
+        const msg = "Network error while completing sale.";
+        setError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSubmittingSale(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      activeShift,
+      apiFetch,
+      cartSummary,
+      doctorName,
+      language,
+      loadPosData,
+      patientCnicOrPhone,
+      patientName,
+      paymentMethod,
+      prescriptionRef,
+      splitMode,
+      splitPayments,
+      cashTendered,
+      t.pos.controlledCashierBlocked,
+      t.pos.drawerOpenedNotice,
+      t.pos.noOpenShiftWarning,
+      user?.role,
+    ]
+  );
+
+  // Global keyboard shortcuts (F2, F4, F8, F9, Esc)
+  useEffect(() => {
+    if (activeTab !== "terminal" || !hasAccess) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (receiptSale || discountPinModalOpen || voidTargetSale) return;
+      if (e.key === "F2") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === "F4") {
+        e.preventDefault();
+        const last = cart[cart.length - 1];
+        if (last) cycleCartLineUnit(last.uid);
+      } else if (e.key === "F8") {
+        e.preventDefault();
+        billDiscountInputRef.current?.focus();
+      } else if (e.key === "F9") {
+        e.preventDefault();
+        if (activeShift && cart.length > 0 && !submittingSale) {
+          void executeCheckout();
+        }
+      } else if (e.key === "Escape") {
+        setSearchQuery("");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeTab,
+    hasAccess,
+    receiptSale,
+    discountPinModalOpen,
+    voidTargetSale,
+    cart,
+    activeShift,
+    submittingSale,
+    executeCheckout,
+  ]);
+
+  if (!user || !settings) return null;
+
+  if (!hasAccess) {
+    return (
+      <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
+        <Lock className="mx-auto h-8 w-8 text-slate-400" />
+        <h2 className="mt-3 text-base font-semibold text-slate-900">{t.pos.title}</h2>
+        <p className="mt-1 text-sm text-slate-600">{t.pos.accessBlockedNotice}</p>
+      </div>
+    );
+  }
+
+  async function handleQuickOpenShift(e: React.FormEvent) {
+    e.preventDefault();
+    setQuickOpeningSubmit(true);
+    setError(null);
+    try {
+      const res = await apiFetch("/api/shifts", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "open",
+          openingCash: Number(quickOpeningCash || 0),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to open shift.");
+      } else {
+        setActiveShift(data.shift);
+        setNotice("Counter shift opened. POS billing is ready.");
+      }
+    } catch {
+      setError("Network error while opening shift.");
+    } finally {
+      setQuickOpeningSubmit(false);
+    }
+  }
+
+  async function handleConfirmVoid(sale: EnrichedSaleClient, reason: string, ownerPin?: string) {
+    setError(null);
+    setNotice(null);
+    const res = await apiFetch(`/api/sales/${sale.id}/void`, {
+      method: "POST",
+      body: JSON.stringify({
+        reason: reason.trim(),
+        ownerPin,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { ok: false, error: data.error || "Failed to void bill." };
+    }
+    setNotice(
+      `Bill ${sale.billNo} voided · ${data.restoredUnits} smallest units restored to inventory.`
+    );
+    setVoidTargetSale(null);
+    setVoidReasonInput("");
+    setVoidPinModalOpen(false);
+    await loadPosData();
+    return { ok: true };
+  }
+
+  const cashChangeDue =
+    !splitMode && paymentMethod === "cash" && Number(cashTendered) > cartSummary.netTotal
+      ? Math.round((Number(cashTendered) - cartSummary.netTotal) * 100) / 100
+      : 0;
+
+  const filteredRecentSales = recentSales.filter((s) => {
+    const q = billSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      s.billNo.toLowerCase().includes(q) ||
+      (s.patientName && s.patientName.toLowerCase().includes(q)) ||
+      s.cashierName.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="space-y-5">
+      {/* Header & Tabs */}
+      <div className="no-print flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">{t.pos.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t.pos.subtitle}</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-md border border-slate-200 bg-white p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab("terminal")}
+              className={`rounded px-3 py-1.5 font-semibold transition-colors ${
+                activeTab === "terminal"
+                  ? "bg-teal-700 text-white"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {t.pos.tabTerminal}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("bills")}
+              className={`rounded px-3 py-1.5 font-semibold transition-colors ${
+                activeTab === "bills"
+                  ? "bg-teal-700 text-white"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {t.pos.tabBills} ({recentSales.length})
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadPosData()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Shift Guard Banner */}
+      {!loading && !activeShift && (
+        <div className="no-print rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div>
+                <div className="text-sm font-semibold text-amber-900">
+                  {t.pos.noOpenShiftWarning}
+                </div>
+                <p className="mt-0.5 text-xs text-amber-800">
+                  Rule 11: Counter bills require an active shift drawer session.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <form onSubmit={handleQuickOpenShift} className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={quickOpeningCash}
+                  onChange={(e) => setQuickOpeningCash(e.target.value)}
+                  className="w-28 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                  aria-label={t.shifts.openingCash}
+                />
+                <button
+                  type="submit"
+                  disabled={quickOpeningSubmit}
+                  className="rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {quickOpeningSubmit ? "..." : t.pos.quickOpenShift}
+                </button>
+              </form>
+              {onNavigateShifts && (
+                <button
+                  type="button"
+                  onClick={onNavigateShifts}
+                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 whitespace-nowrap"
+                >
+                  {t.pos.goToShifts}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {draftRecoveredBanner && (
+        <div className="no-print flex items-center justify-between gap-3 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-medium text-sky-900">
+          <span>{t.pos.draftRecovered}</span>
+          <button
+            type="button"
+            onClick={() => setDraftRecoveredBanner(false)}
+            className="text-sky-700 underline hover:text-sky-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="no-print rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="no-print rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          {notice}
+        </div>
+      )}
+
+      {activeTab === "terminal" ? (
+        <div className="no-print grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left 7 Columns: Search + Cart */}
+          <div className="space-y-4 lg:col-span-7">
+            {/* Search Box + Keyboard Hints */}
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const q = searchQuery.trim().toLowerCase();
+                      if (!q) return;
+                      const exactBarcode = products.find(
+                        (p) => p.isActive && p.barcodes.some((b) => b.toLowerCase() === q)
+                      );
+                      const target =
+                        exactBarcode ||
+                        (filteredProducts.length === 1 ? filteredProducts[0] : null);
+                      if (target) {
+                        addProductToCart(target);
+                        if (target.sellableStock > 0) setSearchQuery("");
+                      }
+                    }
+                  }}
+                  placeholder={t.pos.searchPlaceholder}
+                  className="w-full rounded-md border border-slate-300 bg-white py-2.5 ps-9 pe-3 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                />
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-500">
+                <span>F2 Search</span>
+                <span>· F4 Cycle Unit</span>
+                <span>· F8 Discount</span>
+                <span>· F9 Checkout</span>
+                <span>· Esc Clear</span>
+              </div>
+
+              {/* Search Results List */}
+              <div className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100">
+                {filteredProducts.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-500">{t.products.noProducts}</p>
+                ) : (
+                  filteredProducts.map((p) => {
+                    const outOfStock = p.sellableStock <= 0;
+                    const cashierControlledLock = p.isControlled && user.role === "cashier";
+                    return (
+                      <div key={p.id} className="py-2.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-slate-900">
+                                {p.brandName} {p.strength}
+                              </span>
+                              {p.isControlled && (
+                                <span className="font-mono text-[11px] font-semibold text-red-700">
+                                  · CONTROLLED
+                                </span>
+                              )}
+                              {!p.looseAllowed && (
+                                <span className="text-[11px] text-slate-500">· Whole Pack</span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {p.genericFormula} · Strip{" "}
+                              <span className="font-mono tabular-nums">
+                                {formatPKR(p.stripPrice, { locale: language })}
+                              </span>{" "}
+                              · Stock:{" "}
+                              <span
+                                className={`font-mono font-semibold tabular-nums ${
+                                  outOfStock ? "text-red-700" : "text-emerald-700"
+                                }`}
+                              >
+                                {outOfStock ? t.pos.outOfStock : p.packBreakdown}
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={outOfStock || cashierControlledLock}
+                            onClick={() => addProductToCart(p)}
+                            className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>{cashierControlledLock ? "Blocked" : t.pos.addBtn}</span>
+                          </button>
+                        </div>
+
+                        {/* Out-of-stock substitutes prompt (FR-4.10) */}
+                        {outOfStock && p.substitutes.length > 0 && (
+                          <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2.5">
+                            <div className="text-[11px] font-semibold text-amber-900">
+                              {t.pos.substitutesHeading}
+                            </div>
+                            <div className="mt-1.5 space-y-1">
+                              {p.substitutes.map((sub) => {
+                                const subFull = productMap.get(sub.id);
+                                return (
+                                  <div
+                                    key={sub.id}
+                                    className="flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="text-slate-800">
+                                      <strong>{sub.brandName}</strong> ({sub.strength}) · Stock:{" "}
+                                      <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                                        {sub.sellableStock}
+                                      </span>{" "}
+                                      · Strip {formatPKR(sub.stripPrice, { locale: language })}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={sub.sellableStock <= 0 || !subFull}
+                                      onClick={() => subFull && addProductToCart(subFull)}
+                                      className="rounded border border-teal-700 bg-white px-2 py-0.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40 whitespace-nowrap"
+                                    >
+                                      {t.pos.addSubstitute}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Active Cart Table */}
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {t.pos.cartTitle} ({cartSummary.lines.length})
+                </h2>
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="text-xs font-medium text-red-700 hover:underline"
+                  >
+                    {t.pos.clearCart}
+                  </button>
+                )}
+              </div>
+
+              {cartSummary.lines.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">{t.pos.emptyCart}</div>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full border-collapse text-start text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="py-2 pe-2 text-start font-semibold">Medicine</th>
+                        <th className="py-2 px-2 text-start font-semibold">{t.pos.unitCol}</th>
+                        <th className="py-2 px-2 text-start font-semibold">{t.pos.batchCol}</th>
+                        <th className="py-2 px-2 text-end font-semibold">{t.pos.qtyCol}</th>
+                        <th className="py-2 px-2 text-end font-semibold">{t.pos.priceCol}</th>
+                        <th className="py-2 px-2 text-end font-semibold">{t.pos.discCol}</th>
+                        <th className="py-2 px-2 text-end font-semibold">{t.pos.netCol}</th>
+                        <th className="py-2 ps-2 text-end font-semibold"></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {cartSummary.lines.map(
+                        ({
+                          line,
+                          product,
+                          unitPrice,
+                          lineNet,
+                          productBatches,
+                          selectedBatch,
+                          needsFefoSplit,
+                          exceedsStock,
+                        }) => (
+                          <tr key={line.uid} className="align-top">
+                            <td className="py-2.5 pe-2">
+                              <div className="font-semibold text-slate-900">
+                                {product.brandName} {product.strength}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-500">
+                                Avail: {product.packBreakdown}
+                              </div>
+                              {!product.looseAllowed && (
+                                <div className="text-[10px] text-slate-400">
+                                  {t.pos.looseDisabledHint}
+                                </div>
+                              )}
+                              {needsFefoSplit && (
+                                <div className="mt-0.5 text-[10px] font-medium text-amber-700">
+                                  {t.pos.fefoSplitHint}
+                                </div>
+                              )}
+                              {exceedsStock && (
+                                <div className="mt-0.5 text-[10px] font-semibold text-red-700">
+                                  Exceeds sellable stock
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2">
+                              <select
+                                value={line.unitLevel}
+                                onChange={(e) => {
+                                  const nextUnit = e.target.value as SaleUnitLevel;
+                                  setCart((prev) =>
+                                    prev.map((c) =>
+                                      c.uid === line.uid ? { ...c, unitLevel: nextUnit } : c
+                                    )
+                                  );
+                                }}
+                                className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs focus:border-teal-700 focus:outline-none"
+                              >
+                                <option value="box">Box ({product.boxSize})</option>
+                                <option value="strip">Strip ({product.stripSize})</option>
+                                {product.looseAllowed && (
+                                  <option value="tablet">Loose ({product.baseUnit})</option>
+                                )}
+                              </select>
+                            </td>
+                            <td className="py-2.5 px-2">
+                              {canSwitchBatch ? (
+                                <select
+                                  value={line.preferredBatchId || ""}
+                                  onChange={(e) => {
+                                    const val = e.target.value || null;
+                                    setCart((prev) =>
+                                      prev.map((c) =>
+                                        c.uid === line.uid ? { ...c, preferredBatchId: val } : c
+                                      )
+                                    );
+                                  }}
+                                  className="max-w-[140px] rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-[11px] focus:border-teal-700 focus:outline-none"
+                                >
+                                  <option value="">
+                                    {t.pos.autoFefoLabel}
+                                    {productBatches[0] ? ` (${productBatches[0].batchNo})` : ""}
+                                  </option>
+                                  {productBatches.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                      {b.batchNo} · {b.expiryDate} ({b.qtySmallestUnit}U)
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className="font-mono text-[11px] text-slate-700">
+                                  {selectedBatch
+                                    ? `${selectedBatch.batchNo} (${selectedBatch.expiryDate})`
+                                    : t.pos.autoFefoLabel}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 text-end">
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={line.qtySold}
+                                onChange={(e) => {
+                                  const qty = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                                  setCart((prev) =>
+                                    prev.map((c) =>
+                                      c.uid === line.uid ? { ...c, qtySold: qty } : c
+                                    )
+                                  );
+                                }}
+                                className="w-16 rounded border border-slate-300 px-2 py-1 text-end font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-2.5 px-2 text-end font-mono text-slate-800 tabular-nums">
+                              {unitPrice.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-2 text-end">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={line.itemDiscount}
+                                onChange={(e) => {
+                                  const disc = Math.max(0, Number(e.target.value) || 0);
+                                  setCart((prev) =>
+                                    prev.map((c) =>
+                                      c.uid === line.uid ? { ...c, itemDiscount: disc } : c
+                                    )
+                                  );
+                                }}
+                                className="w-16 rounded border border-slate-300 px-2 py-1 text-end font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                              />
+                            </td>
+                            <td className="py-2.5 px-2 text-end font-mono font-semibold text-slate-900 tabular-nums">
+                              {lineNet.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 ps-2 text-end">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCart((prev) => prev.filter((c) => c.uid !== line.uid))
+                                }
+                                aria-label="Remove item"
+                                className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right 5 Columns: Controlled Metadata, Totals, Discount Cap & Checkout */}
+          <div className="space-y-4 lg:col-span-5">
+            {cartSummary.hasControlled && (
+              <div className="rounded-lg border border-red-300 bg-red-50 p-4">
+                <div className="flex items-center gap-2 text-xs font-bold text-red-900">
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  <span>{t.pos.controlledPanelTitle}</span>
+                </div>
+                {user.role === "cashier" ? (
+                  <p className="mt-2 text-xs font-medium text-red-800">
+                    {t.pos.controlledCashierBlocked}
+                  </p>
+                ) : (
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-red-900">
+                        {t.pos.patientName}
+                      </label>
+                      <input
+                        type="text"
+                        value={patientName}
+                        onChange={(e) => setPatientName(e.target.value)}
+                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs focus:border-red-700 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-red-900">
+                        {t.pos.patientCnicOrPhone}
+                      </label>
+                      <input
+                        type="text"
+                        value={patientCnicOrPhone}
+                        onChange={(e) => setPatientCnicOrPhone(e.target.value)}
+                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-red-700 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-red-900">
+                        {t.pos.doctorName}
+                      </label>
+                      <input
+                        type="text"
+                        value={doctorName}
+                        onChange={(e) => setDoctorName(e.target.value)}
+                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs focus:border-red-700 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-red-900">
+                        {t.pos.prescriptionRef}
+                      </label>
+                      <input
+                        type="text"
+                        value={prescriptionRef}
+                        onChange={(e) => setPrescriptionRef(e.target.value)}
+                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-red-700 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Bill Summary & Discount */}
+            <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">{t.pos.subtotal}</span>
+                  <span className="font-mono font-medium text-slate-900 tabular-nums">
+                    {formatPKR(cartSummary.subtotal, { locale: language })}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">{t.pos.itemDiscounts}</span>
+                  <span className="font-mono text-slate-700 tabular-nums">
+                    -{formatPKR(cartSummary.itemDiscountTotal, { locale: language })}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="pos-bill-discount" className="text-slate-600">
+                    {t.pos.billDiscount}
+                  </label>
+                  <input
+                    id="pos-bill-discount"
+                    ref={billDiscountInputRef}
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={billDiscount}
+                    onChange={(e) => setBillDiscount(e.target.value)}
+                    className="w-28 rounded border border-slate-300 px-2.5 py-1 text-end font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
+                  <span className="text-slate-500">
+                    {t.pos.effectiveDiscPct}:{" "}
+                    <strong
+                      className={`font-mono tabular-nums ${
+                        cartSummary.requiresDiscountPin ? "text-amber-700" : "text-slate-800"
+                      }`}
+                    >
+                      {cartSummary.effectiveDiscountPct.toFixed(1)}%
+                    </strong>
+                  </span>
+                  <span className="font-mono text-slate-500 tabular-nums">
+                    {t.pos.roleLimitPct}: {cartSummary.roleDiscountLimit}%
+                  </span>
+                </div>
+
+                {cartSummary.requiresDiscountPin && (
+                  <div className="flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
+                    <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.pos.pinOverrideNeeded}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between border-t border-slate-200 pt-3">
+                  <span className="text-sm font-bold text-slate-900">{t.pos.netPayable}</span>
+                  <span className="font-mono text-2xl font-bold text-teal-800 tabular-nums">
+                    {formatPKR(cartSummary.netTotal, { locale: language })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Payment Collection */}
+              <div className="mt-5 border-t border-slate-200 pt-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-900">
+                    {t.pos.paymentSection}
+                  </span>
+                  <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={splitMode}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setSplitMode(checked);
+                        if (checked && cartSummary.netTotal > 0) {
+                          setSplitPayments([
+                            {
+                              uid: "p1",
+                              method: "cash",
+                              amount: String(cartSummary.netTotal),
+                              tendered: String(cartSummary.netTotal),
+                            },
+                            { uid: "p2", method: "jazzcash", amount: "0", tendered: "" },
+                          ]);
+                        }
+                      }}
+                    />
+                    <span>{t.pos.splitPayment}</span>
+                  </label>
+                </div>
+
+                {!splitMode ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                      {(
+                        [
+                          { id: "cash", label: "Cash" },
+                          { id: "card", label: "Card" },
+                          { id: "jazzcash", label: "JazzCash" },
+                          { id: "easypaisa", label: "Easypaisa" },
+                          { id: "bank_raast", label: "Raast" },
+                        ] as const
+                      ).map((pm) => (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => setPaymentMethod(pm.id)}
+                          className={`rounded-md border px-2 py-2 text-[11px] font-semibold transition-colors ${
+                            paymentMethod === pm.id
+                              ? "border-teal-700 bg-teal-50 text-teal-900"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          {pm.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {paymentMethod === "cash" && (
+                      <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600">
+                            {t.pos.cashTendered}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={cashTendered}
+                            onChange={(e) => setCashTendered(e.target.value)}
+                            placeholder={String(cartSummary.netTotal)}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                          />
+                        </div>
+                        <div className="text-end">
+                          <div className="text-[11px] text-slate-500">{t.pos.changeDue}</div>
+                          <div className="mt-1.5 font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                            {formatPKR(cashChangeDue, { locale: language })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    {splitPayments.map((row) => (
+                      <div key={row.uid} className="flex items-center gap-2">
+                        <select
+                          value={row.method}
+                          onChange={(e) =>
+                            setSplitPayments((prev) =>
+                              prev.map((r) =>
+                                r.uid === row.uid
+                                  ? { ...r, method: e.target.value as PaymentMethod }
+                                  : r
+                              )
+                            )
+                          }
+                          className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                        >
+                          <option value="cash">Cash</option>
+                          <option value="card">Card</option>
+                          <option value="jazzcash">JazzCash</option>
+                          <option value="easypaisa">Easypaisa</option>
+                          <option value="bank_raast">Bank / Raast</option>
+                        </select>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={row.amount}
+                          onChange={(e) =>
+                            setSplitPayments((prev) =>
+                              prev.map((r) =>
+                                r.uid === row.uid
+                                  ? { ...r, amount: e.target.value, tendered: e.target.value }
+                                  : r
+                              )
+                            )
+                          }
+                          placeholder="Amount"
+                          className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs tabular-nums"
+                        />
+                        {splitPayments.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSplitPayments((prev) => prev.filter((r) => r.uid !== row.uid))
+                            }
+                            className="p-1 text-slate-400 hover:text-red-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSplitPayments((prev) => [
+                          ...prev,
+                          {
+                            uid: `p-${Date.now()}`,
+                            method: "card",
+                            amount: "0",
+                            tendered: "",
+                          },
+                        ])
+                      }
+                      className="text-xs font-medium text-teal-700 hover:underline"
+                    >
+                      + {t.pos.addPaymentRow}
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!activeShift || cartSummary.lines.length === 0 || submittingSale}
+                  onClick={() => void executeCheckout()}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-teal-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500"
+                >
+                  <Banknote className="h-4 w-4" />
+                  <span>{submittingSale ? t.pos.processingSale : t.pos.completeSaleBtn}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Recent Bills & Void Tab */
+        <div className="no-print rounded-lg border border-slate-200 bg-white p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full max-w-sm">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={billSearch}
+                onChange={(e) => setBillSearch(e.target.value)}
+                placeholder={t.pos.recentBillsPlaceholder}
+                className="w-full rounded-md border border-slate-300 py-2 ps-9 pe-3 text-xs focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <div className="text-xs text-slate-500">
+              Rule 10: Completed bills are immutable — hard delete is disabled.
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pe-3 text-start font-semibold">Bill No.</th>
+                  <th className="py-2 px-3 text-start font-semibold">Date & Cashier</th>
+                  <th className="py-2 px-3 text-start font-semibold">Items / Patient</th>
+                  <th className="py-2 px-3 text-end font-semibold">Net Total</th>
+                  <th className="py-2 px-3 text-start font-semibold">Status</th>
+                  <th className="py-2 ps-3 text-end font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredRecentSales.map((sale) => (
+                  <tr key={sale.id} className="hover:bg-slate-50">
+                    <td className="py-3 pe-3 font-mono font-semibold text-slate-900">
+                      {sale.billNo}
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="font-mono text-[11px] text-slate-700 tabular-nums">
+                        {new Date(sale.createdAt).toLocaleString()}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{sale.cashierName}</div>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="text-slate-800">
+                        {sale.items.map((i) => `${i.productBrandName} (${i.qtySold} ${i.unitLevel})`).join(", ")}
+                      </div>
+                      {sale.patientName && (
+                        <div className="text-[11px] text-slate-500">
+                          Patient: {sale.patientName} · Rx: {sale.prescriptionRef || "—"}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-end font-mono font-semibold text-slate-900 tabular-nums">
+                      {formatPKR(sale.netTotal, { locale: language })}
+                    </td>
+                    <td className="py-3 px-3">
+                      {sale.status === "voided" ? (
+                        <span className="font-mono text-[11px] font-bold text-red-700">
+                          {t.pos.voidedBadge}
+                        </span>
+                      ) : (
+                        <span className="font-mono text-[11px] font-semibold text-emerald-700">
+                          COMPLETED
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 ps-3 text-end">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setReceiptSale(sale)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Printer className="h-3 w-3" />
+                          <span>{t.pos.reprintBtn}</span>
+                        </button>
+                        {canVoidBill && sale.status === "completed" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVoidTargetSale(sale);
+                              setVoidReasonInput("");
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>{t.pos.voidBtn}</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Discount Owner PIN Override Modal */}
+      <OwnerPinModal
+        open={discountPinModalOpen}
+        actionName="POS_DISCOUNT_LIMIT_OVERRIDE"
+        entityType="sale"
+        onClose={() => setDiscountPinModalOpen(false)}
+        onVerifyWithPin={async (pin, reason) => {
+          const result = await executeCheckout(pin, reason);
+          if (result.ok) setDiscountPinModalOpen(false);
+          return result;
+        }}
+      />
+
+      {/* Void Bill Reason Dialog (Direct for Owner, PIN modal for Pharmacist) */}
+      {voidTargetSale && !voidPinModalOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Receipt className="h-4 w-4 text-red-700" />
+              <span>
+                {t.pos.voidBtn} · {voidTargetSale.billNo}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">{t.pos.voidReasonPrompt}</p>
+            <textarea
+              rows={2}
+              value={voidReasonInput}
+              onChange={(e) => setVoidReasonInput(e.target.value)}
+              placeholder="e.g., Wrong dosage dispensed before customer left counter"
+              className="mt-3 w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setVoidTargetSale(null)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {t.users.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={voidReasonInput.trim().length < 3}
+                onClick={async () => {
+                  if (user.role === "owner") {
+                    const res = await handleConfirmVoid(voidTargetSale, voidReasonInput);
+                    if (!res.ok && res.error) setError(res.error);
+                  } else {
+                    setVoidPinModalOpen(true);
+                  }
+                }}
+                className="rounded-md bg-red-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {user.role === "owner" ? t.pos.voidBtn : "Continue with Owner PIN"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <OwnerPinModal
+        open={Boolean(voidTargetSale && voidPinModalOpen)}
+        actionName={`VOID_BILL_${voidTargetSale?.billNo || ""}`}
+        entityType="sale"
+        entityId={voidTargetSale?.id}
+        onClose={() => {
+          setVoidPinModalOpen(false);
+          setVoidTargetSale(null);
+        }}
+        onVerifyWithPin={async (pin, reason) => {
+          if (!voidTargetSale) return { ok: false, error: "No bill selected." };
+          const combinedReason = voidReasonInput.trim()
+            ? `${voidReasonInput.trim()} (${reason})`
+            : reason;
+          return handleConfirmVoid(voidTargetSale, combinedReason, pin);
+        }}
+      />
+
+      {/* Thermal Receipt Modal */}
+      <ThermalReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />
+    </div>
+  );
+}

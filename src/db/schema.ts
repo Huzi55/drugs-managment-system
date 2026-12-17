@@ -311,9 +311,18 @@ export const sales = sqliteTable("sales", {
     .notNull()
     .references(() => users.id),
   subtotal: real("subtotal").notNull(),
+  itemDiscountTotal: real("item_discount_total").notNull().default(0),
+  billDiscountTotal: real("bill_discount_total").notNull().default(0),
   discountTotal: real("discount_total").notNull().default(0),
   netTotal: real("net_total").notNull(),
-  status: text("status").$type<"completed" | "voided" | "held">().notNull().default("completed"),
+  status: text("status").$type<"completed" | "voided">().notNull().default("completed"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by").references(() => users.id),
+  voidApprovedBy: text("void_approved_by").references(() => users.id),
+  patientName: text("patient_name"),
+  patientCnicOrPhone: text("patient_cnic_or_phone"),
+  doctorName: text("doctor_name"),
+  prescriptionRef: text("prescription_ref"),
   customerId: text("customer_id").references(() => customers.id), // P1/P2 hook
   fbrInvoiceNo: text("fbr_invoice_no"), // P2 hook
   fbrQr: text("fbr_qr"), // P2 hook
@@ -338,18 +347,19 @@ export const saleItems = sqliteTable("sale_items", {
   qtySold: real("qty_sold").notNull(),
   qtySmallestUnit: integer("qty_smallest_unit").notNull(),
   unitPrice: real("unit_price").notNull(),
-  discountAmount: real("discount_amount").notNull().default(0),
+  itemDiscount: real("item_discount").notNull().default(0),
   costSnapshot: real("cost_snapshot").notNull(),
+  returnedSmallestQty: integer("returned_smallest_qty").notNull().default(0),
 });
+
+export type PaymentMethod = "cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast";
 
 export const payments = sqliteTable("payments", {
   id: text("id").primaryKey(),
   saleId: text("sale_id")
     .notNull()
     .references(() => sales.id),
-  method: text("method")
-    .$type<"cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast" | "credit">()
-    .notNull(),
+  method: text("method").$type<PaymentMethod>().notNull(),
   amount: real("amount").notNull(),
   tenderedAmount: real("tendered_amount").notNull().default(0),
   changeAmount: real("change_amount").notNull().default(0),
@@ -360,9 +370,8 @@ export const saleReturns = sqliteTable("sale_returns", {
   originalSaleId: text("original_sale_id")
     .notNull()
     .references(() => sales.id),
-  refundMethod: text("refund_method")
-    .$type<"cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast" | "credit">()
-    .notNull(),
+  shiftId: text("shift_id").references(() => shifts.id),
+  refundMethod: text("refund_method").$type<"cash" | "exchange">().notNull(),
   refundAmount: real("refund_amount").notNull(),
   approvedByUserId: text("approved_by_user_id")
     .notNull()
@@ -385,7 +394,7 @@ export const saleReturnItems = sqliteTable("sale_return_items", {
   batchId: text("batch_id")
     .notNull()
     .references(() => batches.id),
-  qtySmallestUnit: integer("qty_smallest_unit").notNull(),
+  qtyReturnedSmallest: integer("qty_returned_smallest").notNull(),
   condition: text("condition").$type<"sellable" | "non_sellable">().notNull(),
   refundAmount: real("refund_amount").notNull(),
 });
@@ -433,4 +442,12 @@ export type PurchaseRecord = typeof purchases.$inferSelect;
 export type PurchaseItemRecord = typeof purchaseItems.$inferSelect;
 export type PurchaseReturnRecord = typeof purchaseReturns.$inferSelect;
 export type SupplierLedgerRecord = typeof supplierLedger.$inferSelect;
+export type ShiftRecord = typeof shifts.$inferSelect;
+export type CashMovementRecord = typeof cashMovements.$inferSelect;
+export type CustomerRecord = typeof customers.$inferSelect;
+export type SaleRecord = typeof sales.$inferSelect;
+export type SaleItemRecord = typeof saleItems.$inferSelect;
+export type PaymentRecord = typeof payments.$inferSelect;
+export type SaleReturnRecord = typeof saleReturns.$inferSelect;
+export type SaleReturnItemRecord = typeof saleReturnItems.$inferSelect;
 export type ControlledDrugRegisterRecord = typeof controlledDrugRegister.$inferSelect;

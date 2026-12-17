@@ -5,8 +5,12 @@ import bcrypt from "bcryptjs";
 import type {
   AuditLogRecord,
   BatchRecord,
+  CashMovementRecord,
   ControlledDrugRegisterRecord,
+  CustomerRecord,
   ExpiryPlanAction,
+  PaymentMethod,
+  PaymentRecord,
   PriceHistoryRecord,
   ProductBarcodeRecord,
   ProductRecord,
@@ -14,13 +18,18 @@ import type {
   PurchaseRecord,
   PurchaseReturnRecord,
   RolePermissionRecord,
+  SaleItemRecord,
+  SaleRecord,
+  SaleReturnItemRecord,
+  SaleReturnRecord,
   SettingsRecord,
+  ShiftRecord,
   SupplierLedgerRecord,
   SupplierRecord,
   UserRecord,
   UserRole,
 } from "@/db/schema";
-import { createStep2SeedData, createStep3SeedData } from "@/db/seed";
+import { createStep2SeedData, createStep3SeedData, createStep4SeedData } from "@/db/seed";
 import { calculateLooseUnitPrice } from "@/lib/currency";
 import {
   formatPackBreakdown,
@@ -44,6 +53,14 @@ import {
   type DueReminderStatus,
   type PurchaseUnitLevel,
 } from "@/lib/purchases";
+import {
+  allocateFefoBatchesForQty,
+  computeEffectiveDiscountPct,
+  computeSellingUnitPrice,
+  getSaleUnitMultiplier,
+  getScaledMrpForSaleUnit,
+  type SaleUnitLevel,
+} from "@/lib/pos";
 
 export interface StoreState {
   users: UserRecord[];
@@ -60,6 +77,14 @@ export interface StoreState {
   purchaseReturns: PurchaseReturnRecord[];
   supplierLedger: SupplierLedgerRecord[];
   controlledDrugRegister: ControlledDrugRegisterRecord[];
+  shifts: ShiftRecord[];
+  cashMovements: CashMovementRecord[];
+  customers: CustomerRecord[];
+  sales: SaleRecord[];
+  saleItems: SaleItemRecord[];
+  payments: PaymentRecord[];
+  saleReturns: SaleReturnRecord[];
+  saleReturnItems: SaleReturnItemRecord[];
 }
 
 export type PublicUser = Omit<UserRecord, "passwordHash" | "pinHash"> & {
@@ -236,6 +261,7 @@ function createInitialState(): StoreState {
 
   const step2Seed = createStep2SeedData(createdAt);
   const step3Seed = createStep3SeedData(createdAt);
+  const step4Seed = createStep4SeedData(createdAt);
   const suppliersWithBalances = step2Seed.suppliers.map((s) => ({
     ...s,
     currentBalance: step3Seed.supplierBalances[s.id] ?? s.currentBalance,
@@ -253,6 +279,7 @@ function createInitialState(): StoreState {
     purchaseReturns: step3Seed.purchaseReturns,
     supplierLedger: step3Seed.supplierLedger,
     controlledDrugRegister: step3Seed.controlledDrugRegister,
+    ...step4Seed,
   };
 }
 
@@ -276,11 +303,20 @@ function loadStore(): StoreState {
           !Array.isArray(parsed.purchaseReturns) ||
           !Array.isArray(parsed.supplierLedger) ||
           !Array.isArray(parsed.controlledDrugRegister);
+        const needsStep4Backfill =
+          !Array.isArray(parsed.shifts) ||
+          !Array.isArray(parsed.cashMovements) ||
+          !Array.isArray(parsed.sales) ||
+          !Array.isArray(parsed.saleItems) ||
+          !Array.isArray(parsed.payments) ||
+          !Array.isArray(parsed.saleReturns) ||
+          !Array.isArray(parsed.saleReturnItems);
 
-        if (needsStep2Backfill || needsStep3Backfill) {
+        if (needsStep2Backfill || needsStep3Backfill || needsStep4Backfill) {
           const ts = nowIso();
           const step2Seed = createStep2SeedData(ts);
           const step3Seed = createStep3SeedData(ts);
+          const step4Seed = createStep4SeedData(ts);
           const baseSuppliers = parsed.suppliers || step2Seed.suppliers;
           const suppliers = !Array.isArray(parsed.purchases)
             ? baseSuppliers.map((s) => ({
@@ -307,6 +343,14 @@ function loadStore(): StoreState {
             purchaseReturns: parsed.purchaseReturns || step3Seed.purchaseReturns,
             supplierLedger: parsed.supplierLedger || step3Seed.supplierLedger,
             controlledDrugRegister: parsed.controlledDrugRegister || step3Seed.controlledDrugRegister,
+            shifts: parsed.shifts || step4Seed.shifts,
+            cashMovements: parsed.cashMovements || step4Seed.cashMovements,
+            customers: parsed.customers || step4Seed.customers,
+            sales: parsed.sales || step4Seed.sales,
+            saleItems: parsed.saleItems || step4Seed.saleItems,
+            payments: parsed.payments || step4Seed.payments,
+            saleReturns: parsed.saleReturns || step4Seed.saleReturns,
+            saleReturnItems: parsed.saleReturnItems || step4Seed.saleReturnItems,
           };
           memoryStore = upgraded;
           persistStore(upgraded);
@@ -1206,6 +1250,13 @@ export function getOverviewMetrics(): {
   overduePaymentsCount: number;
   dueSoonPaymentsCount: number;
   totalSupplierPayable: number;
+  activeShiftOpen: boolean;
+  activeShiftOpenedBy: string | null;
+  activeShiftOpeningCash: number;
+  todayNetSales: number;
+  todayBillsCount: number;
+  todayReturnsTotal: number;
+  todayReturnsCount: number;
 } {
   const store = loadStore();
   const products = computeProductEnrichment(store);
@@ -1222,6 +1273,25 @@ export function getOverviewMetrics(): {
     suppliers.reduce((sum, s) => sum + Math.max(0, s.currentBalance), 0) * 100
   ) / 100;
 
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const openShift = store.shifts.find((s) => s.status === "open") || null;
+  const openedByUser = openShift
+    ? store.users.find((u) => u.id === openShift.openedByUserId)
+    : null;
+
+  const todayCompletedSales = store.sales.filter(
+    (s) => s.status === "completed" && s.createdAt.slice(0, 10) === todayPrefix
+  );
+  const todayNetSales = round2(
+    todayCompletedSales.reduce((sum, s) => sum + s.netTotal, 0)
+  );
+  const todayReturns = store.saleReturns.filter(
+    (r) => r.createdAt.slice(0, 10) === todayPrefix
+  );
+  const todayReturnsTotal = round2(
+    todayReturns.reduce((sum, r) => sum + r.refundAmount, 0)
+  );
+
   return {
     totalActiveSkus,
     lowStockCount,
@@ -1231,6 +1301,13 @@ export function getOverviewMetrics(): {
     overduePaymentsCount,
     dueSoonPaymentsCount,
     totalSupplierPayable,
+    activeShiftOpen: Boolean(openShift),
+    activeShiftOpenedBy: openedByUser?.name || null,
+    activeShiftOpeningCash: openShift?.openingCash ?? 0,
+    todayNetSales,
+    todayBillsCount: todayCompletedSales.length,
+    todayReturnsTotal,
+    todayReturnsCount: todayReturns.length,
   };
 }
 
@@ -2158,5 +2235,1043 @@ export function recordSupplierPayment(input: {
 
   persistStore(store);
   return { ledgerEntry, newSupplierBalance: newBalance, updatedPurchaseIds };
+}
+
+// ============================================================================
+// STEP 4: SHIFTS & CASH CLOSING, POS BILLING, BILL VOID & SALE RETURNS
+// ============================================================================
+
+export interface ShiftPaymentBreakdown {
+  cash: number;
+  card: number;
+  jazzcash: number;
+  easypaisa: number;
+  bank_raast: number;
+}
+
+export interface EnrichedCashMovement extends CashMovementRecord {
+  createdByName: string;
+}
+
+export interface EnrichedShift extends ShiftRecord {
+  openedByName: string;
+  closedByName: string | null;
+  paymentTotals: ShiftPaymentBreakdown;
+  grossSalesTotal: number;
+  billsCount: number;
+  voidedCount: number;
+  cashInTotal: number;
+  cashOutTotal: number;
+  cashRefundsTotal: number;
+  computedExpectedCash: number;
+  movements: EnrichedCashMovement[];
+}
+
+function buildShiftSummary(store: StoreState, shift: ShiftRecord): EnrichedShift {
+  const openedBy = store.users.find((u) => u.id === shift.openedByUserId);
+  const closedBy = shift.closedByUserId
+    ? store.users.find((u) => u.id === shift.closedByUserId)
+    : undefined;
+
+  const shiftSales = store.sales.filter((s) => s.shiftId === shift.id);
+  const completedSales = shiftSales.filter((s) => s.status === "completed");
+  const voidedCount = shiftSales.filter((s) => s.status === "voided").length;
+  const completedIds = new Set(completedSales.map((s) => s.id));
+
+  const paymentTotals: ShiftPaymentBreakdown = {
+    cash: 0,
+    card: 0,
+    jazzcash: 0,
+    easypaisa: 0,
+    bank_raast: 0,
+  };
+
+  for (const pmt of store.payments) {
+    if (!completedIds.has(pmt.saleId)) continue;
+    paymentTotals[pmt.method] = round2((paymentTotals[pmt.method] ?? 0) + pmt.amount);
+  }
+
+  const grossSalesTotal = round2(completedSales.reduce((sum, s) => sum + s.netTotal, 0));
+
+  const movements: EnrichedCashMovement[] = store.cashMovements
+    .filter((m) => m.shiftId === shift.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((m) => {
+      const usr = store.users.find((u) => u.id === m.createdBy);
+      return {
+        ...m,
+        createdByName: usr?.name || m.createdBy,
+      };
+    });
+
+  const cashInTotal = round2(
+    movements.filter((m) => m.type === "in").reduce((sum, m) => sum + m.amount, 0)
+  );
+  const cashOutTotal = round2(
+    movements.filter((m) => m.type === "out").reduce((sum, m) => sum + m.amount, 0)
+  );
+
+  const cashRefundsTotal = round2(
+    store.saleReturns
+      .filter((r) => r.shiftId === shift.id && r.refundMethod === "cash")
+      .reduce((sum, r) => sum + r.refundAmount, 0)
+  );
+
+  const computedExpectedCash = round2(
+    shift.openingCash + paymentTotals.cash + cashInTotal - cashOutTotal - cashRefundsTotal
+  );
+
+  return {
+    ...shift,
+    openedByName: openedBy?.name || shift.openedByUserId,
+    closedByName: closedBy?.name || null,
+    paymentTotals,
+    grossSalesTotal,
+    billsCount: completedSales.length,
+    voidedCount,
+    cashInTotal,
+    cashOutTotal,
+    cashRefundsTotal,
+    computedExpectedCash,
+    movements,
+  };
+}
+
+export function getShiftsState(): {
+  activeShift: EnrichedShift | null;
+  history: EnrichedShift[];
+} {
+  const store = loadStore();
+  const openRaw = store.shifts.find((s) => s.status === "open") || null;
+  const closedRaw = store.shifts
+    .filter((s) => s.status === "closed")
+    .sort((a, b) => (b.closedAt || b.openedAt).localeCompare(a.closedAt || a.openedAt));
+
+  return {
+    activeShift: openRaw ? buildShiftSummary(store, openRaw) : null,
+    history: closedRaw.map((s) => buildShiftSummary(store, s)),
+  };
+}
+
+export function openShiftRecord(input: {
+  userId: string;
+  openingCash: number;
+}): EnrichedShift {
+  const store = loadStore();
+  if (store.shifts.some((s) => s.status === "open")) {
+    throw new Error("SHIFT_ALREADY_OPEN");
+  }
+  const openingCash = round2(input.openingCash);
+  if (!Number.isFinite(openingCash) || openingCash < 0) {
+    throw new Error("INVALID_OPENING_CASH");
+  }
+
+  const shift: ShiftRecord = {
+    id: `shf-${crypto.randomUUID().slice(0, 8)}`,
+    openedByUserId: input.userId,
+    openedAt: nowIso(),
+    openingCash,
+    closedByUserId: null,
+    closedAt: null,
+    expectedCash: null,
+    countedCash: null,
+    cashDifference: null,
+    status: "open",
+  };
+
+  store.shifts.push(shift);
+  persistStore(store);
+  return buildShiftSummary(store, shift);
+}
+
+export function recordShiftCashMovement(input: {
+  shiftId?: string;
+  type: "in" | "out";
+  amount: number;
+  reason: string;
+  userId: string;
+}): { movement: CashMovementRecord; shift: EnrichedShift } {
+  const store = loadStore();
+  const shift = input.shiftId
+    ? store.shifts.find((s) => s.id === input.shiftId && s.status === "open")
+    : store.shifts.find((s) => s.status === "open");
+  if (!shift) throw new Error("NO_OPEN_SHIFT");
+
+  const amount = round2(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("INVALID_AMOUNT");
+  }
+  const cleanReason = input.reason.trim();
+  if (cleanReason.length < 2) {
+    throw new Error("REASON_REQUIRED");
+  }
+
+  const movement: CashMovementRecord = {
+    id: `cmv-${crypto.randomUUID().slice(0, 8)}`,
+    shiftId: shift.id,
+    type: input.type,
+    amount,
+    reason: cleanReason,
+    createdBy: input.userId,
+    createdAt: nowIso(),
+  };
+
+  store.cashMovements.push(movement);
+  persistStore(store);
+  return { movement, shift: buildShiftSummary(store, shift) };
+}
+
+export function closeShiftRecord(input: {
+  shiftId?: string;
+  countedCash: number;
+  userId: string;
+}): EnrichedShift {
+  const store = loadStore();
+  const idx = input.shiftId
+    ? store.shifts.findIndex((s) => s.id === input.shiftId && s.status === "open")
+    : store.shifts.findIndex((s) => s.status === "open");
+  if (idx === -1) throw new Error("NO_OPEN_SHIFT");
+
+  const countedCash = round2(input.countedCash);
+  if (!Number.isFinite(countedCash) || countedCash < 0) {
+    throw new Error("INVALID_COUNTED_CASH");
+  }
+
+  const shift = store.shifts[idx];
+  const summary = buildShiftSummary(store, shift);
+  const expectedCash = summary.computedExpectedCash;
+  const cashDifference = round2(countedCash - expectedCash);
+
+  const closedShift: ShiftRecord = {
+    ...shift,
+    closedByUserId: input.userId,
+    closedAt: nowIso(),
+    expectedCash,
+    countedCash,
+    cashDifference,
+    status: "closed",
+  };
+
+  store.shifts[idx] = closedShift;
+  persistStore(store);
+  return buildShiftSummary(store, closedShift);
+}
+
+export interface EnrichedSaleItem extends SaleItemRecord {
+  productBrandName: string;
+  productGeneric: string;
+  productStrength: string;
+  baseUnit: string;
+  stripSize: number;
+  boxSize: number;
+  isControlled: boolean;
+  batchNo: string;
+  expiryDate: string;
+  isExpiredBatch: boolean;
+  returnableSmallestQty: number;
+}
+
+export interface EnrichedSale extends SaleRecord {
+  cashierName: string;
+  cashierLicenseNo: string | null;
+  voidedByName: string | null;
+  voidApprovedByName: string | null;
+  items: EnrichedSaleItem[];
+  payments: PaymentRecord[];
+  hasControlledItem: boolean;
+  totalReturnedAmount: number;
+}
+
+function enrichSaleRecord(store: StoreState, sale: SaleRecord): EnrichedSale {
+  const now = new Date();
+  const cashier = store.users.find((u) => u.id === sale.cashierId);
+  const voidedByUser = sale.voidedBy ? store.users.find((u) => u.id === sale.voidedBy) : undefined;
+  const voidApprovedByUser = sale.voidApprovedBy
+    ? store.users.find((u) => u.id === sale.voidApprovedBy)
+    : undefined;
+
+  const items: EnrichedSaleItem[] = store.saleItems
+    .filter((si) => si.saleId === sale.id)
+    .map((si) => {
+      const product = store.products.find((p) => p.id === si.productId);
+      const batch = store.batches.find((b) => b.id === si.batchId);
+      const isExpiredBatch = batch ? getDaysUntilExpiry(batch.expiryDate, now) <= 0 : false;
+      return {
+        ...si,
+        productBrandName: product?.brandName || si.productId,
+        productGeneric: product?.genericFormula || "",
+        productStrength: product?.strength || "",
+        baseUnit: product?.baseUnit || "tablet",
+        stripSize: product?.stripSize || 1,
+        boxSize: product?.boxSize || 1,
+        isControlled: Boolean(product?.isControlled),
+        batchNo: batch?.batchNo || si.batchId,
+        expiryDate: batch?.expiryDate || "",
+        isExpiredBatch,
+        returnableSmallestQty: Math.max(0, si.qtySmallestUnit - si.returnedSmallestQty),
+      };
+    });
+
+  const salePayments = store.payments.filter((p) => p.saleId === sale.id);
+  const totalReturnedAmount = round2(
+    store.saleReturns
+      .filter((r) => r.originalSaleId === sale.id)
+      .reduce((sum, r) => sum + r.refundAmount, 0)
+  );
+
+  return {
+    ...sale,
+    cashierName: cashier?.name || sale.cashierId,
+    cashierLicenseNo: cashier?.pharmacistLicenseNo || null,
+    voidedByName: voidedByUser?.name || null,
+    voidApprovedByName: voidApprovedByUser?.name || null,
+    items,
+    payments: salePayments,
+    hasControlledItem: items.some((i) => i.isControlled),
+    totalReturnedAmount,
+  };
+}
+
+export function listSales(filters?: {
+  billNo?: string;
+  status?: string;
+  shiftId?: string;
+  limit?: number;
+}): EnrichedSale[] {
+  const store = loadStore();
+  let rows = [...store.sales];
+  if (filters?.billNo && filters.billNo.trim()) {
+    const q = filters.billNo.trim().toLowerCase();
+    rows = rows.filter(
+      (s) =>
+        s.billNo.toLowerCase().includes(q) ||
+        (s.patientName && s.patientName.toLowerCase().includes(q))
+    );
+  }
+  if (filters?.status && filters.status !== "all") {
+    rows = rows.filter((s) => s.status === filters.status);
+  }
+  if (filters?.shiftId) {
+    rows = rows.filter((s) => s.shiftId === filters.shiftId);
+  }
+
+  rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const limit = Math.min(Math.max(filters?.limit ?? 100, 1), 300);
+  return rows.slice(0, limit).map((s) => enrichSaleRecord(store, s));
+}
+
+export function findSaleForReturn(billNoOrId: string): {
+  sale: EnrichedSale;
+  returnPolicyDays: number;
+  daysSinceSale: number;
+  withinPolicyWindow: boolean;
+  returnsHistory: Array<
+    SaleReturnRecord & {
+      approvedByName: string;
+      items: Array<SaleReturnItemRecord & { productBrandName: string; batchNo: string }>;
+    }
+  >;
+} | null {
+  const store = loadStore();
+  const q = billNoOrId.trim().toLowerCase();
+  const found = store.sales.find(
+    (s) => s.billNo.toLowerCase() === q || s.id.toLowerCase() === q
+  );
+  if (!found) return null;
+
+  const saleMs = new Date(found.createdAt).getTime();
+  const nowMs = Date.now();
+  const daysSinceSale = Number.isFinite(saleMs)
+    ? Math.max(0, Math.floor((nowMs - saleMs) / 86400000))
+    : 0;
+  const returnPolicyDays = store.settings.returnPolicyDays;
+
+  const returnsHistory = store.saleReturns
+    .filter((r) => r.originalSaleId === found.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((r) => {
+      const approver = store.users.find((u) => u.id === r.approvedByUserId);
+      const rItems = store.saleReturnItems
+        .filter((ri) => ri.saleReturnId === r.id)
+        .map((ri) => {
+          const prod = store.products.find((p) => p.id === ri.productId);
+          const bat = store.batches.find((b) => b.id === ri.batchId);
+          return {
+            ...ri,
+            productBrandName: prod?.brandName || ri.productId,
+            batchNo: bat?.batchNo || ri.batchId,
+          };
+        });
+      return {
+        ...r,
+        approvedByName: approver?.name || r.approvedByUserId,
+        items: rItems,
+      };
+    });
+
+  return {
+    sale: enrichSaleRecord(store, found),
+    returnPolicyDays,
+    daysSinceSale,
+    withinPolicyWindow: daysSinceSale <= returnPolicyDays,
+    returnsHistory,
+  };
+}
+
+function generateNextBillNo(existing: SaleRecord[]): string {
+  const year = new Date().getUTCFullYear();
+  let maxSeq = 0;
+  for (const s of existing) {
+    const match = s.billNo.match(/(\d+)$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `BILL-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+export interface CreateSaleLineInput {
+  productId: string;
+  unitLevel: SaleUnitLevel;
+  qtySold: number;
+  unitPrice?: number;
+  itemDiscount?: number;
+  preferredBatchId?: string | null;
+}
+
+export interface CreateSalePaymentInput {
+  method: PaymentMethod;
+  amount: number;
+  tenderedAmount?: number;
+}
+
+export function createSaleBill(input: {
+  cashierId: string;
+  cashierRole: UserRole;
+  items: CreateSaleLineInput[];
+  billDiscount: number;
+  payments: CreateSalePaymentInput[];
+  patientName?: string | null;
+  patientCnicOrPhone?: string | null;
+  doctorName?: string | null;
+  prescriptionRef?: string | null;
+  hasDiscountPinOverride: boolean;
+}): {
+  sale: EnrichedSale;
+  effectiveDiscountPct: number;
+  roleDiscountLimit: number;
+  controlledEntries: ControlledDrugRegisterRecord[];
+} {
+  const store = loadStore();
+  const openShift = store.shifts.find((s) => s.status === "open");
+  if (!openShift) {
+    throw new Error("NO_OPEN_SHIFT");
+  }
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error("ITEMS_REQUIRED");
+  }
+
+  const cashier = store.users.find((u) => u.id === input.cashierId);
+  const createdAt = nowIso();
+  const billNo = generateNextBillNo(store.sales);
+  const saleId = `sal-${crypto.randomUUID().slice(0, 8)}`;
+
+  // Pre-track virtual remaining stock across lines so multi-line bills referencing the same product never over-allocate
+  const virtualBatches: BatchRecord[] = store.batches.map((b) => ({ ...b }));
+  const now = new Date();
+
+  let subtotal = 0;
+  let itemDiscountTotal = 0;
+  let hasControlled = false;
+
+  interface PlannedSlice {
+    product: ProductRecord;
+    batchId: string;
+    batchNo: string;
+    unitLevel: SaleUnitLevel;
+    qtySold: number;
+    qtySmallestUnit: number;
+    unitPrice: number;
+    itemDiscount: number;
+    costSnapshot: number;
+    openingControlledQty: number;
+  }
+
+  const plannedSlices: PlannedSlice[] = [];
+
+  for (const rawLine of input.items) {
+    const product = store.products.find((p) => p.id === rawLine.productId && p.isActive);
+    if (!product) throw new Error("PRODUCT_NOT_FOUND");
+
+    if (product.isControlled) {
+      hasControlled = true;
+      if (input.cashierRole === "cashier") {
+        throw new Error("CONTROLLED_CASHIER_BLOCKED");
+      }
+    }
+
+    if (rawLine.unitLevel === "tablet" && !product.looseAllowed) {
+      throw new Error(`LOOSE_NOT_ALLOWED:${product.brandName}`);
+    }
+
+    const qtySold = Math.floor(rawLine.qtySold);
+    if (!Number.isInteger(qtySold) || qtySold <= 0) {
+      throw new Error(`INVALID_QTY:${product.brandName}`);
+    }
+
+    const multiplier = getSaleUnitMultiplier(product, rawLine.unitLevel);
+    const neededSmallest = qtySold * multiplier;
+
+    const computedPrice = computeSellingUnitPrice(
+      product,
+      rawLine.unitLevel,
+      store.settings.loosePriceRounding
+    );
+    const unitPrice =
+      rawLine.unitPrice !== undefined && Number.isFinite(rawLine.unitPrice)
+        ? round2(rawLine.unitPrice)
+        : computedPrice;
+
+    const scaledMrp = getScaledMrpForSaleUnit(product, rawLine.unitLevel);
+    if (unitPrice <= 0) {
+      throw new Error(`INVALID_PRICE:${product.brandName}`);
+    }
+    // Rule 6: selling price cannot exceed MRP (allow tiny rounding tolerance only for non-exact loose rounding if below 1 PKR step, otherwise cap strictly)
+    if (
+      rawLine.unitLevel !== "tablet" &&
+      unitPrice > scaledMrp + 0.05
+    ) {
+      throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
+    }
+    if (rawLine.unitLevel === "tablet") {
+      const allowedLooseMax = computeSellingUnitPrice(
+        product,
+        "tablet",
+        store.settings.loosePriceRounding
+      );
+      if (unitPrice > Math.max(scaledMrp, allowedLooseMax) + 0.05) {
+        throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
+      }
+    }
+
+    const lineGross = round2(qtySold * unitPrice);
+    const lineDiscount = Math.max(0, round2(rawLine.itemDiscount ?? 0));
+    if (lineDiscount > lineGross + 0.01) {
+      throw new Error(`INVALID_DISCOUNT:${product.brandName}`);
+    }
+
+    // Rule 2: Only Pharmacist / Owner can manually override FEFO batch
+    const preferredBatchId =
+      rawLine.preferredBatchId && input.cashierRole !== "cashier"
+        ? rawLine.preferredBatchId
+        : null;
+
+    const slices = allocateFefoBatchesForQty(
+      virtualBatches,
+      product.id,
+      neededSmallest,
+      preferredBatchId,
+      now
+    );
+
+    subtotal = round2(subtotal + lineGross);
+    itemDiscountTotal = round2(itemDiscountTotal + lineDiscount);
+
+    let remainingDisc = lineDiscount;
+    slices.forEach((slice, sliceIdx) => {
+      const openingControlledQty = product.isControlled
+        ? virtualBatches
+            .filter((b) => b.productId === product.id)
+            .reduce((sum, b) => sum + b.qtySmallestUnit, 0)
+        : 0;
+
+      // Deduct from virtual batch so subsequent lines see exact remaining stock
+      const vbIdx = virtualBatches.findIndex((b) => b.id === slice.batch.id);
+      if (vbIdx >= 0) {
+        virtualBatches[vbIdx].qtySmallestUnit -= slice.qtySmallestUnit;
+      }
+
+      const sliceQtySold = Math.round((slice.qtySmallestUnit / multiplier) * 1000) / 1000;
+      const isLast = sliceIdx === slices.length - 1;
+      const sliceDiscount = isLast
+        ? round2(remainingDisc)
+        : round2((slice.qtySmallestUnit / neededSmallest) * lineDiscount);
+      remainingDisc = round2(remainingDisc - sliceDiscount);
+
+      plannedSlices.push({
+        product,
+        batchId: slice.batch.id,
+        batchNo: slice.batch.batchNo,
+        unitLevel: rawLine.unitLevel,
+        qtySold: sliceQtySold,
+        qtySmallestUnit: slice.qtySmallestUnit,
+        unitPrice,
+        itemDiscount: sliceDiscount,
+        costSnapshot: slice.batch.bonusAdjustedCost,
+        openingControlledQty,
+      });
+    });
+  }
+
+  // Rule 5: Controlled drug patient/doctor/prescription enforcement
+  if (hasControlled) {
+    if (
+      !input.patientName?.trim() ||
+      !input.doctorName?.trim() ||
+      !input.prescriptionRef?.trim()
+    ) {
+      throw new Error("CONTROLLED_PATIENT_DETAILS_REQUIRED");
+    }
+  }
+
+  const billDiscountTotal = Math.max(0, round2(input.billDiscount || 0));
+  const afterItemDiscounts = round2(subtotal - itemDiscountTotal);
+  if (billDiscountTotal > afterItemDiscounts + 0.01) {
+    throw new Error("INVALID_BILL_DISCOUNT");
+  }
+
+  const netTotal = round2(afterItemDiscounts - billDiscountTotal);
+  const discountTotal = round2(itemDiscountTotal + billDiscountTotal);
+
+  const effectiveDiscountPct = computeEffectiveDiscountPct(
+    subtotal,
+    itemDiscountTotal,
+    billDiscountTotal
+  );
+  const roleDiscountLimit =
+    input.cashierRole === "owner"
+      ? 100
+      : input.cashierRole === "pharmacist"
+      ? store.settings.maxPharmacistDiscountPct
+      : store.settings.maxCashierDiscountPct;
+
+  if (effectiveDiscountPct > roleDiscountLimit + 0.01 && !input.hasDiscountPinOverride) {
+    throw new Error("DISCOUNT_OVERRIDE_REQUIRED");
+  }
+
+  // Validate payments cover netTotal
+  if (!Array.isArray(input.payments) || input.payments.length === 0) {
+    throw new Error("PAYMENT_REQUIRED");
+  }
+
+  const cleanedPayments: PaymentRecord[] = [];
+  let paidSum = 0;
+
+  for (const p of input.payments) {
+    const amt = round2(p.amount);
+    if (!Number.isFinite(amt) || amt < 0) {
+      throw new Error("INVALID_PAYMENT");
+    }
+    if (amt === 0 && netTotal > 0) continue;
+
+    let tendered = p.tenderedAmount !== undefined ? round2(p.tenderedAmount) : amt;
+    if (p.method === "cash" && tendered < amt - 0.01) {
+      tendered = amt;
+    }
+    const change = p.method === "cash" ? Math.max(0, round2(tendered - amt)) : 0;
+
+    paidSum = round2(paidSum + amt);
+    cleanedPayments.push({
+      id: `pmt-${crypto.randomUUID().slice(0, 8)}`,
+      saleId,
+      method: p.method,
+      amount: amt,
+      tenderedAmount: tendered,
+      changeAmount: change,
+    });
+  }
+
+  if (paidSum < netTotal - 0.01) {
+    throw new Error("INSUFFICIENT_PAYMENT");
+  }
+
+  // Commit batch deductions and persist records atomically
+  store.batches = virtualBatches;
+
+  const saleRecord: SaleRecord = {
+    id: saleId,
+    billNo,
+    shiftId: openShift.id,
+    cashierId: input.cashierId,
+    subtotal,
+    itemDiscountTotal,
+    billDiscountTotal,
+    discountTotal,
+    netTotal,
+    status: "completed",
+    voidReason: null,
+    voidedBy: null,
+    voidApprovedBy: null,
+    patientName: hasControlled ? input.patientName!.trim() : input.patientName?.trim() || null,
+    patientCnicOrPhone: input.patientCnicOrPhone?.trim() || null,
+    doctorName: hasControlled ? input.doctorName!.trim() : input.doctorName?.trim() || null,
+    prescriptionRef: hasControlled
+      ? input.prescriptionRef!.trim()
+      : input.prescriptionRef?.trim() || null,
+    customerId: null,
+    fbrInvoiceNo: null,
+    fbrQr: null,
+    gstAmount: 0,
+    isCredit: false,
+    prescriptionImageUrl: null,
+    createdAt,
+  };
+
+  const createdSaleItems: SaleItemRecord[] = plannedSlices.map((s) => ({
+    id: `si-${crypto.randomUUID().slice(0, 8)}`,
+    saleId,
+    productId: s.product.id,
+    batchId: s.batchId,
+    unitLevel: s.unitLevel,
+    qtySold: s.qtySold,
+    qtySmallestUnit: s.qtySmallestUnit,
+    unitPrice: s.unitPrice,
+    itemDiscount: s.itemDiscount,
+    costSnapshot: s.costSnapshot,
+    returnedSmallestQty: 0,
+  }));
+
+  const controlledEntries: ControlledDrugRegisterRecord[] = [];
+  for (const s of plannedSlices) {
+    if (!s.product.isControlled) continue;
+    const cdr: ControlledDrugRegisterRecord = {
+      id: `cdr-${crypto.randomUUID().slice(0, 8)}`,
+      entryDate: createdAt.slice(0, 10),
+      entryType: "sale",
+      refNo: billNo,
+      productId: s.product.id,
+      batchNo: s.batchNo,
+      patientName: saleRecord.patientName,
+      patientCnicOrPhone: saleRecord.patientCnicOrPhone,
+      doctorName: saleRecord.doctorName,
+      prescriptionRef: saleRecord.prescriptionRef,
+      pharmacistLicenseNo: cashier?.pharmacistLicenseNo || null,
+      openingQty: s.openingControlledQty,
+      inQty: 0,
+      outQty: s.qtySmallestUnit,
+      closingQty: s.openingControlledQty - s.qtySmallestUnit,
+      parentEntryId: null,
+      correctionReason: null,
+      createdBy: input.cashierId,
+      createdAt,
+    };
+    store.controlledDrugRegister.push(cdr);
+    controlledEntries.push(cdr);
+  }
+
+  store.sales.push(saleRecord);
+  store.saleItems.push(...createdSaleItems);
+  store.payments.push(...cleanedPayments);
+
+  persistStore(store);
+
+  return {
+    sale: enrichSaleRecord(store, saleRecord),
+    effectiveDiscountPct,
+    roleDiscountLimit,
+    controlledEntries,
+  };
+}
+
+export function voidSaleBill(input: {
+  saleId: string;
+  reason: string;
+  voidedByUserId: string;
+  approvedByUserId: string;
+}): { sale: EnrichedSale; restoredUnits: number; controlledCorrections: number } {
+  const store = loadStore();
+  const idx = store.sales.findIndex((s) => s.id === input.saleId || s.billNo === input.saleId);
+  if (idx === -1) throw new Error("SALE_NOT_FOUND");
+
+  const sale = store.sales[idx];
+  if (sale.status === "voided") throw new Error("ALREADY_VOIDED");
+  if (!input.reason.trim() || input.reason.trim().length < 3) {
+    throw new Error("REASON_REQUIRED");
+  }
+
+  const approver = store.users.find((u) => u.id === input.approvedByUserId);
+  const items = store.saleItems.filter((si) => si.saleId === sale.id);
+  const createdAt = nowIso();
+
+  let restoredUnits = 0;
+  let controlledCorrections = 0;
+
+  for (const si of items) {
+    const restoreQty = Math.max(0, si.qtySmallestUnit - si.returnedSmallestQty);
+    if (restoreQty <= 0) continue;
+
+    const product = store.products.find((p) => p.id === si.productId);
+    const openingControlledQty = product?.isControlled
+      ? store.batches
+          .filter((b) => b.productId === product.id)
+          .reduce((sum, b) => sum + b.qtySmallestUnit, 0)
+      : 0;
+
+    const bIdx = store.batches.findIndex((b) => b.id === si.batchId);
+    if (bIdx >= 0) {
+      store.batches[bIdx] = {
+        ...store.batches[bIdx],
+        qtySmallestUnit: store.batches[bIdx].qtySmallestUnit + restoreQty,
+      };
+      restoredUnits += restoreQty;
+
+      if (product?.isControlled) {
+        store.controlledDrugRegister.push({
+          id: `cdr-${crypto.randomUUID().slice(0, 8)}`,
+          entryDate: createdAt.slice(0, 10),
+          entryType: "correction",
+          refNo: sale.billNo,
+          productId: product.id,
+          batchNo: store.batches[bIdx].batchNo,
+          patientName: sale.patientName,
+          patientCnicOrPhone: sale.patientCnicOrPhone,
+          doctorName: sale.doctorName,
+          prescriptionRef: sale.prescriptionRef,
+          pharmacistLicenseNo: approver?.pharmacistLicenseNo || null,
+          openingQty: openingControlledQty,
+          inQty: restoreQty,
+          outQty: 0,
+          closingQty: openingControlledQty + restoreQty,
+          parentEntryId: null,
+          correctionReason: `Bill voided: ${input.reason.trim()}`,
+          createdBy: input.voidedByUserId,
+          createdAt,
+        });
+        controlledCorrections += 1;
+      }
+    }
+  }
+
+  const updatedSale: SaleRecord = {
+    ...sale,
+    status: "voided",
+    voidReason: input.reason.trim(),
+    voidedBy: input.voidedByUserId,
+    voidApprovedBy: input.approvedByUserId,
+  };
+
+  store.sales[idx] = updatedSale;
+  persistStore(store);
+
+  return {
+    sale: enrichSaleRecord(store, updatedSale),
+    restoredUnits,
+    controlledCorrections,
+  };
+}
+
+export interface CreateSaleReturnItemInput {
+  saleItemId: string;
+  qtyReturnedSmallest: number;
+  condition: "sellable" | "non_sellable";
+}
+
+export function createSaleReturn(input: {
+  originalSaleId: string;
+  items: CreateSaleReturnItemInput[];
+  refundMethod: "cash" | "exchange";
+  reason: string;
+  actorUserId: string;
+  actorRole: UserRole;
+  approvedByUserId?: string | null;
+}): {
+  saleReturn: SaleReturnRecord;
+  returnItems: SaleReturnItemRecord[];
+  requiresOwnerApproval: boolean;
+  controlledCorrections: number;
+} {
+  const store = loadStore();
+  const sale = store.sales.find(
+    (s) => s.id === input.originalSaleId || s.billNo === input.originalSaleId
+  );
+  if (!sale) throw new Error("SALE_NOT_FOUND");
+  if (sale.status === "voided") throw new Error("CANNOT_RETURN_VOIDED_BILL");
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error("RETURN_ITEMS_REQUIRED");
+  }
+  if (!input.reason.trim() || input.reason.trim().length < 3) {
+    throw new Error("REASON_REQUIRED");
+  }
+
+  const openShift = store.shifts.find((s) => s.status === "open") || null;
+  if (input.refundMethod === "cash" && !openShift) {
+    throw new Error("NO_OPEN_SHIFT_FOR_CASH_REFUND");
+  }
+
+  const saleMs = new Date(sale.createdAt).getTime();
+  const daysSinceSale = Number.isFinite(saleMs)
+    ? Math.max(0, Math.floor((Date.now() - saleMs) / 86400000))
+    : 0;
+  const outOfPolicyWindow = daysSinceSale > store.settings.returnPolicyDays;
+
+  const now = new Date();
+  let requiresOwnerApproval = input.actorRole === "cashier" || outOfPolicyWindow;
+
+  const createdAt = nowIso();
+  const saleReturnId = `sret-${crypto.randomUUID().slice(0, 8)}`;
+  const preparedItems: Array<{
+    saleItemIdx: number;
+    saleItem: SaleItemRecord;
+    batchIdx: number;
+    product: ProductRecord;
+    qtyReturnedSmallest: number;
+    condition: "sellable" | "non_sellable";
+    refundAmount: number;
+  }> = [];
+
+  const saleDiscountFactor =
+    sale.subtotal > 0 ? Math.max(0, sale.netTotal / sale.subtotal) : 1;
+
+  for (const rawItem of input.items) {
+    const qty = Math.floor(rawItem.qtyReturnedSmallest);
+    if (!Number.isInteger(qty) || qty <= 0) {
+      throw new Error("INVALID_RETURN_QTY");
+    }
+    const siIdx = store.saleItems.findIndex(
+      (si) => si.id === rawItem.saleItemId && si.saleId === sale.id
+    );
+    if (siIdx === -1) throw new Error("SALE_ITEM_NOT_FOUND");
+    const saleItem = store.saleItems[siIdx];
+
+    const remainingReturnable = saleItem.qtySmallestUnit - saleItem.returnedSmallestQty;
+    if (qty > remainingReturnable) {
+      throw new Error("RETURN_QTY_EXCEEDS_SOLD");
+    }
+
+    const bIdx = store.batches.findIndex((b) => b.id === saleItem.batchId);
+    if (bIdx === -1) throw new Error("BATCH_NOT_FOUND");
+    const batch = store.batches[bIdx];
+
+    const product = store.products.find((p) => p.id === saleItem.productId);
+    if (!product) throw new Error("PRODUCT_NOT_FOUND");
+
+    const isExpiredBatch = getDaysUntilExpiry(batch.expiryDate, now) <= 0;
+    if (isExpiredBatch || product.isControlled) {
+      requiresOwnerApproval = true;
+    }
+
+    // Calculate net unit price paid on original sale item after item + proportional bill discount
+    const itemGross = saleItem.qtySold * saleItem.unitPrice;
+    const itemAfterItemDisc = Math.max(0, itemGross - saleItem.itemDiscount);
+    const effectiveLineNet =
+      sale.subtotal - sale.itemDiscountTotal > 0
+        ? itemAfterItemDisc *
+          ((sale.subtotal - sale.itemDiscountTotal - sale.billDiscountTotal) /
+            (sale.subtotal - sale.itemDiscountTotal))
+        : itemAfterItemDisc * saleDiscountFactor;
+
+    const perSmallestPaid =
+      saleItem.qtySmallestUnit > 0 ? effectiveLineNet / saleItem.qtySmallestUnit : 0;
+    const refundAmount = round2(perSmallestPaid * qty);
+
+    preparedItems.push({
+      saleItemIdx: siIdx,
+      saleItem,
+      batchIdx: bIdx,
+      product,
+      qtyReturnedSmallest: qty,
+      condition: rawItem.condition,
+      refundAmount,
+    });
+  }
+
+  if (requiresOwnerApproval && input.actorRole !== "owner" && !input.approvedByUserId) {
+    throw new Error("OWNER_APPROVAL_REQUIRED");
+  }
+
+  const effectiveApproverId = input.approvedByUserId || input.actorUserId;
+  const approver = store.users.find((u) => u.id === effectiveApproverId);
+
+  let totalRefundAmount = 0;
+  let controlledCorrections = 0;
+  const createdReturnItems: SaleReturnItemRecord[] = [];
+
+  for (const prep of preparedItems) {
+    const openingControlledQty = prep.product.isControlled
+      ? store.batches
+          .filter((b) => b.productId === prep.product.id)
+          .reduce((sum, b) => sum + b.qtySmallestUnit, 0)
+      : 0;
+
+    store.saleItems[prep.saleItemIdx] = {
+      ...prep.saleItem,
+      returnedSmallestQty: prep.saleItem.returnedSmallestQty + prep.qtyReturnedSmallest,
+    };
+
+    const currentBatch = store.batches[prep.batchIdx];
+    store.batches[prep.batchIdx] = {
+      ...currentBatch,
+      qtySmallestUnit:
+        prep.condition === "sellable"
+          ? currentBatch.qtySmallestUnit + prep.qtyReturnedSmallest
+          : currentBatch.qtySmallestUnit,
+      nonSellableQty:
+        prep.condition === "non_sellable"
+          ? currentBatch.nonSellableQty + prep.qtyReturnedSmallest
+          : currentBatch.nonSellableQty,
+    };
+
+    totalRefundAmount = round2(totalRefundAmount + prep.refundAmount);
+
+    createdReturnItems.push({
+      id: `sri-${crypto.randomUUID().slice(0, 8)}`,
+      saleReturnId,
+      saleItemId: prep.saleItem.id,
+      productId: prep.product.id,
+      batchId: currentBatch.id,
+      qtyReturnedSmallest: prep.qtyReturnedSmallest,
+      condition: prep.condition,
+      refundAmount: prep.refundAmount,
+    });
+
+    if (prep.product.isControlled) {
+      const inQty = prep.condition === "sellable" ? prep.qtyReturnedSmallest : 0;
+      store.controlledDrugRegister.push({
+        id: `cdr-${crypto.randomUUID().slice(0, 8)}`,
+        entryDate: createdAt.slice(0, 10),
+        entryType: "correction",
+        refNo: sale.billNo,
+        productId: prep.product.id,
+        batchNo: currentBatch.batchNo,
+        patientName: sale.patientName,
+        patientCnicOrPhone: sale.patientCnicOrPhone,
+        doctorName: sale.doctorName,
+        prescriptionRef: sale.prescriptionRef,
+        pharmacistLicenseNo: approver?.pharmacistLicenseNo || null,
+        openingQty: openingControlledQty,
+        inQty,
+        outQty: 0,
+        closingQty: openingControlledQty + inQty,
+        parentEntryId: null,
+        correctionReason: `Sale return (${prep.condition}): ${input.reason.trim()}`,
+        createdBy: input.actorUserId,
+        createdAt,
+      });
+      controlledCorrections += 1;
+    }
+  }
+
+  const saleReturn: SaleReturnRecord = {
+    id: saleReturnId,
+    originalSaleId: sale.id,
+    shiftId: input.refundMethod === "cash" && openShift ? openShift.id : null,
+    refundMethod: input.refundMethod,
+    refundAmount: totalRefundAmount,
+    approvedByUserId: effectiveApproverId,
+    reason: input.reason.trim(),
+    createdAt,
+  };
+
+  store.saleReturns.push(saleReturn);
+  store.saleReturnItems.push(...createdReturnItems);
+  persistStore(store);
+
+  return {
+    saleReturn,
+    returnItems: createdReturnItems,
+    requiresOwnerApproval,
+    controlledCorrections,
+  };
 }
 

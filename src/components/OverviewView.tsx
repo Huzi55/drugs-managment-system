@@ -1,7 +1,18 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Building2, Check, KeyRound, Lock, Package, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  Banknote,
+  Building2,
+  Check,
+  Clock,
+  KeyRound,
+  Lock,
+  Package,
+  RotateCcw,
+  ShieldAlert,
+} from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { OwnerPinModal } from "@/components/OwnerPinModal";
 import type { InventoryTab } from "@/components/InventoryView";
@@ -17,10 +28,20 @@ interface OverviewMetrics {
   overduePaymentsCount: number;
   dueSoonPaymentsCount: number;
   totalSupplierPayable: number;
+  activeShiftOpen: boolean;
+  activeShiftOpenedBy: string | null;
+  activeShiftOpeningCash: number;
+  todayNetSales: number;
+  todayBillsCount: number;
+  todayReturnsTotal: number;
+  todayReturnsCount: number;
 }
 
 interface OverviewViewProps {
-  onNavigate?: (section: "products" | "inventory" | "suppliers", inventoryTab?: InventoryTab) => void;
+  onNavigate?: (
+    section: "products" | "inventory" | "suppliers" | "shifts" | "pos" | "returns",
+    inventoryTab?: InventoryTab
+  ) => void;
 }
 
 export function OverviewView({ onNavigate }: OverviewViewProps) {
@@ -173,6 +194,77 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
           </button>
         )}
       </div>
+
+      {/* Live Counter Shift & Today's POS Sales Strip */}
+      {can("pos.billing") && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => onNavigate?.("shifts")}
+            className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-teal-700"
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>{t.overviewCounts.shiftStatus}</span>
+              <Clock className="h-4 w-4 text-teal-700" />
+            </div>
+            <div
+              className={`mt-2 text-lg font-bold ${
+                metrics?.activeShiftOpen ? "text-emerald-700" : "text-amber-700"
+              }`}
+            >
+              {metrics
+                ? metrics.activeShiftOpen
+                  ? t.overviewCounts.shiftOpen
+                  : t.overviewCounts.shiftClosed
+                : "—"}
+            </div>
+            {metrics?.activeShiftOpen && (
+              <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+                {metrics.activeShiftOpenedBy} · Float{" "}
+                {formatPKR(metrics.activeShiftOpeningCash, { locale: language })}
+              </div>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate?.("pos")}
+            className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-teal-700"
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>{t.overviewCounts.todaySales}</span>
+              <Banknote className="h-4 w-4 text-teal-700" />
+            </div>
+            <div className="mt-2 font-mono text-xl font-bold text-slate-900 tabular-nums">
+              {metrics ? formatPKR(metrics.todayNetSales, { locale: language }) : "—"}
+            </div>
+            {metrics && (
+              <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+                {metrics.todayBillsCount} completed bills
+              </div>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate?.("returns")}
+            className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-teal-700"
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>{t.overviewCounts.todayReturns}</span>
+              <RotateCcw className="h-4 w-4 text-amber-600" />
+            </div>
+            <div className="mt-2 font-mono text-xl font-bold text-slate-900 tabular-nums">
+              {metrics ? formatPKR(metrics.todayReturnsTotal, { locale: language }) : "—"}
+            </div>
+            {metrics && (
+              <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+                {metrics.todayReturnsCount} returns processed
+              </div>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Flat 2-column summary surface */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -13,6 +13,7 @@ import {
   Package,
   Pill,
   Receipt,
+  RotateCcw,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -26,6 +27,9 @@ import { ProductsView } from "@/components/ProductsView";
 import { InventoryView, type InventoryTab } from "@/components/InventoryView";
 import { SuppliersView } from "@/components/SuppliersView";
 import { PurchasesView } from "@/components/PurchasesView";
+import { PosView } from "@/components/PosView";
+import { ReturnsView } from "@/components/ReturnsView";
+import { ShiftsView } from "@/components/ShiftsView";
 import { UsersPermissionsView } from "@/components/UsersPermissionsView";
 import { SettingsView } from "@/components/SettingsView";
 import { AuditLogView } from "@/components/AuditLogView";
@@ -33,6 +37,9 @@ import { UpcomingModuleView } from "@/components/UpcomingModuleView";
 
 export type NavSectionKey =
   | "overview"
+  | "pos"
+  | "returns"
+  | "shifts"
   | "products"
   | "inventory"
   | "suppliers"
@@ -40,21 +47,11 @@ export type NavSectionKey =
   | "users"
   | "settings"
   | "auditLog"
-  | "pos"
   | "controlled"
-  | "shifts"
   | "reports";
 
-const UPCOMING_TABLES: Record<
-  Exclude<
-    NavSectionKey,
-    "overview" | "products" | "inventory" | "suppliers" | "purchases" | "users" | "settings" | "auditLog"
-  >,
-  string[]
-> = {
-  pos: ["sales", "sale_items", "payments", "sale_returns", "sale_return_items", "customers"],
+const UPCOMING_TABLES: Record<"controlled" | "reports", string[]> = {
   controlled: ["controlled_drug_register", "products", "users"],
-  shifts: ["shifts", "cash_movements", "payments"],
   reports: ["sales", "purchases", "batches", "controlled_drug_register", "audit_logs"],
 };
 
@@ -82,6 +79,7 @@ export function WorkspaceShell() {
 
   const isAdmin = can("system.admin");
   const canPurchases = can("purchases.manage");
+  const canPos = can("pos.billing");
 
   const coreNavItems: Array<{
     key: NavSectionKey;
@@ -90,6 +88,9 @@ export function WorkspaceShell() {
     visible: boolean;
   }> = [
     { key: "overview", label: t.nav.overview, icon: LayoutDashboard, visible: true },
+    { key: "pos", label: t.nav.pos, icon: Receipt, visible: canPos },
+    { key: "returns", label: t.nav.returns, icon: RotateCcw, visible: canPos },
+    { key: "shifts", label: t.nav.shifts, icon: Clock, visible: canPos },
     { key: "products", label: t.nav.products, icon: Pill, visible: true },
     { key: "inventory", label: t.nav.inventory, icon: Package, visible: true },
     { key: "suppliers", label: t.nav.suppliers, icon: Building2, visible: canPurchases },
@@ -100,16 +101,11 @@ export function WorkspaceShell() {
   ];
 
   const upcomingNavItems: Array<{
-    key: Exclude<
-      NavSectionKey,
-      "overview" | "products" | "inventory" | "suppliers" | "purchases" | "users" | "settings" | "auditLog"
-    >;
+    key: "controlled" | "reports";
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { key: "pos", label: t.nav.pos, icon: Receipt },
     { key: "controlled", label: t.nav.controlled, icon: ShieldAlert },
-    { key: "shifts", label: t.nav.shifts, icon: Clock },
     { key: "reports", label: t.nav.reports, icon: FileSpreadsheet },
   ];
 
@@ -129,6 +125,12 @@ export function WorkspaceShell() {
             }}
           />
         );
+      case "pos":
+        return <PosView onNavigateShifts={() => setActiveNav("shifts")} />;
+      case "returns":
+        return <ReturnsView />;
+      case "shifts":
+        return <ShiftsView />;
       case "products":
         return <ProductsView />;
       case "inventory":
@@ -157,7 +159,7 @@ export function WorkspaceShell() {
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 start-0 z-40 w-64 border-e border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 start-0 z-40 w-64 border-e border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"
         }`}
       >
@@ -245,7 +247,7 @@ export function WorkspaceShell() {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-between gap-6 border-b border-slate-200 bg-white px-4 md:px-8">
+        <header className="no-print flex h-16 items-center justify-between gap-6 border-b border-slate-200 bg-white px-4 md:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

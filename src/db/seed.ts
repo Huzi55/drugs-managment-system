@@ -1,12 +1,20 @@
 import type {
   BatchRecord,
+  CashMovementRecord,
   ControlledDrugRegisterRecord,
+  CustomerRecord,
+  PaymentRecord,
   PriceHistoryRecord,
   ProductBarcodeRecord,
   ProductRecord,
   PurchaseItemRecord,
   PurchaseRecord,
   PurchaseReturnRecord,
+  SaleItemRecord,
+  SaleRecord,
+  SaleReturnItemRecord,
+  SaleReturnRecord,
+  ShiftRecord,
   SupplierLedgerRecord,
   SupplierRecord,
 } from "@/db/schema";
@@ -762,5 +770,207 @@ export function createStep3SeedData(createdAt: string): {
     supplierLedger,
     controlledDrugRegister,
     supplierBalances,
+  };
+}
+
+export function createStep4SeedData(createdAt: string): {
+  shifts: ShiftRecord[];
+  cashMovements: CashMovementRecord[];
+  customers: CustomerRecord[];
+  sales: SaleRecord[];
+  saleItems: SaleItemRecord[];
+  payments: PaymentRecord[];
+  saleReturns: SaleReturnRecord[];
+  saleReturnItems: SaleReturnItemRecord[];
+} {
+  const yesterday = addDaysIsoDate(-1);
+  const yesterdayOpen = `${yesterday}T09:00:00.000Z`;
+  const yesterdayClose = `${yesterday}T21:30:00.000Z`;
+  const todayDate = new Date().toISOString().slice(0, 10);
+  const todayOpen = `${todayDate}T09:00:00.000Z`;
+
+  const shifts: ShiftRecord[] = [
+    {
+      id: "shf-seed-001",
+      openedByUserId: "usr-cashier-01",
+      openedAt: yesterdayOpen,
+      openingCash: 5000,
+      closedByUserId: "usr-owner-01",
+      closedAt: yesterdayClose,
+      expectedCash: 5480,
+      countedCash: 5480,
+      cashDifference: 0,
+      status: "closed",
+    },
+    {
+      id: "shf-seed-002",
+      openedByUserId: "usr-cashier-01",
+      openedAt: todayOpen,
+      openingCash: 5000,
+      closedByUserId: null,
+      closedAt: null,
+      expectedCash: null,
+      countedCash: null,
+      cashDifference: null,
+      status: "open",
+    },
+  ];
+
+  const cashMovements: CashMovementRecord[] = [
+    {
+      id: "cmv-seed-001",
+      shiftId: "shf-seed-002",
+      type: "in",
+      amount: 500,
+      reason: "Morning petty cash change float",
+      createdBy: "usr-owner-01",
+      createdAt: todayOpen,
+    },
+  ];
+
+  const customers: CustomerRecord[] = [
+    {
+      id: "cus-walkin-01",
+      name: "Walk-in Patient",
+      phone: "0300-0000000",
+      creditLimit: 0,
+      creditBalance: 0,
+      createdAt,
+    },
+  ];
+
+  const sales: SaleRecord[] = [
+    {
+      id: "sal-seed-001",
+      billNo: "BILL-2026-0001",
+      shiftId: "shf-seed-001",
+      cashierId: "usr-cashier-01",
+      subtotal: 480,
+      itemDiscountTotal: 0,
+      billDiscountTotal: 0,
+      discountTotal: 0,
+      netTotal: 480,
+      status: "completed",
+      voidReason: null,
+      voidedBy: null,
+      voidApprovedBy: null,
+      patientName: null,
+      patientCnicOrPhone: null,
+      doctorName: null,
+      prescriptionRef: null,
+      customerId: null,
+      fbrInvoiceNo: null,
+      fbrQr: null,
+      gstAmount: 0,
+      isCredit: false,
+      prescriptionImageUrl: null,
+      createdAt: `${yesterday}T14:15:00.000Z`,
+    },
+    {
+      id: "sal-seed-002",
+      billNo: "BILL-2026-0002",
+      shiftId: "shf-seed-002",
+      cashierId: "usr-pharma-01",
+      subtotal: 720,
+      itemDiscountTotal: 0,
+      billDiscountTotal: 20,
+      discountTotal: 20,
+      netTotal: 700,
+      status: "completed",
+      voidReason: null,
+      voidedBy: null,
+      voidApprovedBy: null,
+      patientName: null,
+      patientCnicOrPhone: null,
+      doctorName: null,
+      prescriptionRef: null,
+      customerId: null,
+      fbrInvoiceNo: null,
+      fbrQr: null,
+      gstAmount: 0,
+      isCredit: false,
+      prescriptionImageUrl: null,
+      createdAt,
+    },
+  ];
+
+  const saleItems: SaleItemRecord[] = [
+    {
+      id: "si-seed-001",
+      saleId: "sal-seed-001",
+      productId: "prd-augmentin-625",
+      batchId: "bat-aug-healthy",
+      unitLevel: "box",
+      qtySold: 1,
+      qtySmallestUnit: 12,
+      unitPrice: 480,
+      itemDiscount: 0,
+      costSnapshot: 32,
+      returnedSmallestQty: 0,
+    },
+    {
+      id: "si-seed-002",
+      saleId: "sal-seed-002",
+      productId: "prd-panadol-500",
+      batchId: "bat-pan-01",
+      unitLevel: "strip",
+      qtySold: 10,
+      qtySmallestUnit: 100,
+      unitPrice: 30,
+      itemDiscount: 0,
+      costSnapshot: 2.32,
+      returnedSmallestQty: 0,
+    },
+    {
+      id: "si-seed-003",
+      saleId: "sal-seed-002",
+      productId: "prd-risek-20",
+      batchId: "bat-ris-healthy",
+      unitLevel: "box",
+      qtySold: 1,
+      qtySmallestUnit: 14,
+      unitPrice: 420,
+      itemDiscount: 0,
+      costSnapshot: 24,
+      returnedSmallestQty: 0,
+    },
+  ];
+
+  const payments: PaymentRecord[] = [
+    {
+      id: "pmt-seed-001",
+      saleId: "sal-seed-001",
+      method: "cash",
+      amount: 480,
+      tenderedAmount: 500,
+      changeAmount: 20,
+    },
+    {
+      id: "pmt-seed-002",
+      saleId: "sal-seed-002",
+      method: "cash",
+      amount: 400,
+      tenderedAmount: 500,
+      changeAmount: 100,
+    },
+    {
+      id: "pmt-seed-003",
+      saleId: "sal-seed-002",
+      method: "jazzcash",
+      amount: 300,
+      tenderedAmount: 300,
+      changeAmount: 0,
+    },
+  ];
+
+  return {
+    shifts,
+    cashMovements,
+    customers,
+    sales,
+    saleItems,
+    payments,
+    saleReturns: [],
+    saleReturnItems: [],
   };
 }

@@ -18,6 +18,7 @@ export interface TranslationDictionary {
     suppliers: string;
     purchases: string;
     pos: string;
+    returns: string;
     controlled: string;
     shifts: string;
     reports: string;
@@ -179,6 +180,11 @@ export interface TranslationDictionary {
     expiredBlocked: string;
     supplierPayable: string;
     viewInventory: string;
+    shiftStatus: string;
+    shiftOpen: string;
+    shiftClosed: string;
+    todaySales: string;
+    todayReturns: string;
   };
   products: {
     title: string;
@@ -294,6 +300,126 @@ export interface TranslationDictionary {
     noReturns: string;
     accessBlockedNotice: string;
   };
+  shifts: {
+    title: string;
+    subtitle: string;
+    openShiftTitle: string;
+    openingCash: string;
+    openShiftBtn: string;
+    openingBtn: string;
+    activeShiftTitle: string;
+    openedBy: string;
+    openedAt: string;
+    expectedCash: string;
+    cashInTotal: string;
+    cashOutTotal: string;
+    cashRefundsTotal: string;
+    paymentBreakdown: string;
+    cashMethod: string;
+    cardMethod: string;
+    jazzcashMethod: string;
+    easypaisaMethod: string;
+    bankMethod: string;
+    recordMovement: string;
+    movementTypeIn: string;
+    movementTypeOut: string;
+    movementAmount: string;
+    movementReason: string;
+    saveMovement: string;
+    closeShiftTitle: string;
+    countedCash: string;
+    cashDifference: string;
+    varianceMatched: string;
+    varianceOver: string;
+    varianceShort: string;
+    closeShiftBtn: string;
+    printSummary: string;
+    historyTitle: string;
+    noHistory: string;
+    accessBlockedNotice: string;
+  };
+  pos: {
+    title: string;
+    subtitle: string;
+    tabTerminal: string;
+    tabBills: string;
+    noOpenShiftWarning: string;
+    goToShifts: string;
+    quickOpenShift: string;
+    searchPlaceholder: string;
+    addBtn: string;
+    outOfStock: string;
+    substitutesHeading: string;
+    addSubstitute: string;
+    cartTitle: string;
+    emptyCart: string;
+    clearCart: string;
+    draftRecovered: string;
+    unitCol: string;
+    batchCol: string;
+    qtyCol: string;
+    priceCol: string;
+    discCol: string;
+    netCol: string;
+    looseDisabledHint: string;
+    autoFefoLabel: string;
+    fefoSplitHint: string;
+    controlledPanelTitle: string;
+    controlledCashierBlocked: string;
+    patientName: string;
+    patientCnicOrPhone: string;
+    doctorName: string;
+    prescriptionRef: string;
+    subtotal: string;
+    itemDiscounts: string;
+    billDiscount: string;
+    effectiveDiscPct: string;
+    roleLimitPct: string;
+    pinOverrideNeeded: string;
+    netPayable: string;
+    paymentSection: string;
+    splitPayment: string;
+    addPaymentRow: string;
+    cashTendered: string;
+    changeDue: string;
+    completeSaleBtn: string;
+    processingSale: string;
+    drawerOpenedNotice: string;
+    recentBillsPlaceholder: string;
+    reprintBtn: string;
+    voidBtn: string;
+    voidReasonPrompt: string;
+    voidedBadge: string;
+    receiptTitle: string;
+    printReceipt: string;
+    accessBlockedNotice: string;
+  };
+  returns: {
+    title: string;
+    subtitle: string;
+    lookupPlaceholder: string;
+    lookupBtn: string;
+    recentCompletedTitle: string;
+    billSummary: string;
+    daysSinceSale: string;
+    withinPolicy: string;
+    outsidePolicy: string;
+    ownerApprovalBanner: string;
+    returnQtyLabel: string;
+    conditionLabel: string;
+    conditionSellable: string;
+    conditionNonSellable: string;
+    refundMethodLabel: string;
+    refundCash: string;
+    refundExchange: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    estimatedRefund: string;
+    processReturnBtn: string;
+    noShiftForCashWarning: string;
+    previousReturnsTitle: string;
+    accessBlockedNotice: string;
+  };
 }
 
 export const translations: Record<AppLanguage, TranslationDictionary> = {
@@ -311,6 +437,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       suppliers: "Suppliers & Ledger",
       purchases: "Purchases / GRN",
       pos: "POS / Billing",
+      returns: "Sale Returns",
       controlled: "Controlled Register",
       shifts: "Shifts & Cash",
       reports: "Reports",
@@ -472,6 +599,11 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       expiredBlocked: "Expired (Blocked)",
       supplierPayable: "Supplier Payable",
       viewInventory: "Open Inventory",
+      shiftStatus: "Counter Shift",
+      shiftOpen: "Open",
+      shiftClosed: "Closed",
+      todaySales: "Today's Net Sales",
+      todayReturns: "Today's Returns",
     },
     products: {
       title: "Product Master & Substitutes",
@@ -587,6 +719,126 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       noReturns: "No purchase returns recorded yet.",
       accessBlockedNotice: "Purchase entry and supplier returns are restricted to Owner and Pharmacist roles.",
     },
+    shifts: {
+      title: "Shifts & Cash Closing",
+      subtitle: "Open counter shifts, log petty cash movements, track payment methods, and reconcile cash drawer variance.",
+      openShiftTitle: "Open Counter Shift",
+      openingCash: "Opening Cash Drawer (PKR)",
+      openShiftBtn: "Open Shift",
+      openingBtn: "Opening...",
+      activeShiftTitle: "Active Open Shift",
+      openedBy: "Opened By",
+      openedAt: "Opened At",
+      expectedCash: "Expected Drawer Cash",
+      cashInTotal: "Cash In",
+      cashOutTotal: "Cash Out",
+      cashRefundsTotal: "Cash Refunds",
+      paymentBreakdown: "Payment Method Totals",
+      cashMethod: "Cash",
+      cardMethod: "Card",
+      jazzcashMethod: "JazzCash",
+      easypaisaMethod: "Easypaisa",
+      bankMethod: "Bank / Raast",
+      recordMovement: "Record Cash In / Out",
+      movementTypeIn: "Cash In (+)",
+      movementTypeOut: "Cash Out (-)",
+      movementAmount: "Amount (PKR)",
+      movementReason: "Reason",
+      saveMovement: "Save Cash Movement",
+      closeShiftTitle: "Close Shift & Reconcile Cash",
+      countedCash: "Counted Cash in Drawer (PKR)",
+      cashDifference: "Cash Difference",
+      varianceMatched: "Matched",
+      varianceOver: "Over",
+      varianceShort: "Short",
+      closeShiftBtn: "Close Shift",
+      printSummary: "Print Shift Summary",
+      historyTitle: "Closed Shifts History",
+      noHistory: "No closed shifts recorded yet.",
+      accessBlockedNotice: "Shifts and counter cash closing are restricted to Owner, Pharmacist, and Cashier roles.",
+    },
+    pos: {
+      title: "POS / Counter Billing",
+      subtitle: "Keyboard-first FEFO billing with barcode search, loose-tablet pricing, split payments, and DRAP controlled drug checks.",
+      tabTerminal: "Billing Terminal",
+      tabBills: "Recent Bills & Void",
+      noOpenShiftWarning: "No active counter shift is open. Open a shift before completing POS bills.",
+      goToShifts: "Open Shifts View",
+      quickOpenShift: "Quick Open Shift",
+      searchPlaceholder: "Scan barcode or search brand, generic, Urdu/Roman (F2)...",
+      addBtn: "Add",
+      outOfStock: "Out of stock",
+      substitutesHeading: "Available Substitutes (Same Generic + Strength)",
+      addSubstitute: "Add Substitute",
+      cartTitle: "Active Bill Cart",
+      emptyCart: "Scan a barcode or search medicines to start billing.",
+      clearCart: "Clear Cart",
+      draftRecovered: "Recovered unfinished POS cart after reload / power cut.",
+      unitCol: "Unit",
+      batchCol: "FEFO Batch",
+      qtyCol: "Qty",
+      priceCol: "Rate (PKR)",
+      discCol: "Disc (PKR)",
+      netCol: "Net (PKR)",
+      looseDisabledHint: "Loose tablet/unit disabled for this dosage form",
+      autoFefoLabel: "Auto FEFO",
+      fefoSplitHint: "Multi-batch FEFO split will apply across earliest non-expired batches.",
+      controlledPanelTitle: "DRAP Controlled Drug (Schedule G) Mandatory Details",
+      controlledCashierBlocked: "Rule 5: Cashiers cannot sell controlled drugs. Remove the controlled item or ask a Pharmacist/Owner.",
+      patientName: "Patient Full Name *",
+      patientCnicOrPhone: "Patient CNIC / Phone",
+      doctorName: "Prescribing Doctor Name *",
+      prescriptionRef: "Prescription Ref / Slip No. *",
+      subtotal: "Gross Subtotal",
+      itemDiscounts: "Item Discounts",
+      billDiscount: "Extra Bill Discount (PKR)",
+      effectiveDiscPct: "Effective Discount",
+      roleLimitPct: "Your Role Limit",
+      pinOverrideNeeded: "Exceeds limit — Owner PIN required on checkout",
+      netPayable: "Net Payable",
+      paymentSection: "Payment Collection",
+      splitPayment: "Split Payment",
+      addPaymentRow: "Add Method",
+      cashTendered: "Cash Tendered (PKR)",
+      changeDue: "Change Due",
+      completeSaleBtn: "Complete Sale & Print (F9)",
+      processingSale: "Completing...",
+      drawerOpenedNotice: "Cash drawer pulse triggered for cash collection.",
+      recentBillsPlaceholder: "Search by Bill No. (e.g. BILL-2026-0002) or Patient...",
+      reprintBtn: "Receipt",
+      voidBtn: "Void Bill",
+      voidReasonPrompt: "Reason for voiding this bill (min 3 chars):",
+      voidedBadge: "VOIDED",
+      receiptTitle: "Thermal Receipt Preview",
+      printReceipt: "Print Receipt (F10)",
+      accessBlockedNotice: "POS counter billing is restricted to Owner, Pharmacist, and Cashier roles.",
+    },
+    returns: {
+      title: "Sale Returns & Exchanges",
+      subtitle: "Lookup original bills, return full packs or partial strips/loose tablets, classify stock condition, and issue shift-linked refunds.",
+      lookupPlaceholder: "Enter Bill No. (e.g. BILL-2026-0002)...",
+      lookupBtn: "Find Bill",
+      recentCompletedTitle: "Recent Completed Bills",
+      billSummary: "Original Bill Summary",
+      daysSinceSale: "Days Since Sale",
+      withinPolicy: "Within Policy Window",
+      outsidePolicy: "Outside Policy Window (Owner PIN Required)",
+      ownerApprovalBanner: "Owner PIN authorization will be requested when submitting this return.",
+      returnQtyLabel: "Return Qty (Smallest Units)",
+      conditionLabel: "Returned Stock Condition",
+      conditionSellable: "Sellable (Restore to Batch)",
+      conditionNonSellable: "Damaged / Non-Sellable",
+      refundMethodLabel: "Settlement Method",
+      refundCash: "Cash Refund (From Open Shift)",
+      refundExchange: "Medicine Exchange",
+      reasonLabel: "Return Reason",
+      reasonPlaceholder: "e.g., Doctor changed prescription / excess strips returned",
+      estimatedRefund: "Estimated Refund Value",
+      processReturnBtn: "Process Sale Return",
+      noShiftForCashWarning: "Open a shift first before issuing a Cash Refund, or choose Exchange.",
+      previousReturnsTitle: "Prior Returns on This Bill",
+      accessBlockedNotice: "Counter sale returns are restricted to Owner, Pharmacist, and Cashier roles.",
+    },
   },
   ur: {
     appTitle: "میڈ کور فارمیسی",
@@ -602,6 +854,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       suppliers: "سپلائرز اور کھاتہ",
       purchases: "خریداری / جی آر این",
       pos: "پوس / بلنگ",
+      returns: "سیلز ریٹرن",
       controlled: "کنٹرولڈ ڈرگ رجسٹر",
       shifts: "شفٹ اور کیش",
       reports: "رپورٹس",
@@ -763,6 +1016,11 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       expiredBlocked: "ایکسپائرڈ (بلاک)",
       supplierPayable: "سپلائر واجب الادا",
       viewInventory: "اسٹاک دیکھیں",
+      shiftStatus: "کاؤنٹر شفٹ",
+      shiftOpen: "کھلی ہے",
+      shiftClosed: "بند ہے",
+      todaySales: "آج کی کل فروخت",
+      todayReturns: "آج کی واپسی",
     },
     products: {
       title: "پروڈکٹ ماسٹر اور متبادل ادویات",
@@ -877,6 +1135,126 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       noPurchases: "ابھی کوئی جی آر این پوسٹ نہیں ہوا۔",
       noReturns: "ابھی کوئی خریداری واپسی درج نہیں ہوئی۔",
       accessBlockedNotice: "خریداری اور واپسی صرف مالک اور فارماسسٹ کے لیے مختص ہیں۔",
+    },
+    shifts: {
+      title: "شفٹ اور کیش کلوزنگ",
+      subtitle: "کاؤنٹر شفٹ کھولیں، کیش ان/آؤٹ درج کریں، ادائیگی کے ذرائع دیکھیں اور کیش فرق چیک کریں۔",
+      openShiftTitle: "نئی کاؤنٹر شفٹ کھولیں",
+      openingCash: "اوپننگ کیش دراز (PKR)",
+      openShiftBtn: "شفٹ کھولیں",
+      openingBtn: "کھول رہے ہیں...",
+      activeShiftTitle: "فعال کھلی شفٹ",
+      openedBy: "کھولنے والا",
+      openedAt: "کھلنے کا وقت",
+      expectedCash: "متوقع دراز کیش",
+      cashInTotal: "کیش ان",
+      cashOutTotal: "کیش آؤٹ",
+      cashRefundsTotal: "کیش واپسی",
+      paymentBreakdown: "ادائیگی کے ذرائع کی تفصیل",
+      cashMethod: "کیش",
+      cardMethod: "کارڈ",
+      jazzcashMethod: "جاز کیش",
+      easypaisaMethod: "ایزی پیسہ",
+      bankMethod: "بینک / راست",
+      recordMovement: "کیش ان / آؤٹ درج کریں",
+      movementTypeIn: "کیش ان (+)",
+      movementTypeOut: "کیش آؤٹ (-)",
+      movementAmount: "رقم (PKR)",
+      movementReason: "وجہ",
+      saveMovement: "اندراج محفوظ کریں",
+      closeShiftTitle: "شفٹ بند کریں اور کیش ملائیں",
+      countedCash: "گنا ہوا نقد کیش (PKR)",
+      cashDifference: "کیش فرق",
+      varianceMatched: "بالکل برابر",
+      varianceOver: "اضافی",
+      varianceShort: "کم",
+      closeShiftBtn: "شفٹ بند کریں",
+      printSummary: "شفٹ سمری پرنٹ کریں",
+      historyTitle: "بند شدہ شفٹس کا ریکارڈ",
+      noHistory: "ابھی کوئی شفٹ بند نہیں ہوئی۔",
+      accessBlockedNotice: "شفٹ اور کیش کلوزنگ صرف مالک، فارماسسٹ اور کیشیئر کے لیے ہے۔",
+    },
+    pos: {
+      title: "پوس / کاؤنٹر بلنگ",
+      subtitle: "بارکوڈ تلاش، FEFO بیچ، کھلی گولی کی قیمت، اسپلٹ ادائیگی اور ڈریپ کنٹرولڈ دوا کی تصدیق۔",
+      tabTerminal: "بلنگ ٹرمینل",
+      tabBills: "حالیہ بل اور وائیڈ",
+      noOpenShiftWarning: "کوئی کاؤنٹر شفٹ کھلی نہیں ہے۔ بل مکمل کرنے سے پہلے شفٹ کھولیں۔",
+      goToShifts: "شفٹس کھولیں",
+      quickOpenShift: "فوری شفٹ کھولیں",
+      searchPlaceholder: "بارکوڈ اسکین کریں یا دوا، فارمولا، اردو/رومن لکھیں (F2)...",
+      addBtn: "شامل کریں",
+      outOfStock: "اسٹاک ختم",
+      substitutesHeading: "دستیاب متبادل ادویات (یکساں فارمولا اور طاقت)",
+      addSubstitute: "متبادل شامل کریں",
+      cartTitle: "موجودہ بل کارٹ",
+      emptyCart: "بل شروع کرنے کے لیے بارکوڈ اسکین کریں یا دوا تلاش کریں۔",
+      clearCart: "کارٹ صاف کریں",
+      draftRecovered: "بجلی بندش / ری لوڈ کے بعد نامکمل بل بحال کر دیا گیا۔",
+      unitCol: "یونٹ",
+      batchCol: "FEFO بیچ",
+      qtyCol: "تعداد",
+      priceCol: "ریٹ (PKR)",
+      discCol: "ڈسکاؤنٹ",
+      netCol: "کل (PKR)",
+      looseDisabledHint: "اس دوا کے لیے کھلی فروخت بند ہے",
+      autoFefoLabel: "آٹو FEFO",
+      fefoSplitHint: "مقدار ایک بیچ سے زیادہ ہونے پر خودکار FEFO تقسیم لاگو ہوگی۔",
+      controlledPanelTitle: "ڈریپ کنٹرولڈ دوا (شیڈول جی) کی لازمی معلومات",
+      controlledCashierBlocked: "قانون 5: کیشیئر کنٹرولڈ ادویات فروخت نہیں کر سکتا۔",
+      patientName: "مریض کا مکمل نام *",
+      patientCnicOrPhone: "مریض شناختی کارڈ / فون",
+      doctorName: "ڈاکٹر کا نام *",
+      prescriptionRef: "نسخہ نمبر / ریفرنس *",
+      subtotal: "کل رقم",
+      itemDiscounts: "آئٹم ڈسکاؤنٹ",
+      billDiscount: "اضافی بل ڈسکاؤنٹ (PKR)",
+      effectiveDiscPct: "کل ڈسکاؤنٹ فیصد",
+      roleLimitPct: "کردار کی حد",
+      pinOverrideNeeded: "حد سے زیادہ — چیک آؤٹ پر اونر پن درکار ہوگا",
+      netPayable: "واجب الادا رقم",
+      paymentSection: "ادائیگی وصولی",
+      splitPayment: "متعدد ذرائع (Split)",
+      addPaymentRow: "طریقہ شامل کریں",
+      cashTendered: "وصول شدہ کیش (PKR)",
+      changeDue: "بقایا واپسی",
+      completeSaleBtn: "بل مکمل اور پرنٹ کریں (F9)",
+      processingSale: "محفوظ ہو رہا ہے...",
+      drawerOpenedNotice: "کیش دراز کھولنے کا سگنل بھیجا گیا۔",
+      recentBillsPlaceholder: "بل نمبر یا مریض کے نام سے تلاش کریں...",
+      reprintBtn: "رسید",
+      voidBtn: "بل وائیڈ",
+      voidReasonPrompt: "بل وائیڈ کرنے کی وجہ لکھیں:",
+      voidedBadge: "وائیڈ شدہ",
+      receiptTitle: "تھرمل رسید کا پیش منظر",
+      printReceipt: "رسید پرنٹ کریں (F10)",
+      accessBlockedNotice: "کاؤنٹر بلنگ صرف مالک، فارماسسٹ اور کیشیئر کے لیے ہے۔",
+    },
+    returns: {
+      title: "سیلز ریٹرن اور تبدیلی",
+      subtitle: "اصل بل تلاش کریں، مکمل پیک یا کھلی گولیاں واپس لیں اور شفٹ سے منسلک رقم واپس کریں۔",
+      lookupPlaceholder: "بل نمبر درج کریں (مثلاً BILL-2026-0002)...",
+      lookupBtn: "بل تلاش کریں",
+      recentCompletedTitle: "حالیہ مکمل بل",
+      billSummary: "اصل بل کی تفصیل",
+      daysSinceSale: "فروخت کے دن",
+      withinPolicy: "پالیسی مدت کے اندر",
+      outsidePolicy: "پالیسی مدت سے باہر (اونر پن ضروری)",
+      ownerApprovalBanner: "یہ ریٹرن جمع کرتے وقت اونر پن کی منظوری طلب کی جائے گی۔",
+      returnQtyLabel: "واپسی تعداد (چھوٹے یونٹس)",
+      conditionLabel: "واپس دوا کی حالت",
+      conditionSellable: "قابلِ فروخت (اسٹاک میں واپس)",
+      conditionNonSellable: "خراب / ناقابلِ فروخت",
+      refundMethodLabel: "واپسی کا طریقہ",
+      refundCash: "نقد واپسی (کھلی شفٹ سے)",
+      refundExchange: "دوا تبدیلی",
+      reasonLabel: "واپسی کی وجہ",
+      reasonPlaceholder: "مثلاً ڈاکٹر نے دوا تبدیل کر دی",
+      estimatedRefund: "متوقع واپسی رقم",
+      processReturnBtn: "سیلز ریٹرن محفوظ کریں",
+      noShiftForCashWarning: "نقد واپسی کے لیے پہلے شفٹ کھولیں یا تبدیلی منتخب کریں۔",
+      previousReturnsTitle: "اس بل پر پچھلی واپسیاں",
+      accessBlockedNotice: "سیلز ریٹرن صرف مالک، فارماسسٹ اور کیشیئر کے لیے ہے۔",
     },
   },
 };

@@ -25,3 +25,23 @@ body {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  #thermal-receipt-print {
+    margin: 0 auto !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 4mm !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+}
