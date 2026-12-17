@@ -54,6 +54,7 @@ import {
 } from "@/lib/inventory";
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  hasPermission,
   isPermissionLocked,
   PERMISSION_KEYS,
   type PermissionKey,
@@ -2767,6 +2768,7 @@ export interface CreateSalePaymentInput {
 export function createSaleBill(input: {
   cashierId: string;
   cashierRole: UserRole;
+  permissions?: Record<string, boolean>;
   items: CreateSaleLineInput[];
   billDiscount: number;
   payments: CreateSalePaymentInput[];
@@ -2782,6 +2784,7 @@ export function createSaleBill(input: {
   controlledEntries: ControlledDrugRegisterRecord[];
 } {
   const store = loadStore();
+  const effectivePermissions = input.permissions || getRolePermissionsMap(input.cashierRole);
   const openShift = store.shifts.find((s) => s.status === "open");
   if (!openShift) {
     throw new Error("NO_OPEN_SHIFT");
@@ -2824,7 +2827,7 @@ export function createSaleBill(input: {
 
     if (product.isControlled) {
       hasControlled = true;
-      if (input.cashierRole === "cashier") {
+      if (!hasPermission(input.cashierRole, "pos.controlled_drug_sale", effectivePermissions)) {
         throw new Error("CONTROLLED_CASHIER_BLOCKED");
       }
     }
@@ -2964,8 +2967,28 @@ export function createSaleBill(input: {
       ? store.settings.maxPharmacistDiscountPct
       : store.settings.maxCashierDiscountPct;
 
-  if (effectiveDiscountPct > roleDiscountLimit + 0.01 && !input.hasDiscountPinOverride) {
-    throw new Error("DISCOUNT_OVERRIDE_REQUIRED");
+  const canDiscountWithinLimit = hasPermission(
+    input.cashierRole,
+    "pos.discount_within_limit",
+    effectivePermissions
+  );
+  const canDiscountOverLimit = hasPermission(
+    input.cashierRole,
+    "pos.discount_over_limit",
+    effectivePermissions
+  );
+
+  if (discountTotal > 0.001) {
+    if (!canDiscountWithinLimit && !canDiscountOverLimit && !input.hasDiscountPinOverride) {
+      throw new Error("DISCOUNT_OVERRIDE_REQUIRED");
+    }
+    if (
+      effectiveDiscountPct > roleDiscountLimit + 0.01 &&
+      !canDiscountOverLimit &&
+      !input.hasDiscountPinOverride
+    ) {
+      throw new Error("DISCOUNT_OVERRIDE_REQUIRED");
+    }
   }
 
   // Validate payments cover netTotal
@@ -3192,6 +3215,7 @@ export function createSaleReturn(input: {
   reason: string;
   actorUserId: string;
   actorRole: UserRole;
+  permissions?: Record<string, boolean>;
   approvedByUserId?: string | null;
 }): {
   saleReturn: SaleReturnRecord;
@@ -3200,6 +3224,15 @@ export function createSaleReturn(input: {
   controlledCorrections: number;
 } {
   const store = loadStore();
+  const effectivePermissions = input.permissions || getRolePermissionsMap(input.actorRole);
+  const returnLock = isPermissionLocked(input.actorRole, "pos.process_return");
+  if (returnLock.locked && !returnLock.enforcedValue) {
+    throw new Error("RETURN_FORBIDDEN");
+  }
+  const canProcessReturnDirectly =
+    input.actorRole === "owner" ||
+    hasPermission(input.actorRole, "pos.process_return", effectivePermissions);
+
   const sale = store.sales.find(
     (s) => s.id === input.originalSaleId || s.billNo === input.originalSaleId
   );
@@ -3224,7 +3257,7 @@ export function createSaleReturn(input: {
   const outOfPolicyWindow = daysSinceSale > store.settings.returnPolicyDays;
 
   const now = new Date();
-  let requiresOwnerApproval = input.actorRole === "cashier" || outOfPolicyWindow;
+  let requiresOwnerApproval = !canProcessReturnDirectly || outOfPolicyWindow;
 
   const createdAt = nowIso();
   const saleReturnId = `sret-${crypto.randomUUID().slice(0, 8)}`;
@@ -3652,21 +3685,30 @@ function isWithinDateRange(isoTimestamp: string, from?: string, to?: string): bo
 export function generateReportData(
   type: ReportTypeKey,
   filters: { from?: string; to?: string; deadStockDays?: number },
-  viewerRole: UserRole
+  viewerRole: UserRole,
+  permissions?: Record<string, boolean>
 ): Record<string, unknown> {
-  if (type === "profit_margin" && viewerRole !== "owner") {
+  const effectivePermissions = permissions || getRolePermissionsMap(viewerRole);
+  const canViewProfitCost = hasPermission(viewerRole, "reports.profit_cost", effectivePermissions);
+
+  if (type === "profit_margin" && !canViewProfitCost) {
     throw new Error("FORBIDDEN_PROFIT_REPORT");
   }
   if (
-    type === "supplier_purchases" &&
-    viewerRole !== "owner" &&
-    viewerRole !== "pharmacist"
+    (type === "supplier_ledger" || type === "supplier_purchases") &&
+    !hasPermission(viewerRole, "purchases.manage", effectivePermissions)
   ) {
     throw new Error("FORBIDDEN_SUPPLIER_REPORT");
   }
+  if (
+    type === "controlled_register" &&
+    !hasPermission(viewerRole, "pos.controlled_drug_sale", effectivePermissions)
+  ) {
+    throw new Error("FORBIDDEN_CONTROLLED_REPORT");
+  }
 
   const store = loadStore();
-  const isOwner = viewerRole === "owner";
+  const isOwner = canViewProfitCost;
   const from = filters.from || undefined;
   const to = filters.to || undefined;
 
@@ -4605,7 +4647,10 @@ export function generateReportData(
   };
 }
 
-export function getFullDataExportSheets(viewerRole: UserRole): {
+export function getFullDataExportSheets(
+  viewerRole: UserRole,
+  permissions?: Record<string, boolean>
+): {
   products: Array<Record<string, unknown>>;
   batches: Array<Record<string, unknown>>;
   suppliers: Array<Record<string, unknown>>;
@@ -4615,7 +4660,8 @@ export function getFullDataExportSheets(viewerRole: UserRole): {
   auditLogs: Array<Record<string, unknown>>;
 } {
   const store = loadStore();
-  const isOwner = viewerRole === "owner";
+  const effectivePermissions = permissions || getRolePermissionsMap(viewerRole);
+  const isOwner = hasPermission(viewerRole, "reports.profit_cost", effectivePermissions);
 
   const products = computeProductEnrichment(store).map((p) => ({
     ID: p.id,
@@ -4939,12 +4985,16 @@ function generateNextSessionNo(existing: StocktakeRecord[]): string {
   return `STK-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
 }
 
-export function listStocktakes(viewerRole: UserRole): {
+export function listStocktakes(
+  viewerRole: UserRole,
+  permissions?: Record<string, boolean>
+): {
   sessions: EnrichedStocktakeSession[];
   activeBatchesCount: number;
 } {
   const store = loadStore();
-  const isOwner = viewerRole === "owner";
+  const effectivePermissions = permissions || getRolePermissionsMap(viewerRole);
+  const isOwner = hasPermission(viewerRole, "reports.profit_cost", effectivePermissions);
 
   const sessions: EnrichedStocktakeSession[] = [...store.stocktakes]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -5087,6 +5137,7 @@ export function approveStocktakeSession(input: {
   stocktakeId: string;
   actorUserId: string;
   actorRole: UserRole;
+  permissions?: Record<string, boolean>;
   overrideByUserId?: string | null;
   notes?: string | null;
 }): {
@@ -5108,7 +5159,12 @@ export function approveStocktakeSession(input: {
   const session = store.stocktakes[idx];
   if (session.status === "approved") throw new Error("STOCKTAKE_ALREADY_APPROVED");
 
-  if (input.actorRole !== "owner" && !input.overrideByUserId) {
+  const effectivePermissions = input.permissions || getRolePermissionsMap(input.actorRole);
+  const canApproveDirectly =
+    input.actorRole === "owner" ||
+    hasPermission(input.actorRole, "inventory.adjust_stock", effectivePermissions);
+
+  if (!canApproveDirectly && !input.overrideByUserId) {
     throw new Error("OWNER_PIN_REQUIRED");
   }
 

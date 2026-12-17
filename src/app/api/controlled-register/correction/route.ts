@@ -5,15 +5,24 @@ import {
   verifyAnyOwnerPin,
 } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
+import { hasPermission, isPermissionLocked } from "@/lib/permissions";
 
 export async function POST(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { user } = auth.ctx;
-  if (user.role !== "owner" && user.role !== "pharmacist") {
+  const { user, permissions } = auth.ctx;
+  if (!hasPermission(user.role, "pos.controlled_drug_sale", permissions)) {
     return NextResponse.json(
-      { error: "Only Owner or Pharmacist (with Owner PIN) can append DRAP correction entries." },
+      { error: "Permission denied: requires pos.controlled_drug_sale." },
+      { status: 403 }
+    );
+  }
+
+  const adjustLock = isPermissionLocked(user.role, "inventory.adjust_stock");
+  if (adjustLock.locked && !adjustLock.enforcedValue) {
+    return NextResponse.json(
+      { error: "Access denied: this role cannot append DRAP correction entries." },
       { status: 403 }
     );
   }
@@ -47,11 +56,14 @@ export async function POST(req: NextRequest) {
   }
 
   let approver: { id: string; name: string } | null = null;
-  if (user.role === "pharmacist") {
+  const canCorrectDirectly =
+    user.role === "owner" || hasPermission(user.role, "inventory.adjust_stock", permissions);
+
+  if (!canCorrectDirectly) {
     if (!ownerPin) {
       return NextResponse.json(
         {
-          error: "Pharmacist controlled register corrections require Owner PIN authorization.",
+          error: "Controlled register corrections require Owner PIN authorization.",
           code: "OWNER_PIN_REQUIRED",
         },
         { status: 403 }

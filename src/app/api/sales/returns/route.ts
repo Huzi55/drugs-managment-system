@@ -7,6 +7,7 @@ import {
   type CreateSaleReturnItemInput,
 } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
+import { isPermissionLocked } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
@@ -30,8 +31,9 @@ export async function POST(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { user } = auth.ctx;
-  if (user.role === "admin") {
+  const { user, permissions } = auth.ctx;
+  const returnLock = isPermissionLocked(user.role, "pos.process_return");
+  if (returnLock.locked && !returnLock.enforcedValue) {
     return NextResponse.json(
       { error: "System Admin cannot process counter sale returns." },
       { status: 403 }
@@ -104,6 +106,7 @@ export async function POST(req: NextRequest) {
       reason,
       actorUserId: user.id,
       actorRole: user.role,
+      permissions,
       approvedByUserId: approvedOwner?.id ?? null,
     });
 
@@ -129,11 +132,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "RETURN_FAILED";
+    if (msg === "RETURN_FORBIDDEN") {
+      return NextResponse.json(
+        { error: "System Admin cannot process counter sale returns." },
+        { status: 403 }
+      );
+    }
     if (msg === "OWNER_APPROVAL_REQUIRED") {
       return NextResponse.json(
         {
           error:
-            "Owner PIN approval is required for Cashier returns, out-of-policy dates, expired batches, or controlled drugs.",
+            "Owner PIN approval is required when pos.process_return is disabled or for out-of-policy dates, expired batches, or controlled drugs.",
           code: "OWNER_PIN_REQUIRED",
         },
         { status: 403 }

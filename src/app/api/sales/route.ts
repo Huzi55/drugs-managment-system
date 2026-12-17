@@ -115,6 +115,7 @@ export async function POST(req: NextRequest) {
     const result = createSaleBill({
       cashierId: guard.ctx.user.id,
       cashierRole: guard.ctx.user.role,
+      permissions: guard.ctx.permissions,
       items: parsedItems,
       billDiscount,
       payments: parsedPayments,
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest) {
     }
     if (msg === "CONTROLLED_CASHIER_BLOCKED") {
       return NextResponse.json(
-        { error: "Rule 5: Cashiers are blocked from selling DRAP controlled drugs." },
+        { error: "Rule 5: Controlled drug billing requires the pos.controlled_drug_sale permission." },
         { status: 403 }
       );
     }
@@ -182,7 +183,7 @@ export async function POST(req: NextRequest) {
     if (msg === "DISCOUNT_OVERRIDE_REQUIRED") {
       return NextResponse.json(
         {
-          error: "Rule 8: Discount exceeds your role limit and requires Owner PIN authorization.",
+          error: "Rule 8: Discount requires discount permission or Owner PIN authorization.",
           code: "OWNER_PIN_REQUIRED",
         },
         { status: 403 }

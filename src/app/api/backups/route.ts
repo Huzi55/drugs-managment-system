@@ -5,20 +5,12 @@ import {
   listBackupsState,
   recordBackupLog,
 } from "@/db/store";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { encryptStoreBackup } from "@/lib/backup-crypto";
 
 export async function GET(req: NextRequest) {
-  const auth = requireAuth(req);
-  if (!auth.ok) return auth.response;
-
-  const { role } = auth.ctx.user;
-  if (role !== "owner" && role !== "admin") {
-    return NextResponse.json(
-      { error: "Backups and restore management are restricted to Owner and System Admin." },
-      { status: 403 }
-    );
-  }
+  const guard = requirePermission(req, "system.admin");
+  if (!guard.ok) return guard.response;
 
   const state = listBackupsState();
   return NextResponse.json({
@@ -28,16 +20,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireAuth(req);
-  if (!auth.ok) return auth.response;
+  const guard = requirePermission(req, "system.admin");
+  if (!guard.ok) return guard.response;
 
-  const { user } = auth.ctx;
-  if (user.role !== "owner" && user.role !== "admin") {
-    return NextResponse.json(
-      { error: "Backups and restore management are restricted to Owner and System Admin." },
-      { status: 403 }
-    );
-  }
+  const { user } = guard.ctx;
 
   let body: Record<string, unknown> = {};
   try {

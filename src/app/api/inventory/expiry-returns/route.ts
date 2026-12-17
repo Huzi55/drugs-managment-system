@@ -6,15 +6,20 @@ import {
   updateExpiryReturnClaim,
 } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { role } = auth.ctx.user;
-  if (role === "cashier") {
+  const { user, permissions } = auth.ctx;
+  const canAccessExpiryReturns =
+    hasPermission(user.role, "inventory.manage_products", permissions) ||
+    hasPermission(user.role, "purchases.manage", permissions);
+
+  if (!canAccessExpiryReturns) {
     return NextResponse.json(
-      { error: "Expiry return claim tracking is restricted to Owner, Pharmacist, and Admin." },
+      { error: "Permission denied: requires inventory.manage_products or purchases.manage." },
       { status: 403 }
     );
   }
@@ -30,10 +35,14 @@ export async function POST(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { user } = auth.ctx;
-  if (user.role !== "owner" && user.role !== "pharmacist") {
+  const { user, permissions } = auth.ctx;
+  const canManageExpiryReturns =
+    hasPermission(user.role, "inventory.manage_products", permissions) ||
+    hasPermission(user.role, "purchases.manage", permissions);
+
+  if (!canManageExpiryReturns) {
     return NextResponse.json(
-      { error: "Creating expiry return claims is restricted to Owner and Pharmacist." },
+      { error: "Permission denied: requires inventory.manage_products or purchases.manage." },
       { status: 403 }
     );
   }
@@ -108,10 +117,14 @@ export async function PATCH(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { user } = auth.ctx;
-  if (user.role !== "owner" && user.role !== "pharmacist") {
+  const { user, permissions } = auth.ctx;
+  const canManageExpiryReturns =
+    hasPermission(user.role, "inventory.manage_products", permissions) ||
+    hasPermission(user.role, "purchases.manage", permissions);
+
+  if (!canManageExpiryReturns) {
     return NextResponse.json(
-      { error: "Updating expiry return claims is restricted to Owner and Pharmacist." },
+      { error: "Permission denied: requires inventory.manage_products or purchases.manage." },
       { status: 403 }
     );
   }

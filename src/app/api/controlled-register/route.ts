@@ -1,19 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listControlledDrugRegister } from "@/db/store";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { buildControlledRegisterWorkbook } from "@/lib/reports-excel";
 
 export async function GET(req: NextRequest) {
-  const auth = requireAuth(req);
-  if (!auth.ok) return auth.response;
-
-  const { role } = auth.ctx.user;
-  if (role !== "owner" && role !== "pharmacist") {
-    return NextResponse.json(
-      { error: "DRAP Controlled Drug Register is restricted to Owner and Pharmacist roles." },
-      { status: 403 }
-    );
-  }
+  const guard = requirePermission(req, "pos.controlled_drug_sale");
+  if (!guard.ok) return guard.response;
 
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from") || undefined;

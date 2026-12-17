@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adjustBatchStock, appendAuditLog, verifyAnyOwnerPin } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
+import { hasPermission, isPermissionLocked } from "@/lib/permissions";
 
 const VALID_REASON_TYPES = ["damage", "breakage", "theft", "count_error"] as const;
 
@@ -8,10 +9,22 @@ export async function POST(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { user } = auth.ctx;
-  if (user.role === "cashier" || user.role === "admin") {
+  const { user, permissions } = auth.ctx;
+  const adjustLock = isPermissionLocked(user.role, "inventory.adjust_stock");
+  if (adjustLock.locked && !adjustLock.enforcedValue) {
     return NextResponse.json(
       { error: "Access denied: Cashiers and System Admins cannot adjust inventory stock." },
+      { status: 403 }
+    );
+  }
+
+  const canManageProducts = hasPermission(user.role, "inventory.manage_products", permissions);
+  const canAdjustDirectly =
+    user.role === "owner" || hasPermission(user.role, "inventory.adjust_stock", permissions);
+
+  if (!canManageProducts && !canAdjustDirectly) {
+    return NextResponse.json(
+      { error: "Permission denied: requires inventory.manage_products or inventory.adjust_stock." },
       { status: 403 }
     );
   }
@@ -50,10 +63,10 @@ export async function POST(req: NextRequest) {
   }
 
   let overrideOwner: { id: string; name: string } | null = null;
-  if (user.role === "pharmacist") {
+  if (!canAdjustDirectly) {
     if (!ownerPin) {
       return NextResponse.json(
-        { error: "OWNER_PIN_REQUIRED", message: "Pharmacist stock adjustments require Owner PIN authorization." },
+        { error: "OWNER_PIN_REQUIRED", message: "Stock adjustments require Owner PIN authorization." },
         { status: 403 }
       );
     }

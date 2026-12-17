@@ -1,19 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog, restoreFullStoreSnapshot } from "@/db/store";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { decryptAndVerifyBackup } from "@/lib/backup-crypto";
 
 export async function POST(req: NextRequest) {
-  const auth = requireAuth(req);
-  if (!auth.ok) return auth.response;
+  const guard = requirePermission(req, "system.admin");
+  if (!guard.ok) return guard.response;
 
-  const { user } = auth.ctx;
-  if (user.role !== "owner" && user.role !== "admin") {
-    return NextResponse.json(
-      { error: "Backup restore is restricted to Owner and System Admin." },
-      { status: 403 }
-    );
-  }
+  const { user } = guard.ctx;
 
   let body: Record<string, unknown>;
   try {

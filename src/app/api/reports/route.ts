@@ -6,6 +6,7 @@ import {
   type ReportTypeKey,
 } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import {
   buildControlledRegisterWorkbook,
   buildFullDataExportWorkbook,
@@ -31,7 +32,8 @@ export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { role } = auth.ctx.user;
+  const { user, permissions } = auth.ctx;
+  const role = user.role;
   const { searchParams } = new URL(req.url);
   const type = searchParams.get("type") || "daily_sales_cash";
   const from = searchParams.get("from") || undefined;
@@ -41,13 +43,13 @@ export async function GET(req: NextRequest) {
   const format = searchParams.get("format") || "json";
 
   if (type === "full_data_export") {
-    if (role !== "owner" && role !== "admin") {
+    if (!hasPermission(role, "system.admin", permissions)) {
       return NextResponse.json(
-        { error: "Full data ownership export is restricted to Owner and System Admin." },
+        { error: "Full data ownership export requires the system.admin permission." },
         { status: 403 }
       );
     }
-    const sheets = getFullDataExportSheets(role);
+    const sheets = getFullDataExportSheets(role, permissions);
     if (format === "xlsx") {
       const buffer = await buildFullDataExportWorkbook(sheets);
       const filename = `medcore-full-data-export-${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -69,31 +71,33 @@ export async function GET(req: NextRequest) {
 
   const reportType = type as ReportTypeKey;
 
-  if (reportType === "profit_margin" && role !== "owner") {
+  if (reportType === "profit_margin" && !hasPermission(role, "reports.profit_cost", permissions)) {
     return NextResponse.json(
-      { error: "Profit & Margin report is strictly restricted to the Owner role." },
+      { error: "Profit & Margin report requires the reports.profit_cost permission." },
       { status: 403 }
     );
   }
-  if (reportType === "controlled_register" && role !== "owner" && role !== "pharmacist") {
+  if (
+    reportType === "controlled_register" &&
+    !hasPermission(role, "pos.controlled_drug_sale", permissions)
+  ) {
     return NextResponse.json(
-      { error: "Controlled Drug Register report is restricted to Owner and Pharmacist." },
+      { error: "Controlled Drug Register report requires the pos.controlled_drug_sale permission." },
       { status: 403 }
     );
   }
   if (
     (reportType === "supplier_ledger" || reportType === "supplier_purchases") &&
-    role !== "owner" &&
-    role !== "pharmacist"
+    !hasPermission(role, "purchases.manage", permissions)
   ) {
     return NextResponse.json(
-      { error: "Supplier reports are restricted to Owner and Pharmacist." },
+      { error: "Supplier reports require the purchases.manage permission." },
       { status: 403 }
     );
   }
 
   try {
-    const data = generateReportData(reportType, { from, to, deadStockDays }, role);
+    const data = generateReportData(reportType, { from, to, deadStockDays }, role, permissions);
 
     if (format === "xlsx") {
       const buffer =
@@ -119,6 +123,9 @@ export async function GET(req: NextRequest) {
         { error: "Profit & Margin report is strictly restricted to the Owner role." },
         { status: 403 }
       );
+    }
+    if (msg === "FORBIDDEN_SUPPLIER_REPORT" || msg === "FORBIDDEN_CONTROLLED_REPORT") {
+      return NextResponse.json({ error: "Permission denied for requested report." }, { status: 403 });
     }
     return NextResponse.json({ error: msg }, { status: 400 });
   }

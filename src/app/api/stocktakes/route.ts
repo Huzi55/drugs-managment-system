@@ -7,30 +7,39 @@ import {
   verifyAnyOwnerPin,
 } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
+import { hasPermission, isPermissionLocked } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { role } = auth.ctx.user;
-  if (role !== "owner" && role !== "pharmacist") {
+  const { user, permissions } = auth.ctx;
+  const canViewStocktakes =
+    hasPermission(user.role, "inventory.manage_products", permissions) ||
+    hasPermission(user.role, "inventory.adjust_stock", permissions);
+
+  if (!canViewStocktakes) {
     return NextResponse.json(
-      { error: "Physical stocktaking is restricted to Owner and Pharmacist." },
+      { error: "Permission denied: requires inventory.manage_products or inventory.adjust_stock." },
       { status: 403 }
     );
   }
 
-  return NextResponse.json(listStocktakes(role));
+  return NextResponse.json(listStocktakes(user.role, permissions));
 }
 
 export async function POST(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  const { user } = auth.ctx;
-  if (user.role !== "owner" && user.role !== "pharmacist") {
+  const { user, permissions } = auth.ctx;
+  const canSaveStocktake =
+    hasPermission(user.role, "inventory.manage_products", permissions) ||
+    hasPermission(user.role, "inventory.adjust_stock", permissions);
+
+  if (!canSaveStocktake) {
     return NextResponse.json(
-      { error: "Physical stocktaking is restricted to Owner and Pharmacist." },
+      { error: "Permission denied: requires inventory.manage_products or inventory.adjust_stock." },
       { status: 403 }
     );
   }
@@ -108,12 +117,23 @@ export async function POST(req: NextRequest) {
   }
 
   // action === "approve"
+  const adjustLock = isPermissionLocked(user.role, "inventory.adjust_stock");
+  if (adjustLock.locked && !adjustLock.enforcedValue) {
+    return NextResponse.json(
+      { error: "Access denied: this role is locked from approving stock adjustments." },
+      { status: 403 }
+    );
+  }
+
   let overrideOwnerId: string | null = null;
   let overrideOwnerName: string | null = null;
   const overrideReason =
     typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
 
-  if (user.role !== "owner") {
+  const canApproveDirectly =
+    user.role === "owner" || hasPermission(user.role, "inventory.adjust_stock", permissions);
+
+  if (!canApproveDirectly) {
     const ownerPin = typeof body.ownerPin === "string" ? body.ownerPin.trim() : "";
     if (!ownerPin) {
       return NextResponse.json(
@@ -165,6 +185,7 @@ export async function POST(req: NextRequest) {
       stocktakeId: targetId,
       actorUserId: user.id,
       actorRole: user.role,
+      permissions,
       overrideByUserId: overrideOwnerId,
       notes: overrideReason || notes,
     });
