@@ -1,4 +1,5 @@
 import type {
+  BackupRecord,
   BatchRecord,
   CashMovementRecord,
   ControlledDrugRegisterRecord,
@@ -973,4 +974,41 @@ export function createStep4SeedData(createdAt: string): {
     saleReturns: [],
     saleReturnItems: [],
   };
+}
+
+export function createStep5SeedData(): {
+  backups: BackupRecord[];
+} {
+  const now = Date.now();
+  const sixHoursAgo = new Date(now - 6 * 3600 * 1000).toISOString();
+  const twoDaysAgo = new Date(now - 48 * 3600 * 1000).toISOString();
+
+  const backups: BackupRecord[] = [
+    {
+      id: "bak-seed-001",
+      backupType: "local",
+      fileName: `medcore-backup-${sixHoursAgo.slice(0, 10)}.enc.json`,
+      sizeBytes: 48210,
+      checksum: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      encrypted: true,
+      status: "success",
+      errorMessage: null,
+      createdBy: "usr-owner-01",
+      createdAt: sixHoursAgo,
+    },
+    {
+      id: "bak-seed-002",
+      backupType: "cloud",
+      fileName: `medcore-cloud-${twoDaysAgo.slice(0, 10)}.enc.json`,
+      sizeBytes: 46950,
+      checksum: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      encrypted: true,
+      status: "success",
+      errorMessage: null,
+      createdBy: "usr-admin-01",
+      createdAt: twoDaysAgo,
+    },
+  ];
+
+  return { backups };
 }

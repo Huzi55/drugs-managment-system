@@ -22,6 +22,7 @@ export interface TranslationDictionary {
     controlled: string;
     shifts: string;
     reports: string;
+    backups: string;
     plannedLabel: string;
   };
   header: {
@@ -185,6 +186,8 @@ export interface TranslationDictionary {
     shiftClosed: string;
     todaySales: string;
     todayReturns: string;
+    backupAlertTitle: string;
+    backupAlertOpen: string;
   };
   products: {
     title: string;
@@ -420,6 +423,63 @@ export interface TranslationDictionary {
     previousReturnsTitle: string;
     accessBlockedNotice: string;
   };
+  controlled: {
+    title: string;
+    subtitle: string;
+    immutableBanner: string;
+    searchPlaceholder: string;
+    allProducts: string;
+    allTypes: string;
+    typeSale: string;
+    typePurchase: string;
+    typeCorrection: string;
+    exportXlsx: string;
+    printRegister: string;
+    addCorrectionBtn: string;
+    correctionModalTitle: string;
+    deltaQtyLabel: string;
+    reasonLabel: string;
+    saveCorrection: string;
+    pharmacistPinNotice: string;
+    noEntries: string;
+    accessBlockedNotice: string;
+  };
+  reportsCenter: {
+    title: string;
+    subtitle: string;
+    fromLabel: string;
+    toLabel: string;
+    presetToday: string;
+    preset7d: string;
+    presetMonth: string;
+    presetAll: string;
+    exportXlsx: string;
+    printReport: string;
+    fullDataExportBtn: string;
+    ownerOnlyNotice: string;
+  };
+  backups: {
+    title: string;
+    subtitle: string;
+    healthTitle: string;
+    healthHealthy: string;
+    healthAlert: string;
+    lastLocal: string;
+    lastCloud: string;
+    retentionNote: string;
+    createLocalBtn: string;
+    createCloudBtn: string;
+    simulateFailBtn: string;
+    passphraseLabel: string;
+    passphrasePlaceholder: string;
+    restoreTitle: string;
+    uploadFileLabel: string;
+    verifyPreviewBtn: string;
+    confirmRestoreBtn: string;
+    historyTitle: string;
+    noHistory: string;
+    accessBlockedNotice: string;
+  };
 }
 
 export const translations: Record<AppLanguage, TranslationDictionary> = {
@@ -440,7 +500,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       returns: "Sale Returns",
       controlled: "Controlled Register",
       shifts: "Shifts & Cash",
-      reports: "Reports",
+      reports: "Reports Center",
+      backups: "Backup & Restore",
       plannedLabel: "Upcoming",
     },
     header: {
@@ -604,6 +665,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       shiftClosed: "Closed",
       todaySales: "Today's Net Sales",
       todayReturns: "Today's Returns",
+      backupAlertTitle: "Backup Alert (FR-10.2)",
+      backupAlertOpen: "Open Backup & Restore",
     },
     products: {
       title: "Product Master & Substitutes",
@@ -839,6 +902,63 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       previousReturnsTitle: "Prior Returns on This Bill",
       accessBlockedNotice: "Counter sale returns are restricted to Owner, Pharmacist, and Cashier roles.",
     },
+    controlled: {
+      title: "DRAP Controlled Drugs Register",
+      subtitle: "Printable Schedule G compliance register with immutable running balances and linked correction entries.",
+      immutableBanner: "DRAP Immutability Rule: Existing entries cannot be edited or deleted. Append a linked Correction entry for any variance.",
+      searchPlaceholder: "Search bill/GRN ref, patient, doctor, batch...",
+      allProducts: "All Controlled Drugs",
+      allTypes: "All Entry Types",
+      typeSale: "Sale (Dispensed)",
+      typePurchase: "Purchase (GRN)",
+      typeCorrection: "Correction",
+      exportXlsx: "Export Excel (.xlsx)",
+      printRegister: "Print DRAP Register",
+      addCorrectionBtn: "Add Correction",
+      correctionModalTitle: "Append Controlled Drug Correction Entry",
+      deltaQtyLabel: "Adjustment Delta (+/- Smallest Units)",
+      reasonLabel: "Correction Reason (Mandatory)",
+      saveCorrection: "Append Correction Entry",
+      pharmacistPinNotice: "Pharmacist correction entries require Owner PIN verification and are logged permanently.",
+      noEntries: "No controlled drug register entries matched your filters.",
+      accessBlockedNotice: "DRAP Controlled Register is restricted to Owner and Pharmacist roles.",
+    },
+    reportsCenter: {
+      title: "P0 Financial, Inventory & DRAP Reports",
+      subtitle: "8 core pharmacy operational, compliance, and supplier reports with Excel export and clean A4 print views.",
+      fromLabel: "From",
+      toLabel: "To",
+      presetToday: "Today",
+      preset7d: "Last 7 Days",
+      presetMonth: "This Month",
+      presetAll: "All Time",
+      exportXlsx: "Export Excel (.xlsx)",
+      printReport: "Print / PDF",
+      fullDataExportBtn: "Full Store Data Export (.xlsx)",
+      ownerOnlyNotice: "Bonus-adjusted cost and profit/margin figures are restricted to the Owner role.",
+    },
+    backups: {
+      title: "Encrypted Backup & Restore",
+      subtitle: "AES-256-GCM encrypted snapshots, SHA-256 integrity checks, 30-day history, and verified restore.",
+      healthTitle: "Backup Health Status",
+      healthHealthy: "Healthy — Recent verified backup available",
+      healthAlert: "Action Required — Backup Alert Active",
+      lastLocal: "Last Local Backup",
+      lastCloud: "Last Cloud Sync",
+      retentionNote: "Retains latest 30 days of backup logs",
+      createLocalBtn: "Create & Download Encrypted Backup",
+      createCloudBtn: "Sync Encrypted Cloud Backup",
+      simulateFailBtn: "Test Backup Fail Alert",
+      passphraseLabel: "Optional Encryption Passphrase",
+      passphrasePlaceholder: "Leave empty to use server backup key",
+      restoreTitle: "Restore from Encrypted Backup (.enc.json)",
+      uploadFileLabel: "Select .enc.json backup file",
+      verifyPreviewBtn: "Decrypt & Verify Checksum",
+      confirmRestoreBtn: "Confirm Full Restore",
+      historyTitle: "30-Day Backup History",
+      noHistory: "No backup records logged in the last 30 days.",
+      accessBlockedNotice: "Backup and restore controls are restricted to Owner and System Admin roles.",
+    },
   },
   ur: {
     appTitle: "میڈ کور فارمیسی",
@@ -857,7 +977,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       returns: "سیلز ریٹرن",
       controlled: "کنٹرولڈ ڈرگ رجسٹر",
       shifts: "شفٹ اور کیش",
-      reports: "رپورٹس",
+      reports: "رپورٹس سینٹر",
+      backups: "بیک اپ اور بحالی",
       plannedLabel: "آئندہ",
     },
     header: {
@@ -1021,6 +1142,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       shiftClosed: "بند ہے",
       todaySales: "آج کی کل فروخت",
       todayReturns: "آج کی واپسی",
+      backupAlertTitle: "بیک اپ الرٹ (FR-10.2)",
+      backupAlertOpen: "بیک اپ کھولیں",
     },
     products: {
       title: "پروڈکٹ ماسٹر اور متبادل ادویات",
@@ -1255,6 +1378,63 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       noShiftForCashWarning: "نقد واپسی کے لیے پہلے شفٹ کھولیں یا تبدیلی منتخب کریں۔",
       previousReturnsTitle: "اس بل پر پچھلی واپسیاں",
       accessBlockedNotice: "سیلز ریٹرن صرف مالک، فارماسسٹ اور کیشیئر کے لیے ہے۔",
+    },
+    controlled: {
+      title: "ڈریپ کنٹرولڈ ڈرگ رجسٹر",
+      subtitle: "شیڈول جی کمپلائنس رجسٹر، مستقل اوپننگ/کلوزنگ بیلنس اور تصحیح اندراجات۔",
+      immutableBanner: "ڈریپ قانون: پرانے اندراجات میں ترمیم یا حذف ممنوع ہے۔ فرق کے لیے تصحیح اندراج شامل کریں۔",
+      searchPlaceholder: "بل/جی آر این نمبر، مریض، ڈاکٹر یا بیچ تلاش کریں...",
+      allProducts: "تمام کنٹرولڈ ادویات",
+      allTypes: "تمام اقسام",
+      typeSale: "فروخت",
+      typePurchase: "خریداری / جی آر این",
+      typeCorrection: "تصحیح اندراج",
+      exportXlsx: "Excel ایکسپورٹ (.xlsx)",
+      printRegister: "ڈریپ رجسٹر پرنٹ کریں",
+      addCorrectionBtn: "تصحیح شامل کریں",
+      correctionModalTitle: "کنٹرولڈ دوا تصحیح اندراج شامل کریں",
+      deltaQtyLabel: "مقدار تبدیلی (+/- چھوٹے یونٹس)",
+      reasonLabel: "تصحیح کی وجہ (لازمی)",
+      saveCorrection: "تصحیح اندراج محفوظ کریں",
+      pharmacistPinNotice: "فارماسسٹ تصحیح کے لیے اونر پن کی منظوری ضروری ہے۔",
+      noEntries: "فلٹرز کے مطابق کوئی کنٹرولڈ رجسٹر اندراج نہیں ملا۔",
+      accessBlockedNotice: "کنٹرولڈ رجسٹر صرف مالک اور فارماسسٹ کے لیے ہے۔",
+    },
+    reportsCenter: {
+      title: "بنیادی مالی، اسٹاک اور ڈریپ رپورٹس",
+      subtitle: "8 بنیادی رپورٹس ایکسل ایکسپورٹ اور صاف A4 پرنٹ کے ساتھ۔",
+      fromLabel: "از",
+      toLabel: "تا",
+      presetToday: "آج",
+      preset7d: "گزشتہ 7 دن",
+      presetMonth: "اس ماہ",
+      presetAll: "مکمل ریکارڈ",
+      exportXlsx: "Excel ایکسپورٹ (.xlsx)",
+      printReport: "پرنٹ / PDF",
+      fullDataExportBtn: "مکمل اسٹور ڈیٹا ایکسپورٹ (.xlsx)",
+      ownerOnlyNotice: "بونس لاگت اور منافع کی رپورٹس صرف مالک کے لیے مختص ہیں۔",
+    },
+    backups: {
+      title: "انکرپٹڈ بیک اپ اور بحالی",
+      subtitle: "AES-256-GCM انکرپٹڈ بیک اپ، SHA-256 تصدیق، 30 دن کی تاریخ اور محفوظ بحالی۔",
+      healthTitle: "بیک اپ صحت کی صورتحال",
+      healthHealthy: "محفوظ — حالیہ تصدیق شدہ بیک اپ موجود ہے",
+      healthAlert: "توجہ درکار — بیک اپ الرٹ فعال ہے",
+      lastLocal: "آخری مقامی بیک اپ",
+      lastCloud: "آخری کلاؤڈ بیک اپ",
+      retentionNote: "گزشتہ 30 دن کا ریکارڈ محفوظ رہتا ہے",
+      createLocalBtn: "انکرپٹڈ بیک اپ بنائیں اور ڈاؤن لوڈ کریں",
+      createCloudBtn: "کلاؤڈ انکرپٹڈ بیک اپ",
+      simulateFailBtn: "بیک اپ فیل الرٹ ٹیسٹ",
+      passphraseLabel: "اختیاری انکرپشن پاس ورڈ",
+      passphrasePlaceholder: "خالی چھوڑیں تو سرور کلید استعمال ہوگی",
+      restoreTitle: "انکرپٹڈ بیک اپ سے بحالی (.enc.json)",
+      uploadFileLabel: ".enc.json بیک اپ فائل منتخب کریں",
+      verifyPreviewBtn: "ڈیکرپٹ اور چیک سم تصدیق",
+      confirmRestoreBtn: "مکمل ڈیٹا بحال کریں",
+      historyTitle: "30 دن کی بیک اپ تاریخ",
+      noHistory: "گزشتہ 30 دن میں کوئی بیک اپ ریکارڈ نہیں ہے۔",
+      accessBlockedNotice: "بیک اپ اور بحالی صرف مالک اور سسٹم ایڈمن کے لیے ہے۔",
     },
   },
 };

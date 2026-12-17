@@ -425,6 +425,21 @@ export const controlledDrugRegister = sqliteTable("controlled_drug_register", {
   createdAt: text("created_at").notNull(),
 });
 
+export const backups = sqliteTable("backups", {
+  id: text("id").primaryKey(),
+  backupType: text("backup_type").$type<"local" | "cloud">().notNull(),
+  fileName: text("file_name").notNull(),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  checksum: text("checksum").notNull(),
+  encrypted: integer("encrypted", { mode: "boolean" }).notNull().default(true),
+  status: text("status").$type<"success" | "failed">().notNull().default("success"),
+  errorMessage: text("error_message"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});
+
 // ============================================================================
 // INFERRED TYPES FOR ADAPTERS & SERVICES
 // ============================================================================
@@ -451,3 +466,4 @@ export type PaymentRecord = typeof payments.$inferSelect;
 export type SaleReturnRecord = typeof saleReturns.$inferSelect;
 export type SaleReturnItemRecord = typeof saleReturnItems.$inferSelect;
 export type ControlledDrugRegisterRecord = typeof controlledDrugRegister.$inferSelect;
+export type BackupRecord = typeof backups.$inferSelect;

@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Clock,
   FileSpreadsheet,
+  HardDrive,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -30,10 +31,12 @@ import { PurchasesView } from "@/components/PurchasesView";
 import { PosView } from "@/components/PosView";
 import { ReturnsView } from "@/components/ReturnsView";
 import { ShiftsView } from "@/components/ShiftsView";
+import { ControlledRegisterView } from "@/components/ControlledRegisterView";
+import { ReportsView } from "@/components/ReportsView";
+import { BackupsView } from "@/components/BackupsView";
 import { UsersPermissionsView } from "@/components/UsersPermissionsView";
 import { SettingsView } from "@/components/SettingsView";
 import { AuditLogView } from "@/components/AuditLogView";
-import { UpcomingModuleView } from "@/components/UpcomingModuleView";
 
 export type NavSectionKey =
   | "overview"
@@ -44,16 +47,12 @@ export type NavSectionKey =
   | "inventory"
   | "suppliers"
   | "purchases"
+  | "controlled"
+  | "reports"
+  | "backups"
   | "users"
   | "settings"
-  | "auditLog"
-  | "controlled"
-  | "reports";
-
-const UPCOMING_TABLES: Record<"controlled" | "reports", string[]> = {
-  controlled: ["controlled_drug_register", "products", "users"],
-  reports: ["sales", "purchases", "batches", "controlled_drug_register", "audit_logs"],
-};
+  | "auditLog";
 
 export function WorkspaceShell() {
   const { user, settings, can, t, toggleLanguage, logout, expiresAt } = useAppSession();
@@ -80,6 +79,8 @@ export function WorkspaceShell() {
   const isAdmin = can("system.admin");
   const canPurchases = can("purchases.manage");
   const canPos = can("pos.billing");
+  const canControlled = user.role === "owner" || user.role === "pharmacist";
+  const canBackups = user.role === "owner" || user.role === "admin";
 
   const coreNavItems: Array<{
     key: NavSectionKey;
@@ -95,24 +96,16 @@ export function WorkspaceShell() {
     { key: "inventory", label: t.nav.inventory, icon: Package, visible: true },
     { key: "suppliers", label: t.nav.suppliers, icon: Building2, visible: canPurchases },
     { key: "purchases", label: t.nav.purchases, icon: Truck, visible: canPurchases },
+    { key: "controlled", label: t.nav.controlled, icon: ShieldAlert, visible: canControlled },
+    { key: "reports", label: t.nav.reports, icon: FileSpreadsheet, visible: true },
+    { key: "backups", label: t.nav.backups, icon: HardDrive, visible: canBackups },
     { key: "users", label: t.nav.users, icon: Users, visible: isAdmin },
     { key: "settings", label: t.nav.settings, icon: Settings, visible: isAdmin },
     { key: "auditLog", label: t.nav.auditLog, icon: ClipboardList, visible: isAdmin },
   ];
 
-  const upcomingNavItems: Array<{
-    key: "controlled" | "reports";
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { key: "controlled", label: t.nav.controlled, icon: ShieldAlert },
-    { key: "reports", label: t.nav.reports, icon: FileSpreadsheet },
-  ];
-
   const activeLabel =
-    coreNavItems.find((i) => i.key === activeNav)?.label ||
-    upcomingNavItems.find((i) => i.key === activeNav)?.label ||
-    t.nav.overview;
+    coreNavItems.find((i) => i.key === activeNav)?.label || t.nav.overview;
 
   function renderContent() {
     switch (activeNav) {
@@ -139,19 +132,18 @@ export function WorkspaceShell() {
         return <SuppliersView />;
       case "purchases":
         return <PurchasesView />;
+      case "controlled":
+        return <ControlledRegisterView />;
+      case "reports":
+        return <ReportsView />;
+      case "backups":
+        return <BackupsView />;
       case "users":
         return <UsersPermissionsView />;
       case "settings":
         return <SettingsView />;
       case "auditLog":
         return <AuditLogView />;
-      default:
-        return (
-          <UpcomingModuleView
-            moduleName={activeLabel}
-            tables={UPCOMING_TABLES[activeNav]}
-          />
-        );
     }
   }
 
@@ -208,39 +200,6 @@ export function WorkspaceShell() {
                   </button>
                 );
               })}
-          </div>
-
-          <div className="border-t border-slate-200 pt-4">
-            <div className="px-3 pb-2 text-xs font-semibold text-slate-400">
-              {t.nav.upcomingGroup}
-            </div>
-            <div className="space-y-1">
-              {upcomingNavItems.map((item) => {
-                const Icon = item.icon;
-                const active = activeNav === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      setActiveNav(item.key);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-start text-xs font-medium transition-colors whitespace-nowrap ${
-                      active
-                        ? "bg-slate-100 text-slate-900"
-                        : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    <span className="text-[11px] text-slate-400">{t.nav.plannedLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </nav>
       </aside>
