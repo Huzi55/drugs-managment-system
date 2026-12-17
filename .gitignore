@@ -1,0 +1,28 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Environment
+.env*
+!.env.example
+
+# Local SQLite database & JSON store files
+/data/*.db
+/data/*.db-wal
+/data/*.db-shm
+/data/*.json
+/data/*.tmp
+
+# Logs & OS
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

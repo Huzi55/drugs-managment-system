@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pharmacy-companion-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pharmacy_companion}
+      POSTGRES_USER: ${POSTGRES_USER:-pharmacy_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pharmacy_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pharmacy_admin} -d ${POSTGRES_DB:-pharmacy_companion}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pharmacy-companion-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      APP_ENV: production
+      PORT: 3000
+      DATA_DIR: /app/data
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      CLOUD_DATABASE_URL: postgresql://${POSTGRES_USER:-pharmacy_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-pharmacy_companion}
+    volumes:
+      - pharmacy_local_data:/app/data
+
+volumes:
+  pharmacy_pg_data:
+  pharmacy_local_data:

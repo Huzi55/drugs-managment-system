@@ -1,0 +1,379 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
+
+export type UserRole = "owner" | "pharmacist" | "cashier" | "admin";
+
+// ============================================================================
+// 1. USERS, ROLES & IMMUTABLE AUDIT LOG
+// ============================================================================
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role").$type<UserRole>().notNull(),
+  pharmacistLicenseNo: text("pharmacist_license_no"),
+  pinHash: text("pin_hash"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const rolePermissions = sqliteTable("role_permissions", {
+  id: text("id").primaryKey(),
+  role: text("role").$type<UserRole>().notNull(),
+  permissionKey: text("permission_key").notNull(),
+  allowed: integer("allowed", { mode: "boolean" }).notNull().default(false),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const auditLogs = sqliteTable("audit_logs", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  username: text("username").notNull(),
+  role: text("role").$type<UserRole>().notNull(),
+  action: text("action").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  oldValue: text("old_value"),
+  newValue: text("new_value"),
+  overrideByUserId: text("override_by_user_id"),
+  overrideByName: text("override_by_name"),
+  reason: text("reason"),
+  createdAt: text("created_at").notNull(),
+});
+
+// ============================================================================
+// 2. SYSTEM SETTINGS (P0 + P2 MODULE HOOKS)
+// ============================================================================
+
+export const settings = sqliteTable("settings", {
+  id: text("id").primaryKey(),
+  shopName: text("shop_name").notNull(),
+  address: text("address").notNull(),
+  phone: text("phone").notNull(),
+  drugSaleLicenseNo: text("drug_sale_license_no").notNull(),
+  ntn: text("ntn"),
+  currency: text("currency").notNull().default("PKR"),
+  primaryExpiryAlertDays: integer("primary_expiry_alert_days").notNull().default(15),
+  followupExpiryAlertDays: integer("followup_expiry_alert_days").notNull().default(7),
+  returnPolicyDays: integer("return_policy_days").notNull().default(7),
+  maxCashierDiscountPct: real("max_cashier_discount_pct").notNull().default(5),
+  maxPharmacistDiscountPct: real("max_pharmacist_discount_pct").notNull().default(10),
+  loosePriceRounding: text("loose_price_rounding")
+    .$type<"exact" | "nearest_1" | "ceil_1" | "nearest_5">()
+    .notNull()
+    .default("nearest_1"),
+  receiptSize: text("receipt_size").$type<"58mm" | "80mm">().notNull().default("80mm"),
+  defaultLanguage: text("default_language").$type<"en" | "ur">().notNull().default("en"),
+  moduleFbrEnabled: integer("module_fbr_enabled", { mode: "boolean" }).notNull().default(false),
+  modulePrescriptionEnabled: integer("module_prescription_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  moduleCreditEnabled: integer("module_credit_enabled", { mode: "boolean" }).notNull().default(false),
+  updatedAt: text("updated_at").notNull(),
+});
+
+// ============================================================================
+// 3. PRODUCTS, BARCODES, PRICE HISTORY & BATCHES
+// ============================================================================
+
+export const products = sqliteTable("products", {
+  id: text("id").primaryKey(),
+  brandName: text("brand_name").notNull(),
+  genericFormula: text("generic_formula").notNull(),
+  strength: text("strength").notNull(),
+  dosageForm: text("dosage_form").notNull(),
+  manufacturer: text("manufacturer").notNull(),
+  category: text("category").notNull(),
+  baseUnit: text("base_unit").notNull().default("tablet"),
+  stripSize: integer("strip_size").notNull().default(10),
+  boxSize: integer("box_size").notNull().default(100),
+  stripPrice: real("strip_price").notNull().default(0),
+  boxPrice: real("box_price").notNull().default(0),
+  looseAllowed: integer("loose_allowed", { mode: "boolean" }).notNull().default(true),
+  isControlled: integer("is_controlled", { mode: "boolean" }).notNull().default(false),
+  drapSchedule: text("drap_schedule"),
+  rxRequired: integer("rx_required", { mode: "boolean" }).notNull().default(false),
+  reorderLevel: integer("reorder_level").notNull().default(20),
+  reorderQty: integer("reorder_qty").notNull().default(100),
+  rackLocation: text("rack_location"), // P1 hook
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const productBarcodes = sqliteTable("product_barcodes", {
+  id: text("id").primaryKey(),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  barcode: text("barcode").notNull().unique(),
+  isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+});
+
+export const priceHistory = sqliteTable("price_history", {
+  id: text("id").primaryKey(),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  oldMrp: real("old_mrp").notNull(),
+  newMrp: real("new_mrp").notNull(),
+  oldSellingPrice: real("old_selling_price").notNull(),
+  newSellingPrice: real("new_selling_price").notNull(),
+  changedByUserId: text("changed_by_user_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});
+
+export const suppliers = sqliteTable("suppliers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  address: text("address"),
+  creditDays: integer("credit_days").notNull().default(15),
+  expiryReturnDays: integer("expiry_return_days").notNull().default(30),
+  openingBalance: real("opening_balance").notNull().default(0),
+  currentBalance: real("current_balance").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+export const batches = sqliteTable("batches", {
+  id: text("id").primaryKey(),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  batchNo: text("batch_no").notNull(),
+  expiryDate: text("expiry_date").notNull(),
+  purchaseRate: real("purchase_rate").notNull(),
+  bonusAdjustedCost: real("bonus_adjusted_cost").notNull(),
+  mrp: real("mrp").notNull(),
+  qtySmallestUnit: integer("qty_smallest_unit").notNull().default(0),
+  nonSellableQty: integer("non_sellable_qty").notNull().default(0),
+  supplierId: text("supplier_id").references(() => suppliers.id),
+  createdAt: text("created_at").notNull(),
+});
+
+// ============================================================================
+// 4. PURCHASES & SUPPLIER LEDGER
+// ============================================================================
+
+export const purchases = sqliteTable("purchases", {
+  id: text("id").primaryKey(),
+  supplierId: text("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  invoiceNo: text("invoice_no").notNull(),
+  invoiceDate: text("invoice_date").notNull(),
+  dueDate: text("due_date").notNull(),
+  subtotal: real("subtotal").notNull(),
+  tradeDiscount: real("trade_discount").notNull().default(0),
+  salesTax: real("sales_tax").notNull().default(0),
+  advanceTax: real("advance_tax").notNull().default(0),
+  netTotal: real("net_total").notNull(),
+  status: text("status").$type<"received" | "partial_return" | "returned">().notNull().default("received"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const purchaseItems = sqliteTable("purchase_items", {
+  id: text("id").primaryKey(),
+  purchaseId: text("purchase_id")
+    .notNull()
+    .references(() => purchases.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  batchNo: text("batch_no").notNull(),
+  expiryDate: text("expiry_date").notNull(),
+  paidQty: integer("paid_qty").notNull(),
+  bonusQty: integer("bonus_qty").notNull().default(0),
+  rate: real("rate").notNull(),
+  tradeDiscountPct: real("trade_discount_pct").notNull().default(0),
+  bonusAdjustedCost: real("bonus_adjusted_cost").notNull(),
+  mrp: real("mrp").notNull(),
+});
+
+export const supplierLedger = sqliteTable("supplier_ledger", {
+  id: text("id").primaryKey(),
+  supplierId: text("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  entryType: text("entry_type").$type<"purchase" | "payment" | "purchase_return" | "opening">().notNull(),
+  refId: text("ref_id"),
+  debit: real("debit").notNull().default(0),
+  credit: real("credit").notNull().default(0),
+  paymentMethod: text("payment_method"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+});
+
+// ============================================================================
+// 5. SHIFTS, POS SALES, PAYMENTS, RETURNS & DRAP REGISTER
+// ============================================================================
+
+export const shifts = sqliteTable("shifts", {
+  id: text("id").primaryKey(),
+  openedByUserId: text("opened_by_user_id")
+    .notNull()
+    .references(() => users.id),
+  openedAt: text("opened_at").notNull(),
+  openingCash: real("opening_cash").notNull().default(0),
+  closedByUserId: text("closed_by_user_id").references(() => users.id),
+  closedAt: text("closed_at"),
+  expectedCash: real("expected_cash"),
+  countedCash: real("counted_cash"),
+  cashDifference: real("cash_difference"),
+  status: text("status").$type<"open" | "closed">().notNull().default("open"),
+});
+
+export const cashMovements = sqliteTable("cash_movements", {
+  id: text("id").primaryKey(),
+  shiftId: text("shift_id")
+    .notNull()
+    .references(() => shifts.id),
+  type: text("type").$type<"in" | "out">().notNull(),
+  amount: real("amount").notNull(),
+  reason: text("reason").notNull(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});
+
+export const customers = sqliteTable("customers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  creditLimit: real("credit_limit").notNull().default(0), // P2 hook
+  creditBalance: real("credit_balance").notNull().default(0), // P2 hook
+  createdAt: text("created_at").notNull(),
+});
+
+export const sales = sqliteTable("sales", {
+  id: text("id").primaryKey(),
+  billNo: text("bill_no").notNull().unique(),
+  shiftId: text("shift_id")
+    .notNull()
+    .references(() => shifts.id),
+  cashierId: text("cashier_id")
+    .notNull()
+    .references(() => users.id),
+  subtotal: real("subtotal").notNull(),
+  discountTotal: real("discount_total").notNull().default(0),
+  netTotal: real("net_total").notNull(),
+  status: text("status").$type<"completed" | "voided" | "held">().notNull().default("completed"),
+  customerId: text("customer_id").references(() => customers.id), // P1/P2 hook
+  fbrInvoiceNo: text("fbr_invoice_no"), // P2 hook
+  fbrQr: text("fbr_qr"), // P2 hook
+  gstAmount: real("gst_amount").notNull().default(0), // P2 hook
+  isCredit: integer("is_credit", { mode: "boolean" }).notNull().default(false), // P2 hook
+  prescriptionImageUrl: text("prescription_image_url"), // P2 hook
+  createdAt: text("created_at").notNull(),
+});
+
+export const saleItems = sqliteTable("sale_items", {
+  id: text("id").primaryKey(),
+  saleId: text("sale_id")
+    .notNull()
+    .references(() => sales.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  batchId: text("batch_id")
+    .notNull()
+    .references(() => batches.id),
+  unitLevel: text("unit_level").$type<"box" | "strip" | "tablet">().notNull(),
+  qtySold: real("qty_sold").notNull(),
+  qtySmallestUnit: integer("qty_smallest_unit").notNull(),
+  unitPrice: real("unit_price").notNull(),
+  discountAmount: real("discount_amount").notNull().default(0),
+  costSnapshot: real("cost_snapshot").notNull(),
+});
+
+export const payments = sqliteTable("payments", {
+  id: text("id").primaryKey(),
+  saleId: text("sale_id")
+    .notNull()
+    .references(() => sales.id),
+  method: text("method")
+    .$type<"cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast" | "credit">()
+    .notNull(),
+  amount: real("amount").notNull(),
+  tenderedAmount: real("tendered_amount").notNull().default(0),
+  changeAmount: real("change_amount").notNull().default(0),
+});
+
+export const saleReturns = sqliteTable("sale_returns", {
+  id: text("id").primaryKey(),
+  originalSaleId: text("original_sale_id")
+    .notNull()
+    .references(() => sales.id),
+  refundMethod: text("refund_method")
+    .$type<"cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast" | "credit">()
+    .notNull(),
+  refundAmount: real("refund_amount").notNull(),
+  approvedByUserId: text("approved_by_user_id")
+    .notNull()
+    .references(() => users.id),
+  reason: text("reason").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const saleReturnItems = sqliteTable("sale_return_items", {
+  id: text("id").primaryKey(),
+  saleReturnId: text("sale_return_id")
+    .notNull()
+    .references(() => saleReturns.id),
+  saleItemId: text("sale_item_id")
+    .notNull()
+    .references(() => saleItems.id),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  batchId: text("batch_id")
+    .notNull()
+    .references(() => batches.id),
+  qtySmallestUnit: integer("qty_smallest_unit").notNull(),
+  condition: text("condition").$type<"sellable" | "non_sellable">().notNull(),
+  refundAmount: real("refund_amount").notNull(),
+});
+
+export const controlledDrugRegister = sqliteTable("controlled_drug_register", {
+  id: text("id").primaryKey(),
+  entryDate: text("entry_date").notNull(),
+  entryType: text("entry_type").$type<"sale" | "purchase" | "correction">().notNull(),
+  refNo: text("ref_no").notNull(),
+  productId: text("product_id")
+    .notNull()
+    .references(() => products.id),
+  batchNo: text("batch_no").notNull(),
+  patientName: text("patient_name"),
+  patientCnicOrPhone: text("patient_cnic_or_phone"),
+  doctorName: text("doctor_name"),
+  prescriptionRef: text("prescription_ref"),
+  pharmacistLicenseNo: text("pharmacist_license_no"),
+  openingQty: integer("opening_qty").notNull(),
+  inQty: integer("in_qty").notNull().default(0),
+  outQty: integer("out_qty").notNull().default(0),
+  closingQty: integer("closing_qty").notNull(),
+  parentEntryId: text("parent_entry_id").references((): AnySQLiteColumn => controlledDrugRegister.id),
+  correctionReason: text("correction_reason"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});
+
+// ============================================================================
+// INFERRED TYPES FOR ADAPTERS & SERVICES
+// ============================================================================
+
+export type UserRecord = typeof users.$inferSelect;
+export type RolePermissionRecord = typeof rolePermissions.$inferSelect;
+export type AuditLogRecord = typeof auditLogs.$inferSelect;
+export type SettingsRecord = typeof settings.$inferSelect;

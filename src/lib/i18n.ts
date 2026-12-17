@@ -1,0 +1,510 @@
+export type AppLanguage = "en" | "ur";
+
+export function getDirection(lang: AppLanguage): "ltr" | "rtl" {
+  return lang === "ur" ? "rtl" : "ltr";
+}
+
+export interface TranslationDictionary {
+  appTitle: string;
+  appSubtitle: string;
+  nav: {
+    overview: string;
+    users: string;
+    settings: string;
+    auditLog: string;
+    upcomingGroup: string;
+    products: string;
+    inventory: string;
+    purchases: string;
+    pos: string;
+    controlled: string;
+    shifts: string;
+    reports: string;
+    plannedLabel: string;
+  };
+  header: {
+    signOut: string;
+    testOwnerPin: string;
+    sessionExpiresIn: string;
+    languageToggle: string;
+  };
+  roles: {
+    owner: string;
+    pharmacist: string;
+    cashier: string;
+    admin: string;
+  };
+  auth: {
+    heading: string;
+    subheading: string;
+    username: string;
+    password: string;
+    signIn: string;
+    signingIn: string;
+    invalidCredentials: string;
+    accountInactive: string;
+    sessionExpired: string;
+    demoAccountsTitle: string;
+    demoAccountsHint: string;
+    fillCredentials: string;
+    roleCol: string;
+    usernameCol: string;
+    passwordCol: string;
+    actionCol: string;
+  };
+  overview: {
+    title: string;
+    subtitle: string;
+    pharmacyProfile: string;
+    complianceRules: string;
+    yourPermissions: string;
+    licenseNo: string;
+    currency: string;
+    expiryWindows: string;
+    returnWindow: string;
+    discountCaps: string;
+    receiptFormat: string;
+    p2Hooks: string;
+    enabled: string;
+    disabled: string;
+    daysUnit: string;
+    allowed: string;
+    restricted: string;
+    pinOverrideRequired: string;
+    testPinModalTitle: string;
+    testPinModalDesc: string;
+    openPinTest: string;
+  };
+  users: {
+    title: string;
+    subtitle: string;
+    createUser: string;
+    updateOwnerPin: string;
+    name: string;
+    username: string;
+    password: string;
+    role: string;
+    licenseNo: string;
+    status: string;
+    active: string;
+    inactive: string;
+    actions: string;
+    activate: string;
+    deactivate: string;
+    saveUser: string;
+    cancel: string;
+    newOwnerPin: string;
+    confirmPin: string;
+    savePin: string;
+    pinSaved: string;
+    permissionsTitle: string;
+    permissionsSubtitle: string;
+    complianceLocked: string;
+    accessDeniedTitle: string;
+    accessDeniedDesc: string;
+  };
+  settings: {
+    title: string;
+    subtitle: string;
+    saveSettings: string;
+    saving: string;
+    savedMessage: string;
+    sectionIdentity: string;
+    sectionCompliance: string;
+    sectionHardware: string;
+    sectionP2Modules: string;
+    shopName: string;
+    address: string;
+    phone: string;
+    drugSaleLicenseNo: string;
+    ntn: string;
+    currency: string;
+    primaryExpiryAlertDays: string;
+    followupExpiryAlertDays: string;
+    returnPolicyDays: string;
+    maxCashierDiscountPct: string;
+    maxPharmacistDiscountPct: string;
+    loosePriceRounding: string;
+    receiptSize: string;
+    defaultLanguage: string;
+    moduleFbr: string;
+    modulePrescription: string;
+    moduleCredit: string;
+    roundingExact: string;
+    roundingNearest1: string;
+    roundingCeil1: string;
+    roundingNearest5: string;
+  };
+  audit: {
+    title: string;
+    subtitle: string;
+    immutableNotice: string;
+    searchPlaceholder: string;
+    allRoles: string;
+    allActions: string;
+    timestamp: string;
+    actor: string;
+    action: string;
+    entity: string;
+    changeDiff: string;
+    overrideBy: string;
+    reason: string;
+    noEntries: string;
+    refresh: string;
+  };
+  pinModal: {
+    title: string;
+    subtitle: string;
+    actionLabel: string;
+    pinLabel: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    verifyButton: string;
+    verifying: string;
+    cancel: string;
+    invalidPin: string;
+    reasonRequired: string;
+  };
+  upcoming: {
+    title: string;
+    description: string;
+    schemaReady: string;
+  };
+}
+
+export const translations: Record<AppLanguage, TranslationDictionary> = {
+  en: {
+    appTitle: "MedCore Pharmacy",
+    appSubtitle: "Single-Branch Retail & DRAP Compliance",
+    nav: {
+      overview: "System Overview",
+      users: "Users & Permissions",
+      settings: "System Settings",
+      auditLog: "Audit Log",
+      upcomingGroup: "Planned Modules",
+      products: "Product Master",
+      inventory: "Inventory & Expiry",
+      purchases: "Purchases & Suppliers",
+      pos: "POS / Billing",
+      controlled: "Controlled Register",
+      shifts: "Shifts & Cash",
+      reports: "Reports",
+      plannedLabel: "Upcoming",
+    },
+    header: {
+      signOut: "Sign Out",
+      testOwnerPin: "Owner PIN Check",
+      sessionExpiresIn: "Session",
+      languageToggle: "اردو",
+    },
+    roles: {
+      owner: "Owner",
+      pharmacist: "Pharmacist",
+      cashier: "Cashier",
+      admin: "System Admin",
+    },
+    auth: {
+      heading: "Pharmacy Counter Sign In",
+      subheading: "Authenticate with your branch credentials to open the workspace.",
+      username: "Username",
+      password: "Password",
+      signIn: "Sign In",
+      signingIn: "Verifying...",
+      invalidCredentials: "Invalid username or password.",
+      accountInactive: "This account is deactivated. Contact the Owner or System Admin.",
+      sessionExpired: "Your session expired. Please sign in again.",
+      demoAccountsTitle: "Seeded Testing Accounts (All 4 Roles)",
+      demoAccountsHint: "Click Fill to test role boundaries, Owner PIN overrides, and permissions.",
+      fillCredentials: "Fill",
+      roleCol: "Role",
+      usernameCol: "Username",
+      passwordCol: "Password",
+      actionCol: "Use",
+    },
+    overview: {
+      title: "Branch Readiness & Compliance Overview",
+      subtitle: "Active configuration, DRAP rules baseline, and permission boundaries for your signed-in role.",
+      pharmacyProfile: "Pharmacy Profile",
+      complianceRules: "Compliance & Alert Thresholds",
+      yourPermissions: "Role Permission Matrix (Active Role)",
+      licenseNo: "Drug Sale License",
+      currency: "Base Currency",
+      expiryWindows: "Expiry Alerts",
+      returnWindow: "Return Policy",
+      discountCaps: "Discount Limits",
+      receiptFormat: "Thermal Receipt",
+      p2Hooks: "P2 Schema Hooks",
+      enabled: "Enabled",
+      disabled: "Disabled",
+      daysUnit: "days",
+      allowed: "Allowed",
+      restricted: "Blocked",
+      pinOverrideRequired: "Owner PIN Required",
+      testPinModalTitle: "Owner PIN Override Verification",
+      testPinModalDesc: "Verify the Owner PIN modal and immutable audit logging before building billing/discount flows.",
+      openPinTest: "Verify Owner PIN",
+    },
+    users: {
+      title: "Users & Granular Role Permissions",
+      subtitle: "Manage counter staff accounts, pharmacist licenses, Owner override PIN, and the 12-action matrix.",
+      createUser: "Add Staff User",
+      updateOwnerPin: "Set Owner PIN",
+      name: "Full Name",
+      username: "Username",
+      password: "Password",
+      role: "Role",
+      licenseNo: "Pharmacist License No.",
+      status: "Status",
+      active: "Active",
+      inactive: "Inactive",
+      actions: "Actions",
+      activate: "Activate",
+      deactivate: "Deactivate",
+      saveUser: "Create User",
+      cancel: "Cancel",
+      newOwnerPin: "New Owner PIN (4–8 digits)",
+      confirmPin: "Confirm PIN",
+      savePin: "Update PIN",
+      pinSaved: "Owner PIN updated and logged.",
+      permissionsTitle: "12-Action Role Permission Matrix",
+      permissionsSubtitle: "Hard DRAP & business rules remain locked (Owner-only price/MRP changes; Cashier blocked from controlled drugs).",
+      complianceLocked: "DRAP Locked",
+      accessDeniedTitle: "Restricted Area",
+      accessDeniedDesc: "Only the Owner or System Admin can manage users, permissions, and system configuration.",
+    },
+    settings: {
+      title: "System Settings & Compliance Rules",
+      subtitle: "Configure pharmacy identity, DRAP expiry windows, discount caps, thermal printing, and P2 module hooks.",
+      saveSettings: "Save Settings",
+      saving: "Saving...",
+      savedMessage: "Settings saved and recorded in the audit log.",
+      sectionIdentity: "Pharmacy Identity & Licensing",
+      sectionCompliance: "DRAP Compliance, Alerts & Pricing",
+      sectionHardware: "Receipt Hardware & Bilingual Defaults",
+      sectionP2Modules: "Phase 2/3 Optional Module Hooks (Schema Ready)",
+      shopName: "Pharmacy Name",
+      address: "Branch Address",
+      phone: "Phone Number",
+      drugSaleLicenseNo: "Drug Sale License No.",
+      ntn: "NTN (Optional)",
+      currency: "Currency",
+      primaryExpiryAlertDays: "Primary Expiry Alert (Days)",
+      followupExpiryAlertDays: "Follow-up Expiry Alert (Days)",
+      returnPolicyDays: "Return Policy Window (Days)",
+      maxCashierDiscountPct: "Max Cashier Discount (%)",
+      maxPharmacistDiscountPct: "Max Pharmacist Discount (%)",
+      loosePriceRounding: "Loose Unit Price Rounding",
+      receiptSize: "Thermal Printer Paper Size",
+      defaultLanguage: "Default Interface Language",
+      moduleFbr: "FBR POS / GST Integration Hook",
+      modulePrescription: "Prescription Image Attachment Hook",
+      moduleCredit: "Customer Credit (Udhaar) Ledger Hook",
+      roundingExact: "Exact (2 decimals)",
+      roundingNearest1: "Nearest PKR 1",
+      roundingCeil1: "Round Up PKR 1",
+      roundingNearest5: "Nearest PKR 5",
+    },
+    audit: {
+      title: "Immutable Audit Log",
+      subtitle: "Append-only record of authentication events, settings changes, permission updates, and Owner PIN overrides.",
+      immutableNotice: "Immutable Compliance Record — Edit and delete operations are permanently disabled.",
+      searchPlaceholder: "Search actor, entity, reason, or values...",
+      allRoles: "All Roles",
+      allActions: "All Actions",
+      timestamp: "Timestamp",
+      actor: "User & Role",
+      action: "Action",
+      entity: "Entity",
+      changeDiff: "Old Value → New Value",
+      overrideBy: "Override Approver",
+      reason: "Reason",
+      noEntries: "No matching audit entries found.",
+      refresh: "Refresh",
+    },
+    pinModal: {
+      title: "Owner PIN Authorization Required",
+      subtitle: "Enter the Owner's override PIN and a clear reason. Every override is permanently recorded in the audit log.",
+      actionLabel: "Protected Action",
+      pinLabel: "Owner PIN",
+      reasonLabel: "Override Reason",
+      reasonPlaceholder: "e.g., Approved staff discount override for regular patient",
+      verifyButton: "Authorize & Log",
+      verifying: "Verifying...",
+      cancel: "Cancel",
+      invalidPin: "Incorrect Owner PIN.",
+      reasonRequired: "Please provide a brief reason for this override.",
+    },
+    upcoming: {
+      title: "Planned Module — Scheduled Next",
+      description: "The database schema and compliance hooks for this module are already provisioned in Step 1. Its UI and workflows will be built in upcoming steps.",
+      schemaReady: "Database tables & foreign keys provisioned",
+    },
+  },
+  ur: {
+    appTitle: "میڈ کور فارمیسی",
+    appSubtitle: "سنگل برانچ ریٹیل اور ڈریپ کمپلائنس",
+    nav: {
+      overview: "سسٹم کا جائزہ",
+      users: "صارفین اور اختیارات",
+      settings: "سسٹم سیٹنگز",
+      auditLog: "آڈٹ لاگ",
+      upcomingGroup: "آئندہ ماڈیولز",
+      products: "پروڈکٹ ماسٹر",
+      inventory: "اسٹاک اور ایکسپائری",
+      purchases: "خریداری اور سپلائرز",
+      pos: "پوس / بلنگ",
+      controlled: "کنٹرولڈ ڈرگ رجسٹر",
+      shifts: "شفٹ اور کیش",
+      reports: "رپورٹس",
+      plannedLabel: "آئندہ",
+    },
+    header: {
+      signOut: "لاگ آؤٹ",
+      testOwnerPin: "اونر پن چیک",
+      sessionExpiresIn: "سیشن",
+      languageToggle: "English",
+    },
+    roles: {
+      owner: "مالک (Owner)",
+      pharmacist: "فارماسسٹ",
+      cashier: "کیشیئر",
+      admin: "سسٹم ایڈمن",
+    },
+    auth: {
+      heading: "فارمیسی کاؤنٹر لاگ ان",
+      subheading: "ورک اسپیس کھولنے کے لیے اپنا یوزرنیم اور پاس ورڈ درج کریں۔",
+      username: "یوزرنیم",
+      password: "پاس ورڈ",
+      signIn: "لاگ ان کریں",
+      signingIn: "تصدیق ہو رہی ہے...",
+      invalidCredentials: "یوزرنیم یا پاس ورڈ غلط ہے۔",
+      accountInactive: "یہ اکاؤنٹ غیر فعال ہے۔ مالک یا سسٹم ایڈمن سے رابطہ کریں۔",
+      sessionExpired: "آپ کا سیشن ختم ہو گیا ہے۔ براہ کرم دوبارہ لاگ ان کریں۔",
+      demoAccountsTitle: "ٹیسٹنگ اکاؤنٹس (تمام 4 کردار)",
+      demoAccountsHint: "کردار کی حدود اور اونر پن چیک کرنے کے لیے فل بٹن دبائیں۔",
+      fillCredentials: "منتخب کریں",
+      roleCol: "کردار",
+      usernameCol: "یوزرنیم",
+      passwordCol: "پاس ورڈ",
+      actionCol: "استعمال",
+    },
+    overview: {
+      title: "برانچ تیاری اور کمپلائنس کا جائزہ",
+      subtitle: "فعال سیٹنگز، ڈریپ قوانین اور آپ کے کردار کے اختیارات۔",
+      pharmacyProfile: "فارمیسی پروفائل",
+      complianceRules: "کمپلائنس اور الرٹ حدود",
+      yourPermissions: "فعال کردار کے اختیارات",
+      licenseNo: "ڈرگ سیل لائسنس",
+      currency: "بنیادی کرنسی",
+      expiryWindows: "ایکسپائری الرٹس",
+      returnWindow: "واپسی کی پالیسی",
+      discountCaps: "ڈسکاؤنٹ کی حد",
+      receiptFormat: "تھرمل رسید",
+      p2Hooks: "فیز 2 اسکیما ہکس",
+      enabled: "فعال",
+      disabled: "غیر فعال",
+      daysUnit: "دن",
+      allowed: "اجازت ہے",
+      restricted: "ممنوع",
+      pinOverrideRequired: "اونر پن ضروری ہے",
+      testPinModalTitle: "اونر پن اوور رائیڈ کی تصدیق",
+      testPinModalDesc: "بلنگ اور ڈسکاؤنٹ سے پہلے اونر پن اور مستقل آڈٹ لاگ کی تصدیق کریں۔",
+      openPinTest: "اونر پن چیک کریں",
+    },
+    users: {
+      title: "صارفین اور تفصیلی اختیارات",
+      subtitle: "عملے کے اکاؤنٹس، فارماسسٹ لائسنس، اونر پن اور 12 اختیارات کا میٹرکس منظم کریں۔",
+      createUser: "نیا صارف شامل کریں",
+      updateOwnerPin: "اونر پن سیٹ کریں",
+      name: "مکمل نام",
+      username: "یوزرنیم",
+      password: "پاس ورڈ",
+      role: "کردار",
+      licenseNo: "فارماسسٹ لائسنس نمبر",
+      status: "حیثیت",
+      active: "فعال",
+      inactive: "غیر فعال",
+      actions: "عمل",
+      activate: "فعال کریں",
+      deactivate: "غیر فعال کریں",
+      saveUser: "صارف بنائیں",
+      cancel: "منسوخ",
+      newOwnerPin: "نیا اونر پن (4 تا 8 ہندسے)",
+      confirmPin: "پن کی تصدیق",
+      savePin: "پن اپڈیٹ کریں",
+      pinSaved: "اونر پن اپڈیٹ اور آڈٹ لاگ میں محفوظ ہو گیا۔",
+      permissionsTitle: "12 نکاتی کردار اختیارات میٹرکس",
+      permissionsSubtitle: "سخت ڈریپ قوانین مقفل ہیں (قیمت تبدیلی صرف مالک؛ کیشیئر کنٹرولڈ ادویات نہیں بیچ سکتا)۔",
+      complianceLocked: "ڈریپ مقفل",
+      accessDeniedTitle: "محدود رسائی",
+      accessDeniedDesc: "صرف مالک یا سسٹم ایڈمن صارفین، اختیارات اور سیٹنگز تبدیل کر سکتے ہیں۔",
+    },
+    settings: {
+      title: "سسٹم سیٹنگز اور کمپلائنس قوانین",
+      subtitle: "فارمیسی کی معلومات، ایکسپائری الرٹ دن، ڈسکاؤنٹ حدود، پرنٹر سائز اور فیز 2 ہکس ترتیب دیں۔",
+      saveSettings: "سیٹنگز محفوظ کریں",
+      saving: "محفوظ ہو رہا ہے...",
+      savedMessage: "سیٹنگز محفوظ ہو گئیں اور آڈٹ لاگ میں درج ہو گئیں۔",
+      sectionIdentity: "فارمیسی شناخت اور لائسنس",
+      sectionCompliance: "ڈریپ کمپلائنس، الرٹس اور قیمتیں",
+      sectionHardware: "رسید پرنٹر اور زبان",
+      sectionP2Modules: "فیز 2/3 اختیاری ماڈیول ہکس",
+      shopName: "فارمیسی کا نام",
+      address: "برانچ کا پتہ",
+      phone: "فون نمبر",
+      drugSaleLicenseNo: "ڈرگ سیل لائسنس نمبر",
+      ntn: "این ٹی این (اختیاری)",
+      currency: "کرنسی",
+      primaryExpiryAlertDays: "پہلا ایکسپائری الرٹ (دن)",
+      followupExpiryAlertDays: "فالو اپ ایکسپائری الرٹ (دن)",
+      returnPolicyDays: "واپسی کی مدت (دن)",
+      maxCashierDiscountPct: "کیشیئر زیادہ سے زیادہ ڈسکاؤنٹ (%)",
+      maxPharmacistDiscountPct: "فارماسسٹ زیادہ سے زیادہ ڈسکاؤنٹ (%)",
+      loosePriceRounding: "کھلی گولی قیمت راؤنڈنگ",
+      receiptSize: "تھرمل پرنٹر پیپر سائز",
+      defaultLanguage: "بنیادی زبان",
+      moduleFbr: "ایف بی آر پوس / جی ایس ٹی ہک",
+      modulePrescription: "نسخے کی تصویر منسلک کرنے کا ہک",
+      moduleCredit: "گاہک ادھار کھاتہ ہک",
+      roundingExact: "بالکل درست (2 اعشاریہ)",
+      roundingNearest1: "قریبی 1 روپیہ",
+      roundingCeil1: "اوپر 1 روپیہ",
+      roundingNearest5: "قریبی 5 روپے",
+    },
+    audit: {
+      title: "مستقل آڈٹ لاگ",
+      subtitle: "لاگ ان، سیٹنگز کی تبدیلی، اختیارات اور اونر پن اوور رائیڈ کا ناقابلِ ترمیم ریکارڈ۔",
+      immutableNotice: "ناقابلِ ترمیم کمپلائنس ریکارڈ — ترمیم یا حذف کرنا ممکن نہیں ہے۔",
+      searchPlaceholder: "صارف، وجہ یا تبدیلی تلاش کریں...",
+      allRoles: "تمام کردار",
+      allActions: "تمام اعمال",
+      timestamp: "وقت",
+      actor: "صارف اور کردار",
+      action: "عمل",
+      entity: "حصہ",
+      changeDiff: "پرانی قدر ← نئی قدر",
+      overrideBy: "منظور کنندہ",
+      reason: "وجہ",
+      noEntries: "کوئی آڈٹ ریکارڈ نہیں ملا۔",
+      refresh: "تازہ کریں",
+    },
+    pinModal: {
+      title: "اونر پن کی اجازت درکار ہے",
+      subtitle: "اونر کا اوور رائیڈ پن اور واضح وجہ درج کریں۔ ہر اوور رائیڈ آڈٹ لاگ میں محفوظ ہوتا ہے۔",
+      actionLabel: "محفوظ عمل",
+      pinLabel: "اونر پن",
+      reasonLabel: "اوور رائیڈ کی وجہ",
+      reasonPlaceholder: "مثلاً باقاعدہ مریض کے لیے ڈسکاؤنٹ کی منظوری",
+      verifyButton: "تصدیق اور محفوظ کریں",
+      verifying: "تصدیق ہو رہی ہے...",
+      cancel: "منسوخ",
+      invalidPin: "اونر پن غلط ہے۔",
+      reasonRequired: "براہ کرم اوور رائیڈ کی مختصر وجہ درج کریں۔",
+    },
+    upcoming: {
+      title: "آئندہ ماڈیول — اگلے مراحل میں",
+      description: "اس ماڈیول کا ڈیٹا بیس اسکیما اور کمپلائنس ہکس پہلے مرحلے میں تیار کر دیے گئے ہیں۔ اس کا یوزر انٹرفیس اگلے مرحلے میں بنے گا۔",
+      schemaReady: "ڈیٹا بیس ٹیبلز اور لنکس تیار ہیں",
+    },
+  },
+};
