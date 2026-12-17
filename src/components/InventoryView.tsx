@@ -552,7 +552,8 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           <span className="inline-flex items-center gap-1 font-semibold text-red-700">
             <ShieldAlert className="h-3.5 w-3.5" />
             <span>
-              {t.inventory.statusUrgent7d} ({batch.daysRemaining}d)
+              {settings?.followupExpiryAlertDays ?? 30}d {t.inventory.statusUrgent7d} (
+              {batch.daysRemaining}d)
             </span>
           </span>
         );
@@ -561,7 +562,8 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>
-              {t.inventory.statusNear15d} ({batch.daysRemaining}d)
+              {settings?.primaryExpiryAlertDays ?? 90}d {t.inventory.statusNear15d} (
+              {batch.daysRemaining}d)
             </span>
           </span>
         );
@@ -951,9 +953,11 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                 </div>
               </div>
               <div className="text-xs font-mono text-slate-600 tabular-nums">
-                Expired: <strong className="text-red-700">{expiryPlan.counts.expired}</strong> ·
-                7-Day: <strong className="text-red-700">{expiryPlan.counts.urgent_7d}</strong> ·
-                15-Day: <strong className="text-amber-700">{expiryPlan.counts.near_15d}</strong>
+                Expired: <strong className="text-red-700">{expiryPlan.counts.expired}</strong> ·{" "}
+                {settings?.followupExpiryAlertDays ?? 30}-Day:{" "}
+                <strong className="text-red-700">{expiryPlan.counts.urgent_7d}</strong> ·{" "}
+                {settings?.primaryExpiryAlertDays ?? 90}-Day:{" "}
+                <strong className="text-amber-700">{expiryPlan.counts.near_15d}</strong>
               </div>
             </div>
 

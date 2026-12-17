@@ -26,9 +26,37 @@ export function getScaledMrpForSaleUnit(
   if (unitLevel === "box") return Math.round(product.mrp * 100) / 100;
   if (unitLevel === "strip") {
     const stripsPerBox = Math.max(1, boxSize / stripSize);
-    return Math.round((product.mrp / stripsPerBox) * 100) / 100;
+    return Math.floor((product.mrp / stripsPerBox) * 100) / 100;
   }
   return Math.round((product.mrp / boxSize) * 10000) / 10000;
+}
+
+export function resolveBatchEffectiveProduct<
+  T extends Pick<ProductRecord, "mrp" | "boxPrice" | "stripPrice" | "boxSize" | "stripSize" | "looseAllowed">
+>(product: T, batch?: Pick<BatchRecord, "mrp"> | null): T {
+  if (!batch || !Number.isFinite(batch.mrp) || batch.mrp <= 0 || batch.mrp === product.mrp) {
+    return product;
+  }
+  const batchMrp = Math.round(batch.mrp * 100) / 100;
+  const ratio = product.mrp > 0 ? batchMrp / product.mrp : 1;
+  const effectiveBoxPrice =
+    product.boxPrice > 0 && product.mrp > 0 && product.boxPrice < product.mrp - 0.001
+      ? Math.min(Math.round(product.boxPrice * ratio * 100) / 100, batchMrp)
+      : batchMrp;
+  const stripsPerBox = Math.max(1, (product.boxSize || 1) / Math.max(1, product.stripSize || 1));
+  const masterMaxStripMrp = product.mrp > 0 ? product.mrp / stripsPerBox : 0;
+  const batchMaxStripMrp = Math.floor((batchMrp / stripsPerBox) * 100) / 100;
+  const effectiveStripPrice =
+    product.stripPrice > 0 && masterMaxStripMrp > 0 && product.stripPrice < masterMaxStripMrp - 0.001
+      ? Math.min(Math.round(product.stripPrice * ratio * 100) / 100, batchMaxStripMrp)
+      : batchMaxStripMrp;
+
+  return {
+    ...product,
+    mrp: batchMrp,
+    boxPrice: effectiveBoxPrice,
+    stripPrice: effectiveStripPrice,
+  };
 }
 
 export function computeSellingUnitPrice(
@@ -41,12 +69,10 @@ export function computeSellingUnitPrice(
     return Math.min(product.boxPrice || product.mrp, scaledMrp);
   }
   if (unitLevel === "strip") {
-    return Math.min(product.stripPrice || scaledMrp, scaledMrp + 0.05);
+    return Math.min(product.stripPrice || scaledMrp, scaledMrp);
   }
   const loosePrice = calculateLooseUnitPrice(product.mrp, product.boxSize, rounding);
-  // Ensure loose price never exceeds box MRP when multiplied by full box
-  const maxAllowedLoose = Math.ceil((product.mrp / Math.max(1, product.boxSize)) * 100) / 100;
-  return rounding === "exact" ? Math.min(loosePrice, maxAllowedLoose) : loosePrice;
+  return Math.min(loosePrice, scaledMrp);
 }
 
 export interface BatchAllocationSlice {

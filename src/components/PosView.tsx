@@ -27,6 +27,7 @@ import {
   computeEffectiveDiscountPct,
   computeSellingUnitPrice,
   getSaleUnitMultiplier,
+  resolveBatchEffectiveProduct,
   type SaleUnitLevel,
 } from "@/lib/pos";
 import type { PaymentMethod } from "@/db/schema";
@@ -78,6 +79,7 @@ interface PosBatch {
   batchNo: string;
   expiryDate: string;
   qtySmallestUnit: number;
+  mrp: number;
   daysRemaining: number;
   expiryStatus: "ok" | "near_15d" | "urgent_7d" | "expired";
   bonusAdjustedCost: number;
@@ -326,6 +328,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
           productBatches: PosBatch[];
           selectedBatch: PosBatch | null;
           needsFefoSplit: boolean;
+          hasMixedBatchMrps: boolean;
           exceedsStock: boolean;
         }>,
       };
@@ -341,18 +344,6 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
         if (!product) return null;
         if (product.isControlled) hasControlled = true;
 
-        const unitPrice = computeSellingUnitPrice(
-          product,
-          line.unitLevel,
-          settings.loosePriceRounding
-        );
-        const lineGross = Math.round(line.qtySold * unitPrice * 100) / 100;
-        const safeDisc = Math.min(Math.max(0, line.itemDiscount), lineGross);
-        const lineNet = Math.round((lineGross - safeDisc) * 100) / 100;
-
-        subtotal = Math.round((subtotal + lineGross) * 100) / 100;
-        itemDiscountTotal = Math.round((itemDiscountTotal + safeDisc) * 100) / 100;
-
         const multiplier = getSaleUnitMultiplier(product, line.unitLevel);
         const neededSmallest = line.qtySold * multiplier;
         const productBatches = sellableBatchesByProduct.get(product.id) || [];
@@ -362,6 +353,66 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
             : null) ||
           productBatches[0] ||
           null;
+
+        const orderedBatches =
+          selectedBatch && line.preferredBatchId
+            ? [selectedBatch, ...productBatches.filter((b) => b.id !== selectedBatch.id)]
+            : productBatches;
+
+        let remainingSmallest = neededSmallest;
+        const slicePrices: Array<{ qtySoldSlice: number; unitPrice: number; batchMrp: number }> =
+          [];
+
+        for (const b of orderedBatches) {
+          if (remainingSmallest <= 0) break;
+          const take = Math.min(b.qtySmallestUnit, remainingSmallest);
+          if (take > 0) {
+            const effProduct = resolveBatchEffectiveProduct(product, b);
+            const sliceUnitPrice = computeSellingUnitPrice(
+              effProduct,
+              line.unitLevel,
+              settings.loosePriceRounding
+            );
+            slicePrices.push({
+              qtySoldSlice: take / multiplier,
+              unitPrice: sliceUnitPrice,
+              batchMrp: effProduct.mrp,
+            });
+            remainingSmallest -= take;
+          }
+        }
+
+        let unitPrice: number;
+        let lineGross: number;
+        let hasMixedBatchMrps = false;
+
+        if (slicePrices.length > 0 && remainingSmallest === 0) {
+          const distinctUnitPrices = new Set(slicePrices.map((s) => s.unitPrice));
+          const distinctBatchMrps = new Set(slicePrices.map((s) => s.batchMrp));
+          hasMixedBatchMrps = distinctBatchMrps.size > 1 || distinctUnitPrices.size > 1;
+          const exactGross = slicePrices.reduce(
+            (sum, s) => sum + s.qtySoldSlice * s.unitPrice,
+            0
+          );
+          lineGross = Math.round(exactGross * 100) / 100;
+          unitPrice = hasMixedBatchMrps
+            ? Math.round((lineGross / Math.max(1, line.qtySold)) * 100) / 100
+            : slicePrices[0].unitPrice;
+        } else {
+          const effProduct = resolveBatchEffectiveProduct(product, selectedBatch);
+          unitPrice = computeSellingUnitPrice(
+            effProduct,
+            line.unitLevel,
+            settings.loosePriceRounding
+          );
+          lineGross = Math.round(line.qtySold * unitPrice * 100) / 100;
+        }
+
+        const safeDisc = Math.min(Math.max(0, line.itemDiscount), lineGross);
+        const lineNet = Math.round((lineGross - safeDisc) * 100) / 100;
+
+        subtotal = Math.round((subtotal + lineGross) * 100) / 100;
+        itemDiscountTotal = Math.round((itemDiscountTotal + safeDisc) * 100) / 100;
 
         const needsFefoSplit =
           Boolean(selectedBatch) &&
@@ -380,6 +431,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
           productBatches,
           selectedBatch,
           needsFefoSplit,
+          hasMixedBatchMrps,
           exceedsStock,
         };
       })
@@ -597,7 +649,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
               productId: l.line.productId,
               unitLevel: l.line.unitLevel,
               qtySold: l.line.qtySold,
-              unitPrice: l.unitPrice,
+              ...(l.hasMixedBatchMrps ? {} : { unitPrice: l.unitPrice }),
               itemDiscount: l.line.itemDiscount,
               preferredBatchId: l.line.preferredBatchId,
             })),
@@ -1080,6 +1132,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                           productBatches,
                           selectedBatch,
                           needsFefoSplit,
+                          hasMixedBatchMrps,
                           exceedsStock,
                         }) => (
                           <tr key={line.uid} className="align-top">
@@ -1089,6 +1142,14 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                               </div>
                               <div className="font-mono text-[11px] text-slate-500">
                                 Avail: {product.packBreakdown}
+                                {selectedBatch &&
+                                  selectedBatch.mrp > 0 &&
+                                  selectedBatch.mrp !== product.mrp &&
+                                  !hasMixedBatchMrps && (
+                                    <span className="ms-1 text-teal-800">
+                                      · Batch MRP {selectedBatch.mrp.toFixed(2)}
+                                    </span>
+                                  )}
                               </div>
                               {!product.looseAllowed && (
                                 <div className="text-[10px] text-slate-400">
@@ -1098,6 +1159,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                               {needsFefoSplit && (
                                 <div className="mt-0.5 text-[10px] font-medium text-amber-700">
                                   {t.pos.fefoSplitHint}
+                                  {hasMixedBatchMrps ? " · Multi-MRP split" : ""}
                                 </div>
                               )}
                               {exceedsStock && (
@@ -1138,7 +1200,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                                       )
                                     );
                                   }}
-                                  className="max-w-[140px] rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-[11px] focus:border-teal-700 focus:outline-none"
+                                  className="max-w-[160px] rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-[11px] focus:border-teal-700 focus:outline-none"
                                 >
                                   <option value="">
                                     {t.pos.autoFefoLabel}
@@ -1146,7 +1208,11 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                                   </option>
                                   {productBatches.map((b) => (
                                     <option key={b.id} value={b.id}>
-                                      {b.batchNo} · {b.expiryDate} ({b.qtySmallestUnit}U)
+                                      {b.batchNo} · {b.expiryDate} ({b.qtySmallestUnit}U
+                                      {b.mrp > 0 && b.mrp !== product.mrp
+                                        ? ` · MRP ${b.mrp}`
+                                        : ""}
+                                      )
                                     </option>
                                   ))}
                                 </select>

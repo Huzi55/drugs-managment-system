@@ -72,6 +72,7 @@ import {
   computeSellingUnitPrice,
   getSaleUnitMultiplier,
   getScaledMrpForSaleUnit,
+  resolveBatchEffectiveProduct,
   type SaleUnitLevel,
 } from "@/lib/pos";
 import { formatMedicineLabel } from "@/lib/utils";
@@ -242,8 +243,8 @@ function createInitialState(): StoreState {
     drugSaleLicenseNo: "DSL-LHR-2026-0842",
     ntn: "42101-8892341-7",
     currency: "PKR",
-    primaryExpiryAlertDays: 15,
-    followupExpiryAlertDays: 7,
+    primaryExpiryAlertDays: 90,
+    followupExpiryAlertDays: 30,
     returnPolicyDays: 7,
     maxCashierDiscountPct: 5,
     maxPharmacistDiscountPct: 10,
@@ -271,8 +272,8 @@ function createInitialState(): StoreState {
       oldValue: null,
       newValue: JSON.stringify({
         currency: "PKR",
-        primaryExpiryAlertDays: 15,
-        followupExpiryAlertDays: 7,
+        primaryExpiryAlertDays: 90,
+        followupExpiryAlertDays: 30,
         drapCompliance: "enforced",
       }),
       overrideByUserId: null,
@@ -373,15 +374,27 @@ function loadStore(): StoreState {
               }))
             : baseSuppliers;
 
+          const upgradedSettings: SettingsRecord = {
+            ...parsed.settings,
+            primaryExpiryAlertDays:
+              parsed.settings.primaryExpiryAlertDays === 15 &&
+              parsed.settings.followupExpiryAlertDays === 7
+                ? 90
+                : parsed.settings.primaryExpiryAlertDays,
+            followupExpiryAlertDays:
+              parsed.settings.primaryExpiryAlertDays === 15 &&
+              parsed.settings.followupExpiryAlertDays === 7
+                ? 30
+                : parsed.settings.followupExpiryAlertDays,
+            reorderSalesPeriodDays: parsed.settings.reorderSalesPeriodDays ?? 30,
+            reorderTargetStockDays: parsed.settings.reorderTargetStockDays ?? 15,
+            deadStockDays: parsed.settings.deadStockDays ?? 60,
+          };
+
           const upgraded: StoreState = {
             users: parsed.users,
             rolePermissions: parsed.rolePermissions || [],
-            settings: {
-              ...parsed.settings,
-              reorderSalesPeriodDays: parsed.settings.reorderSalesPeriodDays ?? 30,
-              reorderTargetStockDays: parsed.settings.reorderTargetStockDays ?? 15,
-              deadStockDays: parsed.settings.deadStockDays ?? 60,
-            },
+            settings: upgradedSettings,
             auditLogs: parsed.auditLogs,
             suppliers,
             products: parsed.products || step2Seed.products,
@@ -423,6 +436,18 @@ function loadStore(): StoreState {
         }
 
         const hydrated = parsed as StoreState;
+        let migratedDefaults = false;
+        if (
+          hydrated.settings.primaryExpiryAlertDays === 15 &&
+          hydrated.settings.followupExpiryAlertDays === 7
+        ) {
+          hydrated.settings = {
+            ...hydrated.settings,
+            primaryExpiryAlertDays: 90,
+            followupExpiryAlertDays: 30,
+          };
+          migratedDefaults = true;
+        }
         hydrated.expiryReturnClaims = hydrated.expiryReturnClaims.map((c) => ({
           ...c,
           ledgerCredited: Boolean(c.ledgerCredited),
@@ -433,6 +458,9 @@ function loadStore(): StoreState {
             typeof item.orderedQtySmallest === "number" ? item.orderedQtySmallest : 0,
         }));
         memoryStore = hydrated;
+        if (migratedDefaults) {
+          persistStore(hydrated);
+        }
         return memoryStore;
       }
     }
@@ -891,8 +919,8 @@ export function validateProductPrices(input: {
   }
   const stripsPerBox = Math.max(1, input.boxSize / Math.max(1, input.stripSize));
   const maxStripMrp = input.mrp / stripsPerBox;
-  if (input.stripPrice > maxStripMrp + 0.05) {
-    return `Rule 6 violation: Strip price (${input.stripPrice}) cannot exceed MRP per strip (${maxStripMrp.toFixed(2)}).`;
+  if (input.stripPrice > maxStripMrp + 0.001) {
+    return `Rule 5 violation: Strip price (${input.stripPrice}) cannot exceed MRP per strip (${maxStripMrp.toFixed(2)}).`;
   }
   return null;
 }
@@ -921,6 +949,19 @@ export function createProductRecord(input: {
   barcodes?: string[];
 }): EnrichedProduct {
   const store = loadStore();
+  const safeStripSize = Math.max(1, Math.floor(input.stripSize));
+  const safeBoxSize = Math.max(1, Math.floor(input.boxSize));
+  const priceErr = validateProductPrices({
+    mrp: input.mrp,
+    boxPrice: input.boxPrice,
+    stripPrice: input.stripPrice,
+    boxSize: safeBoxSize,
+    stripSize: safeStripSize,
+  });
+  if (priceErr) {
+    throw new Error(`PRICE_VALIDATION:${priceErr}`);
+  }
+
   const cleanBarcodes = Array.from(
     new Set((input.barcodes || []).map((b) => b.trim()).filter(Boolean))
   );
@@ -942,8 +983,8 @@ export function createProductRecord(input: {
     manufacturer: input.manufacturer.trim(),
     category: input.category.trim(),
     baseUnit: (input.baseUnit || "tablet").trim(),
-    stripSize: Math.max(1, Math.floor(input.stripSize)),
-    boxSize: Math.max(1, Math.floor(input.boxSize)),
+    stripSize: safeStripSize,
+    boxSize: safeBoxSize,
     mrp: input.mrp,
     stripPrice: input.stripPrice,
     boxPrice: input.boxPrice,
@@ -1153,7 +1194,11 @@ export function listBatches(filters?: { productId?: string; status?: string }): 
     const supplier = store.suppliers.find((s) => s.id === b.supplierId);
     const daysRemaining = getDaysUntilExpiry(b.expiryDate, now);
     const expiryStatus = getExpiryStatus(b.expiryDate, store.settings, now);
-    const suggestedAction = suggestExpiryPlanAction(daysRemaining, supplier?.expiryReturnDays);
+    const suggestedAction = suggestExpiryPlanAction(
+      daysRemaining,
+      supplier?.expiryReturnDays,
+      store.settings.followupExpiryAlertDays
+    );
     return {
       ...b,
       productBrandName: product?.brandName || b.productId,
@@ -2844,44 +2889,6 @@ export function createSaleBill(input: {
     const multiplier = getSaleUnitMultiplier(product, rawLine.unitLevel);
     const neededSmallest = qtySold * multiplier;
 
-    const computedPrice = computeSellingUnitPrice(
-      product,
-      rawLine.unitLevel,
-      store.settings.loosePriceRounding
-    );
-    const unitPrice =
-      rawLine.unitPrice !== undefined && Number.isFinite(rawLine.unitPrice)
-        ? round2(rawLine.unitPrice)
-        : computedPrice;
-
-    const scaledMrp = getScaledMrpForSaleUnit(product, rawLine.unitLevel);
-    if (unitPrice <= 0) {
-      throw new Error(`INVALID_PRICE:${product.brandName}`);
-    }
-    // Rule 6: selling price cannot exceed MRP (allow tiny rounding tolerance only for non-exact loose rounding if below 1 PKR step, otherwise cap strictly)
-    if (
-      rawLine.unitLevel !== "tablet" &&
-      unitPrice > scaledMrp + 0.05
-    ) {
-      throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
-    }
-    if (rawLine.unitLevel === "tablet") {
-      const allowedLooseMax = computeSellingUnitPrice(
-        product,
-        "tablet",
-        store.settings.loosePriceRounding
-      );
-      if (unitPrice > Math.max(scaledMrp, allowedLooseMax) + 0.05) {
-        throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
-      }
-    }
-
-    const lineGross = round2(qtySold * unitPrice);
-    const lineDiscount = Math.max(0, round2(rawLine.itemDiscount ?? 0));
-    if (lineDiscount > lineGross + 0.01) {
-      throw new Error(`INVALID_DISCOUNT:${product.brandName}`);
-    }
-
     // Rule 2: Only Pharmacist / Owner can manually override FEFO batch
     const preferredBatchId =
       rawLine.preferredBatchId && input.cashierRole !== "cashier"
@@ -2896,11 +2903,89 @@ export function createSaleBill(input: {
       now
     );
 
+    const hasExplicitPrice =
+      rawLine.unitPrice !== undefined && Number.isFinite(rawLine.unitPrice);
+    const explicitUnitPrice = hasExplicitPrice ? round2(rawLine.unitPrice!) : 0;
+    if (hasExplicitPrice && explicitUnitPrice <= 0) {
+      throw new Error(`INVALID_PRICE:${product.brandName}`);
+    }
+
+    const sliceInfos = slices.map((slice) => {
+      const effectiveProduct = resolveBatchEffectiveProduct(product, slice.batch);
+      const sliceScaledMrp = getScaledMrpForSaleUnit(effectiveProduct, rawLine.unitLevel);
+      const sliceComputedPrice = computeSellingUnitPrice(
+        effectiveProduct,
+        rawLine.unitLevel,
+        store.settings.loosePriceRounding
+      );
+      const sliceQtySold = Math.round((slice.qtySmallestUnit / multiplier) * 1000) / 1000;
+      return {
+        slice,
+        sliceScaledMrp,
+        sliceComputedPrice,
+        sliceQtySold,
+      };
+    });
+
+    const distinctScaledMrps = new Set(sliceInfos.map((s) => s.sliceScaledMrp));
+    const weightedScaledMrp =
+      sliceInfos.reduce((sum, s) => sum + s.sliceQtySold * s.sliceScaledMrp, 0) / qtySold;
+    const weightedComputedPrice =
+      sliceInfos.reduce((sum, s) => sum + s.sliceQtySold * s.sliceComputedPrice, 0) / qtySold;
+
+    if (hasExplicitPrice) {
+      if (distinctScaledMrps.size <= 1) {
+        const capMrp = sliceInfos[0]?.sliceScaledMrp ?? getScaledMrpForSaleUnit(product, rawLine.unitLevel);
+        if (explicitUnitPrice > capMrp + 0.001) {
+          throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
+        }
+      } else if (explicitUnitPrice > weightedScaledMrp + 0.001) {
+        throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
+      }
+    }
+
+    const priceRatio =
+      hasExplicitPrice && distinctScaledMrps.size > 1 && weightedComputedPrice > 0
+        ? explicitUnitPrice / weightedComputedPrice
+        : 1;
+
+    const resolvedSlices = sliceInfos.map((info) => {
+      let unitPrice: number;
+      if (!hasExplicitPrice) {
+        unitPrice = info.sliceComputedPrice;
+      } else if (distinctScaledMrps.size <= 1) {
+        unitPrice = explicitUnitPrice;
+      } else {
+        unitPrice = Math.min(
+          round2(info.sliceComputedPrice * priceRatio),
+          info.sliceScaledMrp
+        );
+      }
+
+      if (unitPrice <= 0) {
+        throw new Error(`INVALID_PRICE:${product.brandName}`);
+      }
+      if (unitPrice > info.sliceScaledMrp + 0.001) {
+        throw new Error(`PRICE_EXCEEDS_MRP:${product.brandName}`);
+      }
+      return {
+        ...info,
+        unitPrice,
+        sliceGross: round2(info.sliceQtySold * unitPrice),
+      };
+    });
+
+    const lineGross = round2(resolvedSlices.reduce((sum, s) => sum + s.sliceGross, 0));
+    const lineDiscount = Math.max(0, round2(rawLine.itemDiscount ?? 0));
+    if (lineDiscount > lineGross + 0.01) {
+      throw new Error(`INVALID_DISCOUNT:${product.brandName}`);
+    }
+
     subtotal = round2(subtotal + lineGross);
     itemDiscountTotal = round2(itemDiscountTotal + lineDiscount);
 
     let remainingDisc = lineDiscount;
-    slices.forEach((slice, sliceIdx) => {
+    resolvedSlices.forEach((resolved, sliceIdx) => {
       const openingControlledQty = product.isControlled
         ? virtualBatches
             .filter((b) => b.productId === product.id)
@@ -2908,28 +2993,27 @@ export function createSaleBill(input: {
         : 0;
 
       // Deduct from virtual batch so subsequent lines see exact remaining stock
-      const vbIdx = virtualBatches.findIndex((b) => b.id === slice.batch.id);
+      const vbIdx = virtualBatches.findIndex((b) => b.id === resolved.slice.batch.id);
       if (vbIdx >= 0) {
-        virtualBatches[vbIdx].qtySmallestUnit -= slice.qtySmallestUnit;
+        virtualBatches[vbIdx].qtySmallestUnit -= resolved.slice.qtySmallestUnit;
       }
 
-      const sliceQtySold = Math.round((slice.qtySmallestUnit / multiplier) * 1000) / 1000;
-      const isLast = sliceIdx === slices.length - 1;
+      const isLast = sliceIdx === resolvedSlices.length - 1;
       const sliceDiscount = isLast
         ? round2(remainingDisc)
-        : round2((slice.qtySmallestUnit / neededSmallest) * lineDiscount);
+        : round2((resolved.slice.qtySmallestUnit / neededSmallest) * lineDiscount);
       remainingDisc = round2(remainingDisc - sliceDiscount);
 
       plannedSlices.push({
         product,
-        batchId: slice.batch.id,
-        batchNo: slice.batch.batchNo,
+        batchId: resolved.slice.batch.id,
+        batchNo: resolved.slice.batch.batchNo,
         unitLevel: rawLine.unitLevel,
-        qtySold: sliceQtySold,
-        qtySmallestUnit: slice.qtySmallestUnit,
-        unitPrice,
+        qtySold: resolved.sliceQtySold,
+        qtySmallestUnit: resolved.slice.qtySmallestUnit,
+        unitPrice: resolved.unitPrice,
         itemDiscount: sliceDiscount,
-        costSnapshot: slice.batch.bonusAdjustedCost,
+        costSnapshot: resolved.slice.batch.bonusAdjustedCost,
         openingControlledQty,
       });
     });
@@ -3999,7 +4083,7 @@ export function generateReportData(
       const sup = store.suppliers.find((s) => s.id === b.supplierId);
       const prod = store.products.find((p) => p.id === b.productId);
       const unitMrp = prod ? b.mrp / Math.max(1, prod.boxSize) : b.mrp;
-      const returnEligible = b.daysRemaining >= 0 && b.daysRemaining <= (sup?.expiryReturnDays ?? 30);
+      const returnEligible = b.daysRemaining >= (sup?.expiryReturnDays ?? 30);
 
       return {
         supplierName: sup?.name || b.supplierName,
@@ -4009,7 +4093,10 @@ export function generateReportData(
         batchNo: b.batchNo,
         expiryDate: b.expiryDate,
         daysRemaining: b.daysRemaining,
-        alertWindow: b.expiryStatus === "urgent_7d" ? "7-Day Urgent" : "15-Day Alert",
+        alertWindow:
+          b.expiryStatus === "urgent_7d"
+            ? `${store.settings.followupExpiryAlertDays}-Day Urgent`
+            : `${store.settings.primaryExpiryAlertDays}-Day Alert`,
         qtySmallestUnit: b.qtySmallestUnit,
         packBreakdown: b.packBreakdown,
         mrpValue: round2(b.qtySmallestUnit * unitMrp),

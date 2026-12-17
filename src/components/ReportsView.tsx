@@ -560,7 +560,7 @@ export function ReportsView() {
                       <td className="py-2 px-3 font-mono">
                         <span
                           className={
-                            String(r.alertWindow).includes("7")
+                            String(r.alertWindow).toLowerCase().includes("urgent")
                               ? "font-semibold text-red-700"
                               : "font-semibold text-amber-700"
                           }
@@ -577,7 +577,7 @@ export function ReportsView() {
                       )}
                       <td className="py-2 px-3 font-semibold">
                         {r.returnEligible ? (
-                          <span className="text-emerald-700">Yes (&le;{String(r.expiryReturnDays)}d)</span>
+                          <span className="text-emerald-700">Yes (&ge;{String(r.expiryReturnDays)}d)</span>
                         ) : (
                           <span className="text-slate-500">No</span>
                         )}

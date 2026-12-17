@@ -73,17 +73,18 @@ export function getFefoBatches(
 
 export function suggestExpiryPlanAction(
   daysRemaining: number,
-  supplierExpiryReturnDays: number | null | undefined
+  supplierExpiryReturnDays: number | null | undefined,
+  followupAlertDays = 30
 ): ExpiryPlanAction {
   const returnWindow = supplierExpiryReturnDays ?? 30;
-  if (daysRemaining > 0 && daysRemaining >= Math.min(returnWindow, 10)) {
-    return "return_to_supplier";
-  }
-  if (daysRemaining > 0 && daysRemaining <= 7) {
-    return "discount_sale";
-  }
   if (daysRemaining <= 0) {
     return "return_to_supplier";
+  }
+  if (daysRemaining >= returnWindow) {
+    return "return_to_supplier";
+  }
+  if (daysRemaining <= followupAlertDays) {
+    return "discount_sale";
   }
   return "counter_front";
 }

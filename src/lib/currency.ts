@@ -27,15 +27,22 @@ export function calculateLooseUnitPrice(
     return 0;
   }
   const raw = mrp / unitsPerPack;
+  const scaledMax = Math.round(raw * 10000) / 10000;
+  let computed: number;
   switch (rounding) {
     case "exact":
-      return Math.round(raw * 100) / 100;
+      computed = Math.round(raw * 100) / 100;
+      break;
     case "ceil_1":
-      return Math.ceil(raw);
+      computed = Math.ceil(raw);
+      break;
     case "nearest_5":
-      return Math.max(1, Math.round(raw / 5) * 5);
+      computed = Math.max(1, Math.round(raw / 5) * 5);
+      break;
     case "nearest_1":
     default:
-      return Math.max(1, Math.round(raw));
+      computed = Math.max(1, Math.round(raw));
+      break;
   }
+  return Math.min(computed, scaledMax);
 }

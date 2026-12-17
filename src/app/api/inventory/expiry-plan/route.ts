@@ -4,6 +4,7 @@ import type { ExpiryPlanAction } from "@/db/schema";
 import {
   appendAuditLog,
   getExpiryPlanItems,
+  getSettings,
   setBatchExpiryPlanAction,
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const format = searchParams.get("format");
   const plan = getExpiryPlanItems();
+  const settings = getSettings();
 
   if (format === "xlsx") {
     const workbook = new ExcelJS.Workbook();
@@ -58,8 +60,8 @@ export async function GET(req: NextRequest) {
           item.expiryStatus === "expired"
             ? "Expired (Blocked)"
             : item.expiryStatus === "urgent_7d"
-            ? "7-Day Follow-up"
-            : "15-Day Alert",
+            ? `${settings.followupExpiryAlertDays}-Day Follow-up`
+            : `${settings.primaryExpiryAlertDays}-Day Alert`,
         supplier: item.supplierName,
         qty: item.qtySmallestUnit,
         costValue: item.costValue,

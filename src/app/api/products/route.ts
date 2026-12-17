@@ -154,6 +154,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ product: created }, { status: 201 });
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith("PRICE_VALIDATION:")) {
+      return NextResponse.json(
+        { error: err.message.replace("PRICE_VALIDATION:", "") },
+        { status: 400 }
+      );
+    }
     if (err instanceof Error && err.message.startsWith("BARCODE_EXISTS:")) {
       const bc = err.message.split(":")[1];
       return NextResponse.json({ error: `Barcode already assigned: ${bc}` }, { status: 409 });

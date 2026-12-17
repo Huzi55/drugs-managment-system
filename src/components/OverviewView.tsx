@@ -161,7 +161,9 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
           className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-amber-400"
         >
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>{t.overviewCounts.nearExpiry15}</span>
+            <span>
+              {t.overviewCounts.nearExpiry15} ({settings.primaryExpiryAlertDays}d)
+            </span>
             <AlertTriangle className="h-4 w-4 text-amber-600" />
           </div>
           <div className="mt-2 font-mono text-2xl font-bold text-amber-700 tabular-nums">
@@ -175,7 +177,9 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
           className="rounded-lg border border-slate-200 bg-white p-4 text-start transition-colors hover:border-red-400"
         >
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>{t.overviewCounts.urgentExpiry7}</span>
+            <span>
+              {t.overviewCounts.urgentExpiry7} ({settings.followupExpiryAlertDays}d)
+            </span>
             <ShieldAlert className="h-4 w-4 text-red-600" />
           </div>
           <div className="mt-2 font-mono text-2xl font-bold text-red-700 tabular-nums">
