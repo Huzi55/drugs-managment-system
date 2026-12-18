@@ -14,12 +14,14 @@
 .env*
 !.env.example
 
-# Local SQLite database & JSON store files
+# Local SQLite database, JSON store, backups & runtime secrets
 /data/*.db
 /data/*.db-wal
 /data/*.db-shm
 /data/*.json
 /data/*.tmp
+/data/backups/
+**/.secrets.json
 
 # Logs & OS
 npm-debug.log*

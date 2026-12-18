@@ -3,8 +3,10 @@ import type { UserRole } from "@/db/schema";
 import {
   appendAuditLog,
   createUserRecord,
+  getUserById,
   listUsers,
   updateOwnerPin,
+  updateUserPassword,
   updateUserRole,
   updateUserStatus,
 } from "@/db/store";
@@ -114,6 +116,7 @@ export async function PATCH(req: NextRequest) {
     role?: unknown;
     pharmacistLicenseNo?: unknown;
     newPin?: unknown;
+    newPassword?: unknown;
   };
   try {
     body = await req.json();
@@ -156,6 +159,18 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "userId is required." }, { status: 400 });
   }
 
+  const targetUser = getUserById(userId);
+  if (!targetUser) {
+    return NextResponse.json({ error: "User not found." }, { status: 404 });
+  }
+
+  if (targetUser.role === "owner" && guard.ctx.user.role !== "owner") {
+    return NextResponse.json(
+      { error: "Only an Owner can modify an Owner account." },
+      { status: 403 }
+    );
+  }
+
   if (action === "toggle_active") {
     if (userId === guard.ctx.user.id && body.isActive === false) {
       return NextResponse.json({ error: "You cannot deactivate your own active session account." }, { status: 400 });
@@ -188,8 +203,18 @@ export async function PATCH(req: NextRequest) {
     if (role === "owner" && guard.ctx.user.role !== "owner") {
       return NextResponse.json({ error: "Only an Owner can assign the Owner role." }, { status: 403 });
     }
+    if (userId === guard.ctx.user.id && role !== targetUser.role) {
+      return NextResponse.json({ error: "You cannot change your own active session role." }, { status: 400 });
+    }
     const license =
-      typeof body.pharmacistLicenseNo === "string" ? body.pharmacistLicenseNo : undefined;
+      typeof body.pharmacistLicenseNo === "string" ? body.pharmacistLicenseNo.trim() : undefined;
+    const effectiveLicense = license !== undefined ? license : targetUser.pharmacistLicenseNo || "";
+    if (role === "pharmacist" && !effectiveLicense) {
+      return NextResponse.json(
+        { error: "Pharmacist License No. is required for Pharmacist accounts (DRAP compliance)." },
+        { status: 400 }
+      );
+    }
     try {
       const { previous, updated } = updateUserRole(userId, role, license);
       appendAuditLog({
@@ -202,6 +227,32 @@ export async function PATCH(req: NextRequest) {
         oldValue: { role: previous.role, license: previous.pharmacistLicenseNo },
         newValue: { role: updated.role, license: updated.pharmacistLicenseNo },
         reason: "User role updated",
+      });
+      return NextResponse.json({ user: updated });
+    } catch {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+  }
+
+  if (action === "reset_password") {
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      return NextResponse.json(
+        { error: "Password must be at least 8 characters and include both letters and numbers." },
+        { status: 400 }
+      );
+    }
+    try {
+      const updated = updateUserPassword(userId, newPassword);
+      appendAuditLog({
+        userId: guard.ctx.user.id,
+        username: guard.ctx.user.username,
+        role: guard.ctx.user.role,
+        action: "USER_PASSWORD_RESET",
+        entityType: "user",
+        entityId: updated.id,
+        newValue: { username: updated.username, passwordReset: true },
+        reason: `Password reset by ${guard.ctx.user.username}`,
       });
       return NextResponse.json({ user: updated });
     } catch {

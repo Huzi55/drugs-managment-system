@@ -7,6 +7,7 @@ import {
   type PublicUser,
 } from "@/db/store";
 import { hasPermission, type PermissionKey } from "@/lib/permissions";
+import { getOrCreateRuntimeSecret } from "@/lib/runtime-secrets";
 
 export const SESSION_COOKIE_NAME = "medcore_session";
 
@@ -17,17 +18,12 @@ interface SessionPayload {
   exp: number;
 }
 
-const globalForAuth = globalThis as unknown as { __medcoreRuntimeSecret?: string };
-
 function getSigningSecret(): string {
   const envSecret = process.env.SESSION_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }
-  if (!globalForAuth.__medcoreRuntimeSecret) {
-    globalForAuth.__medcoreRuntimeSecret = crypto.randomBytes(32).toString("hex");
-  }
-  return globalForAuth.__medcoreRuntimeSecret;
+  return getOrCreateRuntimeSecret("sessionSecret");
 }
 
 export function getSessionTtlMs(): number {

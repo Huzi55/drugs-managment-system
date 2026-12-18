@@ -94,6 +94,16 @@ export interface TranslationDictionary {
     actions: string;
     activate: string;
     deactivate: string;
+    editRole: string;
+    saveRole: string;
+    resetPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+    savePassword: string;
+    passwordHint: string;
+    passwordMismatch: string;
+    passwordResetDone: string;
+    roleUpdated: string;
     saveUser: string;
     cancel: string;
     newOwnerPin: string;
@@ -362,6 +372,7 @@ export interface TranslationDictionary {
     goToShifts: string;
     quickOpenShift: string;
     searchPlaceholder: string;
+    shortcutHints: string;
     addBtn: string;
     outOfStock: string;
     substitutesHeading: string;
@@ -446,6 +457,8 @@ export interface TranslationDictionary {
     typePurchase: string;
     typeCorrection: string;
     exportXlsx: string;
+    exportPdf: string;
+    exportCsv: string;
     printRegister: string;
     addCorrectionBtn: string;
     correctionModalTitle: string;
@@ -466,6 +479,8 @@ export interface TranslationDictionary {
     presetMonth: string;
     presetAll: string;
     exportXlsx: string;
+    exportPdf: string;
+    exportCsv: string;
     printReport: string;
     fullDataExportBtn: string;
     ownerOnlyNotice: string;
@@ -490,6 +505,7 @@ export interface TranslationDictionary {
     confirmRestoreBtn: string;
     historyTitle: string;
     noHistory: string;
+    downloadFile: string;
     accessBlockedNotice: string;
   };
 }
@@ -585,6 +601,16 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       actions: "Actions",
       activate: "Activate",
       deactivate: "Deactivate",
+      editRole: "Edit Role",
+      saveRole: "Save Role",
+      resetPassword: "Reset Password",
+      newPassword: "New Password",
+      confirmPassword: "Confirm Password",
+      savePassword: "Save Password",
+      passwordHint: "Min 8 chars, include letters & numbers",
+      passwordMismatch: "Password confirmation does not match.",
+      passwordResetDone: "Staff password reset and logged.",
+      roleUpdated: "Staff role updated and logged.",
       saveUser: "Create User",
       cancel: "Cancel",
       newOwnerPin: "New Owner PIN (4–8 digits)",
@@ -853,6 +879,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       goToShifts: "Open Shifts View",
       quickOpenShift: "Quick Open Shift",
       searchPlaceholder: "Scan barcode or search brand, generic, Urdu/Roman (F2)...",
+      shortcutHints:
+        "F2 Search · ↑/↓ Row · F4 Unit · +/− (F6/F7) Qty · F8 Discount · Alt+P Payment · Alt+S Split · F9 Checkout · Esc Clear",
       addBtn: "Add",
       outOfStock: "Out of stock",
       substitutesHeading: "Available Substitutes (Same Generic + Strength)",
@@ -937,6 +965,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       typePurchase: "Purchase (GRN)",
       typeCorrection: "Correction",
       exportXlsx: "Export Excel (.xlsx)",
+      exportPdf: "Export PDF (.pdf)",
+      exportCsv: "Export CSV (.csv)",
       printRegister: "Print DRAP Register",
       addCorrectionBtn: "Add Correction",
       correctionModalTitle: "Append Controlled Drug Correction Entry",
@@ -949,7 +979,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     reportsCenter: {
       title: "Financial, Inventory & DRAP Reports",
-      subtitle: "12 pharmacy operational, compliance, supplier, and P1 analytics reports with Excel export and clean A4 print views.",
+      subtitle: "12 pharmacy operational, compliance, supplier, and P1 analytics reports with offline PDF, CSV, and Excel exports.",
       fromLabel: "From",
       toLabel: "To",
       presetToday: "Today",
@@ -957,6 +987,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       presetMonth: "This Month",
       presetAll: "All Time",
       exportXlsx: "Export Excel (.xlsx)",
+      exportPdf: "Export PDF (.pdf)",
+      exportCsv: "Export CSV (.csv)",
       printReport: "Print / PDF",
       fullDataExportBtn: "Full Store Data Export (.xlsx)",
       ownerOnlyNotice: "Bonus-adjusted cost and profit/margin figures are restricted to the Owner role.",
@@ -981,6 +1013,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       confirmRestoreBtn: "Confirm Full Restore",
       historyTitle: "30-Day Backup History",
       noHistory: "No backup records logged in the last 30 days.",
+      downloadFile: "Download",
       accessBlockedNotice: "Backup and restore controls are restricted to Owner and System Admin roles.",
     },
   },
@@ -1074,6 +1107,16 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       actions: "عمل",
       activate: "فعال کریں",
       deactivate: "غیر فعال کریں",
+      editRole: "کردار تبدیل",
+      saveRole: "کردار محفوظ",
+      resetPassword: "پاس ورڈ ری سیٹ",
+      newPassword: "نیا پاس ورڈ",
+      confirmPassword: "پاس ورڈ تصدیق",
+      savePassword: "پاس ورڈ محفوظ",
+      passwordHint: "کم از کم 8 حروف، حروف اور ہندسے شامل ہوں",
+      passwordMismatch: "پاس ورڈ کی تصدیق مماثل نہیں ہے۔",
+      passwordResetDone: "صارف کا پاس ورڈ ری سیٹ اور آڈٹ لاگ میں محفوظ ہو گیا۔",
+      roleUpdated: "صارف کا کردار اپڈیٹ اور آڈٹ لاگ میں محفوظ ہو گیا۔",
       saveUser: "صارف بنائیں",
       cancel: "منسوخ",
       newOwnerPin: "نیا اونر پن (4 تا 8 ہندسے)",
@@ -1342,6 +1385,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       goToShifts: "شفٹس کھولیں",
       quickOpenShift: "فوری شفٹ کھولیں",
       searchPlaceholder: "بارکوڈ اسکین کریں یا دوا، فارمولا، اردو/رومن لکھیں (F2)...",
+      shortcutHints:
+        "F2 تلاش · ↑/↓ قطار · F4 یونٹ · +/− (F6/F7) مقدار · F8 ڈسکاؤنٹ · Alt+P ادائیگی · Alt+S اسپلٹ · F9 بل مکمل · Esc صاف",
       addBtn: "شامل کریں",
       outOfStock: "اسٹاک ختم",
       substitutesHeading: "دستیاب متبادل ادویات (یکساں فارمولا اور طاقت)",
@@ -1426,6 +1471,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       typePurchase: "خریداری / جی آر این",
       typeCorrection: "تصحیح اندراج",
       exportXlsx: "Excel ایکسپورٹ (.xlsx)",
+      exportPdf: "PDF ایکسپورٹ (.pdf)",
+      exportCsv: "CSV ایکسپورٹ (.csv)",
       printRegister: "ڈریپ رجسٹر پرنٹ کریں",
       addCorrectionBtn: "تصحیح شامل کریں",
       correctionModalTitle: "کنٹرولڈ دوا تصحیح اندراج شامل کریں",
@@ -1438,7 +1485,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
     },
     reportsCenter: {
       title: "مالی، اسٹاک اور ڈریپ رپورٹس",
-      subtitle: "12 بنیادی اور فیز 2 رپورٹس ایکسل ایکسپورٹ اور صاف A4 پرنٹ کے ساتھ۔",
+      subtitle: "12 بنیادی اور فیز 2 رپورٹس آف لائن PDF، CSV، ایکسل ایکسپورٹ اور صاف A4 پرنٹ کے ساتھ۔",
       fromLabel: "از",
       toLabel: "تا",
       presetToday: "آج",
@@ -1446,6 +1493,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       presetMonth: "اس ماہ",
       presetAll: "مکمل ریکارڈ",
       exportXlsx: "Excel ایکسپورٹ (.xlsx)",
+      exportPdf: "PDF ایکسپورٹ (.pdf)",
+      exportCsv: "CSV ایکسپورٹ (.csv)",
       printReport: "پرنٹ / PDF",
       fullDataExportBtn: "مکمل اسٹور ڈیٹا ایکسپورٹ (.xlsx)",
       ownerOnlyNotice: "بونس لاگت اور منافع کی رپورٹس صرف مالک کے لیے مختص ہیں۔",
@@ -1470,6 +1519,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       confirmRestoreBtn: "مکمل ڈیٹا بحال کریں",
       historyTitle: "30 دن کی بیک اپ تاریخ",
       noHistory: "گزشتہ 30 دن میں کوئی بیک اپ ریکارڈ نہیں ہے۔",
+      downloadFile: "ڈاؤن لوڈ",
       accessBlockedNotice: "بیک اپ اور بحالی صرف مالک اور سسٹم ایڈمن کے لیے ہے۔",
     },
   },

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { StoreState } from "@/db/store";
+import { getOrCreateRuntimeSecret } from "@/lib/runtime-secrets";
 
 export interface EncryptedBackupBundle {
   format: "medcore-pharmacy-backup-v1";
@@ -14,18 +15,13 @@ export interface EncryptedBackupBundle {
   createdAt: string;
 }
 
-const globalForBackup = globalThis as unknown as { __medcoreBackupFallbackKey?: string };
-
 function getServerBackupSecret(): string {
   const fromBackupEnv = process.env.BACKUP_ENCRYPTION_KEY?.trim();
   if (fromBackupEnv && fromBackupEnv.length >= 12) return fromBackupEnv;
   const fromSessionEnv = process.env.SESSION_SECRET?.trim();
   if (fromSessionEnv && fromSessionEnv.length >= 12) return fromSessionEnv;
 
-  if (!globalForBackup.__medcoreBackupFallbackKey) {
-    globalForBackup.__medcoreBackupFallbackKey = crypto.randomBytes(32).toString("hex");
-  }
-  return globalForBackup.__medcoreBackupFallbackKey;
+  return getOrCreateRuntimeSecret("backupSecret");
 }
 
 export function encryptStoreBackup(

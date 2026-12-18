@@ -103,6 +103,15 @@ export async function POST(
     if (msg === "ALREADY_VOIDED") {
       return NextResponse.json({ error: "This bill is already voided." }, { status: 400 });
     }
+    if (msg === "CANNOT_VOID_BILL_WITH_RETURNS") {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot void a bill that already has processed sale returns. Please process any remaining items through Sale Returns instead.",
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 }

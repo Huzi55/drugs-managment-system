@@ -3,7 +3,9 @@ import {
   appendAuditLog,
   getFullStoreSnapshot,
   listBackupsState,
+  readLocalBackupFileById,
   recordBackupLog,
+  writeLocalBackupFile,
 } from "@/db/store";
 import { requirePermission } from "@/lib/auth";
 import { encryptStoreBackup } from "@/lib/backup-crypto";
@@ -11,6 +13,25 @@ import { encryptStoreBackup } from "@/lib/backup-crypto";
 export async function GET(req: NextRequest) {
   const guard = requirePermission(req, "system.admin");
   if (!guard.ok) return guard.response;
+
+  const { searchParams } = new URL(req.url);
+  const downloadId = searchParams.get("download");
+  if (downloadId) {
+    const file = readLocalBackupFileById(downloadId);
+    if (!file) {
+      return NextResponse.json(
+        { error: "Backup file is not available on server disk." },
+        { status: 404 }
+      );
+    }
+    return new NextResponse(file.content, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${file.fileName}"`,
+      },
+    });
+  }
 
   const state = listBackupsState();
   return NextResponse.json({
@@ -70,6 +91,10 @@ export async function POST(req: NextRequest) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const fileName = `medcore-${backupType}-${stamp}.enc.json`;
 
+  if (backupType === "local") {
+    writeLocalBackupFile(fileName, serialized);
+  }
+
   // Optional configured cloud upload hook
   if (backupType === "cloud") {
     const cloudEndpoint = process.env.BACKUP_CLOUD_ENDPOINT?.trim();
@@ -89,6 +114,7 @@ export async function POST(req: NextRequest) {
           method: "POST",
           headers,
           body: serialized,
+          signal: AbortSignal.timeout(5000),
         });
         if (!uploadRes.ok) {
           throw new Error(`Cloud endpoint responded with HTTP ${uploadRes.status}`);

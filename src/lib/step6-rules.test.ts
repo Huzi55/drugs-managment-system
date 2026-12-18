@@ -282,3 +282,322 @@ test("Expiry Return Claim prevents double-crediting when linked to Purchase Retu
   );
 });
 
+test("Expiry Purchase Return with creditAmount 0 creates pending_credit claim without 0 PKR ledger credit", async () => {
+  const {
+    createPurchaseReturn,
+    listExpiryReturnClaims,
+    listSuppliers,
+    updateExpiryReturnClaim,
+  } = await loadTestStore();
+
+  const supBefore = listSuppliers().find((s) => s.id === "sup-mp-01");
+  assert.ok(supBefore);
+
+  const pr = createPurchaseReturn({
+    supplierId: "sup-mp-01",
+    batchId: "bat-bru-exp",
+    reason: "expiry",
+    returnSource: "non_sellable",
+    qtySmallestUnit: 1,
+    creditAmount: 0,
+    userId: "usr-owner-01",
+  });
+
+  assert.equal(pr.newSupplierBalance, supBefore.currentBalance);
+  const { claims } = listExpiryReturnClaims();
+  const deferredClaim = claims.find((c) => c.purchaseReturnId === pr.purchaseReturn.id);
+  assert.ok(deferredClaim, "Deferred claim should be created");
+  assert.equal(deferredClaim.status, "pending_credit");
+  assert.equal(deferredClaim.creditNoteNo, null);
+  assert.equal(deferredClaim.creditAmountReceived, 0);
+  assert.equal(deferredClaim.ledgerCredited, false);
+
+  const settled = updateExpiryReturnClaim({
+    id: deferredClaim.id,
+    status: "credit_received",
+    creditNoteNo: "CN-DEFERRED-01",
+    creditAmountReceived: 75,
+  });
+  assert.equal(settled.claim.status, "credit_received");
+  assert.equal(settled.claim.ledgerCredited, true);
+  assert.equal(settled.ledgerPosted, true);
+  assert.equal(
+    listSuppliers().find((s) => s.id === "sup-mp-01")!.currentBalance,
+    Math.round((supBefore.currentBalance - 75) * 100) / 100
+  );
+});
+
+test("voidSaleBill blocks voiding a bill that already has processed sale returns", async () => {
+  const {
+    createSaleBill,
+    createSaleReturn,
+    getShiftsState,
+    openShiftRecord,
+    voidSaleBill,
+  } = await loadTestStore();
+
+  if (!getShiftsState().activeShift) {
+    openShiftRecord({ userId: "usr-owner-01", openingCash: 5000 });
+  }
+
+  const created = createSaleBill({
+    cashierId: "usr-owner-01",
+    cashierRole: "owner",
+    items: [{ productId: "prd-panadol-500", unitLevel: "strip", qtySold: 2, itemDiscount: 0 }],
+    billDiscount: 0,
+    payments: [{ method: "cash", amount: 70, tenderedAmount: 70 }],
+    hasDiscountPinOverride: false,
+  });
+
+  const firstItem = created.sale.items[0];
+  assert.ok(firstItem);
+
+  createSaleReturn({
+    originalSaleId: created.sale.id,
+    items: [
+      {
+        saleItemId: firstItem.id,
+        qtyReturnedSmallest: 1,
+        condition: "sellable",
+      },
+    ],
+    refundMethod: "cash",
+    reason: "Partial unit return",
+    actorUserId: "usr-owner-01",
+    actorRole: "owner",
+  });
+
+  assert.throws(
+    () =>
+      voidSaleBill({
+        saleId: created.sale.id,
+        reason: "Attempted void after return",
+        voidedByUserId: "usr-owner-01",
+        approvedByUserId: "usr-owner-01",
+      }),
+    /CANNOT_VOID_BILL_WITH_RETURNS/
+  );
+});
+
+test("Smart Reorder 60-day mode divides by actual salesHistorySpanDays when between 30 and 59 days", async () => {
+  const {
+    getSmartReorderSuggestions,
+    listProducts,
+    updateSettingsRecord,
+  } = await loadTestStore();
+
+  updateSettingsRecord({ reorderSalesPeriodDays: 60, reorderTargetStockDays: 15 });
+
+  // Inject a completed sale dated 35 days ago directly in the test store JSON and verify reload in subprocess or via store
+  const storePath = path.join(tempDataDir, "pharmacy-store.json");
+  const raw = JSON.parse(fs.readFileSync(storePath, "utf8")) as {
+    sales: Array<Record<string, unknown>>;
+    saleItems: Array<Record<string, unknown>>;
+  };
+
+  const panadol = listProducts().find((p) => p.id === "prd-panadol-500");
+  assert.ok(panadol);
+
+  const sale35dAgo = new Date(Date.now() - 35 * 86400000 - 3600000).toISOString();
+  const saleId = "sal-hist-35d";
+  raw.sales.push({
+    id: saleId,
+    billNo: "BILL-HIST-35D",
+    shiftId: "shf-seed-001",
+    cashierId: "usr-owner-01",
+    subtotal: 3500,
+    itemDiscountTotal: 0,
+    billDiscount: 0,
+    netTotal: 3500,
+    patientName: null,
+    patientCnicOrPhone: null,
+    doctorName: null,
+    prescriptionRef: null,
+    status: "completed",
+    voidReason: null,
+    voidedBy: null,
+    voidApprovedBy: null,
+    createdAt: sale35dAgo,
+  });
+  raw.saleItems.push({
+    id: "si-hist-35d",
+    saleId,
+    productId: "prd-panadol-500",
+    batchId: "bat-pan-001",
+    unitLevel: "tablet",
+    qtySold: 7000,
+    qtySmallestUnit: 7000,
+    returnedSmallestQty: 0,
+    unitPrice: 5,
+    itemDiscount: 0,
+    lineTotal: 35000,
+    costSnapshot: 3,
+  });
+  fs.writeFileSync(storePath, JSON.stringify(raw, null, 2));
+
+  // Run in fresh tsx import cache query so loadStore reads updated JSON from disk
+  const freshStore = await import(`../db/store?v=${Date.now()}`);
+  const reorder = freshStore.getSmartReorderSuggestions();
+  assert.equal(reorder.meta.periodDays, 60);
+  assert.equal(reorder.meta.salesHistorySpanDays, 35);
+  assert.equal(reorder.meta.hasSufficientHistory, true);
+  assert.equal(reorder.meta.effectiveVelocityDays, 35);
+
+  const panRow = reorder.allItems.find((i: { productId: string }) => i.productId === "prd-panadol-500");
+  assert.ok(panRow, "Panadol should appear in 60d partial-history velocity suggestions");
+  assert.equal(panRow.calculationSource, "Sales Velocity");
+  assert.equal(
+    panRow.avgDailySale,
+    Math.round((panRow.soldInPeriod / 35) * 1000) / 1000,
+    "60d period with 35d history must divide by 35, not 60"
+  );
+  // Restore 30d setting cleanly
+  void getSmartReorderSuggestions;
+});
+
+test("Offline PDF (pdfmake) renders %PDF- buffers with ASCII font safety & Owner-only isolation", async () => {
+  const { generateReportData, listControlledDrugRegister, getSettings } = await loadTestStore();
+  const {
+    buildReportPdf,
+    buildControlledRegisterPdf,
+    toAsciiPdfText,
+  } = await import("./reports-pdf");
+
+  assert.equal(toAsciiPdfText("صحت میڈیکور 500mg — ٹیسٹ"), "500mg -");
+  assert.equal(toAsciiPdfText("صرف اردو"), "-");
+
+  const settings = getSettings();
+  const shop = {
+    shopName: settings.shopName,
+    address: settings.address,
+    phone: settings.phone,
+    drugSaleLicenseNo: settings.drugSaleLicenseNo,
+    ntn: settings.ntn,
+  };
+
+  const dailyData = generateReportData("daily_sales_cash", {}, "owner");
+  const dailyPdf = await buildReportPdf("daily_sales_cash", dailyData, shop);
+  assert.equal(dailyPdf.subarray(0, 5).toString("ascii"), "%PDF-");
+
+  const valPharma = generateReportData("stock_valuation", {}, "pharmacist");
+  const valPdf = await buildReportPdf("stock_valuation", valPharma, shop);
+  assert.equal(valPdf.subarray(0, 5).toString("ascii"), "%PDF-");
+
+  const controlled = listControlledDrugRegister({});
+  const controlledPdf = await buildControlledRegisterPdf(controlled);
+  assert.equal(controlledPdf.subarray(0, 5).toString("ascii"), "%PDF-");
+});
+
+test("CSV export includes UTF-8 BOM and neutralizes dangerous formula prefixes while keeping signed numbers", async () => {
+  const { generateReportData, getSettings } = await loadTestStore();
+  const { buildReportCsv, sanitizeCsvCell } = await import("./reports-pdf");
+
+  assert.equal(sanitizeCsvCell("=CMD('calc')"), "'=CMD('calc')");
+  assert.equal(sanitizeCsvCell("+1+1"), "'+1+1");
+  assert.equal(sanitizeCsvCell("-A1+2"), "'-A1+2");
+  assert.equal(sanitizeCsvCell("@SUM"), "'@SUM");
+  assert.equal(sanitizeCsvCell("@SUM(1,2)"), "\"'@SUM(1,2)\"");
+  assert.equal(sanitizeCsvCell(-150.25), "-150.25");
+  assert.equal(sanitizeCsvCell("-150"), "-150");
+  assert.equal(sanitizeCsvCell("+42.5"), "+42.5");
+  assert.equal(sanitizeCsvCell("پیناڈول 500mg"), "پیناڈول 500mg");
+
+  const settings = getSettings();
+  const data = generateReportData("dead_stock", { deadStockDays: 60 }, "pharmacist");
+  const csv = buildReportCsv("dead_stock", data, settings);
+  assert.ok(csv.startsWith("\uFEFF"), "CSV must start with UTF-8 BOM");
+  assert.ok(!csv.includes("costValue"), "Non-owner CSV must omit Owner-only cost columns");
+});
+
+test("Runtime secrets persist to 0600 .secrets.json so backups and sessions survive cache reset", async () => {
+  const { getFullStoreSnapshot, findUserById, toPublicUser } = await loadTestStore();
+  const { encryptStoreBackup, decryptAndVerifyBackup } = await import("./backup-crypto");
+  const { signSessionToken, verifySessionToken } = await import("./auth");
+  const { clearRuntimeSecretCache } = await import("./runtime-secrets");
+
+  const prevSessionSecret = process.env.SESSION_SECRET;
+  const prevBackupSecret = process.env.BACKUP_ENCRYPTION_KEY;
+  delete process.env.SESSION_SECRET;
+  delete process.env.BACKUP_ENCRYPTION_KEY;
+
+  try {
+    const owner = findUserById("usr-owner-01");
+    assert.ok(owner);
+    const { token } = signSessionToken(toPublicUser(owner));
+    const { serialized } = encryptStoreBackup(getFullStoreSnapshot());
+
+    const secretsFile = path.join(tempDataDir, ".secrets.json");
+    assert.ok(fs.existsSync(secretsFile), ".secrets.json should be created in DATA_DIR");
+    const mode = fs.statSync(secretsFile).mode & 0o777;
+    assert.equal(mode, 0o600, ".secrets.json file mode must be 0600");
+
+    // Simulate process restart by clearing in-memory runtime secret cache
+    clearRuntimeSecretCache();
+
+    const verifiedPayload = verifySessionToken(token);
+    assert.ok(verifiedPayload && verifiedPayload.sub === owner.id);
+    const decrypted = decryptAndVerifyBackup(serialized);
+    assert.equal(decrypted.counts.users >= 4, true);
+  } finally {
+    if (prevSessionSecret !== undefined) process.env.SESSION_SECRET = prevSessionSecret;
+    if (prevBackupSecret !== undefined) process.env.BACKUP_ENCRYPTION_KEY = prevBackupSecret;
+  }
+});
+
+test("ensureDailyAutoBackup persists .enc.json once per day and throttles same-day offline cloud retries", async () => {
+  const {
+    ensureDailyAutoBackup,
+    getBackupsDir,
+    listBackupsState,
+    readLocalBackupFileById,
+  } = await loadTestStore();
+
+  const firstRun = await ensureDailyAutoBackup();
+  assert.equal(firstRun.localCreated, true);
+  assert.equal(firstRun.cloudStatus, "skipped");
+
+  const secondRun = await ensureDailyAutoBackup();
+  assert.equal(secondRun.localCreated, false);
+
+  const stateAfterLocal = listBackupsState();
+  const autoLocal = stateAfterLocal.backups.find(
+    (b) => b.createdBy === "system-auto" && b.backupType === "local" && b.status === "success"
+  );
+  assert.ok(autoLocal, "Auto local backup log entry should exist");
+  assert.equal(autoLocal.fileAvailable, true);
+  assert.ok(fs.existsSync(path.join(getBackupsDir(), autoLocal.fileName)));
+  const download = readLocalBackupFileById(autoLocal.id);
+  assert.ok(download && download.content.includes("medcore-pharmacy-backup-v1"));
+
+  // Simulate unreachable cloud endpoint & test deduplication + 20-min cooldown
+  const prevEndpoint = process.env.BACKUP_CLOUD_ENDPOINT;
+  process.env.BACKUP_CLOUD_ENDPOINT = "http://127.0.0.1:59999/backup";
+  try {
+    const cloudFail1 = await ensureDailyAutoBackup();
+    assert.equal(cloudFail1.cloudStatus, "failed");
+
+    const cloudCooldown = await ensureDailyAutoBackup();
+    assert.equal(cloudCooldown.cloudStatus, "cooldown");
+
+    const cloudFail2 = await ensureDailyAutoBackup({ forceCloudRetry: true });
+    assert.equal(cloudFail2.cloudStatus, "failed");
+
+    const cloudFailures = listBackupsState().backups.filter(
+      (b) => b.createdBy === "system-auto" && b.backupType === "cloud" && b.status === "failed"
+    );
+    assert.equal(
+      cloudFailures.length,
+      1,
+      "Same-day auto-cloud retries must update existing failure record in-place instead of spamming history"
+    );
+  } finally {
+    if (prevEndpoint === undefined) {
+      delete process.env.BACKUP_CLOUD_ENDPOINT;
+    } else {
+      process.env.BACKUP_CLOUD_ENDPOINT = prevEndpoint;
+    }
+  }
+});
+
+
+

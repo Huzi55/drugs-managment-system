@@ -75,7 +75,16 @@ import {
   resolveBatchEffectiveProduct,
   type SaleUnitLevel,
 } from "@/lib/pos";
+import { encryptStoreBackup } from "@/lib/backup-crypto";
+import {
+  getBackupsDir,
+  getDataDir,
+  isWithinBackupsDir,
+  isWithinDataDir,
+} from "@/lib/runtime-secrets";
 import { formatMedicineLabel } from "@/lib/utils";
+
+export { getBackupsDir, getDataDir } from "@/lib/runtime-secrets";
 
 export interface StoreState {
   users: UserRecord[];
@@ -154,12 +163,8 @@ export interface EnrichedBatch extends BatchRecord {
   effectiveAction: ExpiryPlanAction;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), process.env.DATA_DIR || "data");
-const STORE_FILE = path.resolve(DATA_DIR, "pharmacy-store.json");
-
-function isWithinDataDir(targetPath: string): boolean {
-  const resolved = path.resolve(targetPath);
-  return resolved === DATA_DIR || resolved.startsWith(DATA_DIR + path.sep);
+function getStoreFilePath(): string {
+  return path.resolve(getDataDir(), "pharmacy-store.json");
 }
 
 function nowIso(): string {
@@ -312,13 +317,16 @@ function createInitialState(): StoreState {
 }
 
 let memoryStore: StoreState | null = null;
+let memoryStoreDir: string | null = null;
 
 function loadStore(): StoreState {
-  if (memoryStore) return memoryStore;
+  const currentDir = getDataDir();
+  if (memoryStore && memoryStoreDir === currentDir) return memoryStore;
+  const storeFile = getStoreFilePath();
 
   try {
-    if (isWithinDataDir(STORE_FILE) && fs.existsSync(STORE_FILE)) {
-      const raw = fs.readFileSync(STORE_FILE, "utf8");
+    if (isWithinDataDir(storeFile) && fs.existsSync(storeFile)) {
+      const raw = fs.readFileSync(storeFile, "utf8");
       const parsed = JSON.parse(raw) as Partial<StoreState>;
       if (parsed && Array.isArray(parsed.users) && parsed.settings && Array.isArray(parsed.auditLogs)) {
         const needsStep2Backfill =
@@ -470,20 +478,24 @@ function loadStore(): StoreState {
 
   const initial = createInitialState();
   memoryStore = initial;
+  memoryStoreDir = currentDir;
   persistStore(initial);
   return memoryStore;
 }
 
 function persistStore(state: StoreState): void {
+  const dataDir = getDataDir();
+  const storeFile = getStoreFilePath();
   memoryStore = state;
+  memoryStoreDir = dataDir;
   try {
-    if (!isWithinDataDir(STORE_FILE)) return;
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!isWithinDataDir(storeFile)) return;
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
     }
-    const tmpPath = path.resolve(DATA_DIR, `pharmacy-store.${process.pid}.tmp`);
+    const tmpPath = path.resolve(dataDir, `pharmacy-store.${process.pid}.tmp`);
     fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), "utf8");
-    fs.renameSync(tmpPath, STORE_FILE);
+    fs.renameSync(tmpPath, storeFile);
   } catch {
     // In read-only preview containers, in-memory persistence remains active
   }
@@ -554,6 +566,23 @@ export function updateUserStatus(userId: string, isActive: boolean): { previous:
   store.users[idx] = { ...store.users[idx], isActive };
   persistStore(store);
   return { previous, updated: toPublicUser(store.users[idx]) };
+}
+
+export function getUserById(userId: string): PublicUser | null {
+  const user = loadStore().users.find((u) => u.id === userId);
+  return user ? toPublicUser(user) : null;
+}
+
+export function updateUserPassword(userId: string, newPassword: string): PublicUser {
+  const store = loadStore();
+  const idx = store.users.findIndex((u) => u.id === userId);
+  if (idx === -1) throw new Error("USER_NOT_FOUND");
+  store.users[idx] = {
+    ...store.users[idx],
+    passwordHash: bcrypt.hashSync(newPassword, 10),
+  };
+  persistStore(store);
+  return toPublicUser(store.users[idx]);
 }
 
 export function updateUserRole(
@@ -1416,6 +1445,7 @@ export function getOverviewMetrics(): {
   );
 
   const backupAlert = evaluateBackupHealth(store.backups);
+  scheduleDailyAutoBackupCheck();
 
   return {
     totalActiveSkus,
@@ -2183,27 +2213,35 @@ export function createPurchaseReturn(input: {
     }
   }
 
-  store.supplierLedger.push({
-    id: `led-${crypto.randomUUID().slice(0, 8)}`,
-    supplierId: supplier.id,
-    entryDate: createdAt.slice(0, 10),
-    entryType: "purchase_return",
-    refId: returnRecord.id,
-    referenceNo: `${batch.batchNo} (${input.reason})`,
-    debit: 0,
-    credit: creditAmount,
-    paymentMethod: null,
-    notes:
-      input.notes?.trim() ||
-      `Purchase return: ${product.brandName} · ${input.qtySmallestUnit} ${product.baseUnit} (${input.returnSource})`,
-    createdAt,
-  });
+  const isDeferredExpiryCredit = input.reason === "expiry" && creditAmount === 0;
 
-  const newBalance = round2(supplier.currentBalance - creditAmount);
-  store.suppliers[supIdx] = {
-    ...supplier,
-    currentBalance: newBalance,
-  };
+  if (!isDeferredExpiryCredit) {
+    store.supplierLedger.push({
+      id: `led-${crypto.randomUUID().slice(0, 8)}`,
+      supplierId: supplier.id,
+      entryDate: createdAt.slice(0, 10),
+      entryType: "purchase_return",
+      refId: returnRecord.id,
+      referenceNo: `${batch.batchNo} (${input.reason})`,
+      debit: 0,
+      credit: creditAmount,
+      paymentMethod: null,
+      notes:
+        input.notes?.trim() ||
+        `Purchase return: ${product.brandName} · ${input.qtySmallestUnit} ${product.baseUnit} (${input.returnSource})`,
+      createdAt,
+    });
+  }
+
+  const newBalance = isDeferredExpiryCredit
+    ? supplier.currentBalance
+    : round2(supplier.currentBalance - creditAmount);
+  if (!isDeferredExpiryCredit) {
+    store.suppliers[supIdx] = {
+      ...supplier,
+      currentBalance: newBalance,
+    };
+  }
 
   let controlledEntry: ControlledDrugRegisterRecord | null = null;
   if (product.isControlled && input.returnSource === "sellable") {
@@ -2242,14 +2280,16 @@ export function createPurchaseReturn(input: {
       qtyReturned: input.qtySmallestUnit,
       costValue: round2(input.qtySmallestUnit * batch.bonusAdjustedCost),
       sentDate: createdAt.slice(0, 10),
-      status: "credit_received",
-      creditNoteNo: returnRecord.id,
-      creditAmountReceived: creditAmount,
+      status: isDeferredExpiryCredit ? "pending_credit" : "credit_received",
+      creditNoteNo: isDeferredExpiryCredit ? null : returnRecord.id,
+      creditAmountReceived: isDeferredExpiryCredit ? 0 : creditAmount,
       purchaseReturnId: returnRecord.id,
-      ledgerCredited: true,
+      ledgerCredited: !isDeferredExpiryCredit,
       notes:
         input.notes?.trim() ||
-        `Auto-linked from expiry purchase return (${returnRecord.id})`,
+        (isDeferredExpiryCredit
+          ? `Stock dispatched via expiry purchase return (${returnRecord.id}); awaiting credit note`
+          : `Auto-linked from expiry purchase return (${returnRecord.id})`),
       createdBy: input.userId,
       createdAt,
       updatedAt: createdAt,
@@ -3217,6 +3257,12 @@ export function voidSaleBill(input: {
 
   const approver = store.users.find((u) => u.id === input.approvedByUserId);
   const items = store.saleItems.filter((si) => si.saleId === sale.id);
+  const hasReturns =
+    store.saleReturns.some((sr) => sr.originalSaleId === sale.id) ||
+    items.some((si) => si.returnedSmallestQty > 0);
+  if (hasReturns) {
+    throw new Error("CANNOT_VOID_BILL_WITH_RETURNS");
+  }
   const createdAt = nowIso();
 
   let restoredUnits = 0;
@@ -4923,20 +4969,136 @@ export function evaluateBackupHealth(backups: BackupRecord[]): {
   };
 }
 
+const BACKUP_RETENTION_DAYS = 30;
+const AUTO_CLOUD_RETRY_COOLDOWN_MS = 20 * 60 * 1000;
+
+function sanitizeBackupFileName(fileName: string): string {
+  const base = path.basename(String(fileName || "").trim()).replace(/[^A-Za-z0-9._-]/g, "");
+  if (!base || base === "." || base === "..") {
+    throw new Error("INVALID_BACKUP_FILENAME");
+  }
+  return base;
+}
+
+function resolveSafeBackupPath(fileName: string): string {
+  const safeName = sanitizeBackupFileName(fileName);
+  const backupsDir = getBackupsDir();
+  const targetPath = path.resolve(backupsDir, safeName);
+  if (!isWithinBackupsDir(targetPath)) {
+    throw new Error("INVALID_BACKUP_PATH");
+  }
+  return targetPath;
+}
+
+export function isLocalBackupFilePresent(fileName: string): boolean {
+  try {
+    const targetPath = resolveSafeBackupPath(fileName);
+    return fs.existsSync(targetPath) && fs.statSync(targetPath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function writeLocalBackupFile(fileName: string, serialized: string): string | null {
+  try {
+    const safeName = sanitizeBackupFileName(fileName);
+    const backupsDir = getBackupsDir();
+    const targetPath = resolveSafeBackupPath(safeName);
+    if (!fs.existsSync(backupsDir)) {
+      fs.mkdirSync(backupsDir, { recursive: true, mode: 0o700 });
+    }
+    const tmpPath = path.resolve(backupsDir, `${safeName}.${process.pid}.tmp`);
+    if (!isWithinBackupsDir(tmpPath)) {
+      throw new Error("INVALID_BACKUP_PATH");
+    }
+    fs.writeFileSync(tmpPath, serialized, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmpPath, targetPath);
+    return safeName;
+  } catch {
+    return null;
+  }
+}
+
+export function readLocalBackupFileById(backupId: string): {
+  fileName: string;
+  content: string;
+} | null {
+  const store = loadStore();
+  const record = store.backups.find(
+    (b) => b.id === backupId && b.backupType === "local" && b.status === "success"
+  );
+  if (!record) return null;
+
+  try {
+    const targetPath = resolveSafeBackupPath(record.fileName);
+    if (!fs.existsSync(targetPath)) return null;
+    const content = fs.readFileSync(targetPath, "utf8");
+    return {
+      fileName: sanitizeBackupFileName(record.fileName),
+      content,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function removeExpiredBackupFilesOnDisk(expiredLocalFileNames: string[]): void {
+  const backupsDir = getBackupsDir();
+  if (!fs.existsSync(backupsDir)) return;
+
+  for (const name of expiredLocalFileNames) {
+    try {
+      const targetPath = resolveSafeBackupPath(name);
+      if (fs.existsSync(targetPath)) {
+        fs.unlinkSync(targetPath);
+      }
+    } catch {
+      // Ignore unlink issues on read-only containers
+    }
+  }
+
+  // Also clean any orphaned backup files older than 30 days
+  const cutoffMs = Date.now() - BACKUP_RETENTION_DAYS * 86400 * 1000;
+  try {
+    const entries = fs.readdirSync(backupsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".enc.json")) continue;
+      const targetPath = resolveSafeBackupPath(entry.name);
+      const stat = fs.statSync(targetPath);
+      if (stat.mtimeMs < cutoffMs) {
+        fs.unlinkSync(targetPath);
+      }
+    }
+  } catch {
+    // Ignore read/unlink errors
+  }
+}
+
 function pruneBackupsTo30Days(backups: BackupRecord[]): BackupRecord[] {
-  const cutoffMs = Date.now() - 30 * 86400 * 1000;
-  return backups
+  const cutoffMs = Date.now() - BACKUP_RETENTION_DAYS * 86400 * 1000;
+  const expiredLocalFiles: string[] = [];
+  const retained = backups
     .filter((b) => {
       const t = new Date(b.createdAt).getTime();
-      return Number.isFinite(t) && t >= cutoffMs;
+      const keep = Number.isFinite(t) && t >= cutoffMs;
+      if (!keep && b.backupType === "local" && b.fileName) {
+        expiredLocalFiles.push(b.fileName);
+      }
+      return keep;
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  if (expiredLocalFiles.length > 0) {
+    removeExpiredBackupFilesOnDisk(expiredLocalFiles);
+  }
+  return retained;
 }
 
 export function listBackupsState(): {
-  backups: Array<BackupRecord & { createdByName: string }>;
+  backups: Array<BackupRecord & { createdByName: string; fileAvailable: boolean }>;
   health: ReturnType<typeof evaluateBackupHealth>;
 } {
+  scheduleDailyAutoBackupCheck();
   const store = loadStore();
   const pruned = pruneBackupsTo30Days(store.backups);
   if (pruned.length !== store.backups.length) {
@@ -4948,7 +5110,12 @@ export function listBackupsState(): {
       const usr = store.users.find((u) => u.id === b.createdBy);
       return {
         ...b,
-        createdByName: usr?.name || b.createdBy,
+        createdByName:
+          b.createdBy === "system-auto" ? "Auto Scheduler" : usr?.name || b.createdBy,
+        fileAvailable:
+          b.backupType === "local" &&
+          b.status === "success" &&
+          isLocalBackupFilePresent(b.fileName),
       };
     }),
     health: evaluateBackupHealth(pruned),
@@ -4989,6 +5156,261 @@ export function recordBackupLog(input: {
     record,
     health: evaluateBackupHealth(store.backups),
   };
+}
+
+const globalForAutoBackup = globalThis as unknown as {
+  __medcoreAutoBackupLocks?: Map<string, Promise<{ localCreated: boolean; cloudStatus: string }>>;
+  __medcoreCloudRetryAt?: Map<string, number>;
+  __medcoreAutoBackupTimerStarted?: boolean;
+};
+
+function getAutoBackupLocks(): Map<
+  string,
+  Promise<{ localCreated: boolean; cloudStatus: string }>
+> {
+  if (!globalForAutoBackup.__medcoreAutoBackupLocks) {
+    globalForAutoBackup.__medcoreAutoBackupLocks = new Map();
+  }
+  return globalForAutoBackup.__medcoreAutoBackupLocks;
+}
+
+function getCloudRetryMap(): Map<string, number> {
+  if (!globalForAutoBackup.__medcoreCloudRetryAt) {
+    globalForAutoBackup.__medcoreCloudRetryAt = new Map();
+  }
+  return globalForAutoBackup.__medcoreCloudRetryAt;
+}
+
+export function scheduleDailyAutoBackupCheck(): void {
+  if (
+    process.env.NODE_ENV !== "test" &&
+    !process.execArgv.includes("--test") &&
+    !globalForAutoBackup.__medcoreAutoBackupTimerStarted
+  ) {
+    globalForAutoBackup.__medcoreAutoBackupTimerStarted = true;
+    const timer = setInterval(() => {
+      void ensureDailyAutoBackup().catch(() => {});
+    }, 6 * 60 * 60 * 1000);
+    if (typeof timer.unref === "function") {
+      timer.unref();
+    }
+  }
+  void ensureDailyAutoBackup().catch(() => {});
+}
+
+export async function ensureDailyAutoBackup(options?: {
+  forceCloudRetry?: boolean;
+}): Promise<{ localCreated: boolean; cloudStatus: "skipped" | "already_synced" | "cooldown" | "success" | "failed" }> {
+  const dataDir = getDataDir();
+  const locks = getAutoBackupLocks();
+  const existingLock = locks.get(dataDir);
+  if (existingLock) {
+    const res = await existingLock;
+    const needsRetryAfterLock =
+      options?.forceCloudRetry ||
+      (Boolean(process.env.BACKUP_CLOUD_ENDPOINT?.trim()) && res.cloudStatus === "skipped");
+    if (!needsRetryAfterLock) {
+      return res as {
+        localCreated: boolean;
+        cloudStatus: "skipped" | "already_synced" | "cooldown" | "success" | "failed";
+      };
+    }
+  }
+
+  const runPromise = (async (): Promise<{
+    localCreated: boolean;
+    cloudStatus: "skipped" | "already_synced" | "cooldown" | "success" | "failed";
+  }> => {
+    const today = new Date().toISOString().slice(0, 10);
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const store = loadStore();
+
+    let localCreated = false;
+    let cachedSerialized: string | null = null;
+    let cachedSizeBytes = 0;
+    let cachedChecksum = "";
+
+    const hasTodayLocal = store.backups.some(
+      (b) =>
+        b.backupType === "local" &&
+        b.status === "success" &&
+        b.createdAt.slice(0, 10) === today &&
+        isLocalBackupFilePresent(b.fileName)
+    );
+
+    if (!hasTodayLocal) {
+      const snapshot = getFullStoreSnapshot();
+      const encrypted = encryptStoreBackup(snapshot);
+      cachedSerialized = encrypted.serialized;
+      cachedSizeBytes = encrypted.sizeBytes;
+      cachedChecksum = encrypted.checksum;
+
+      const fileName = `medcore-auto-local-${stamp}.enc.json`;
+      const writtenName = writeLocalBackupFile(fileName, encrypted.serialized);
+      if (writtenName) {
+        const logged = recordBackupLog({
+          backupType: "local",
+          fileName: writtenName,
+          sizeBytes: encrypted.sizeBytes,
+          checksum: encrypted.checksum,
+          encrypted: true,
+          status: "success",
+          createdBy: "system-auto",
+        });
+        appendAuditLog({
+          userId: "system-auto",
+          username: "system-auto",
+          role: "admin",
+          action: "AUTO_BACKUP_CREATED",
+          entityType: "backup",
+          entityId: logged.record.id,
+          newValue: {
+            backupType: "local",
+            fileName: writtenName,
+            sizeBytes: encrypted.sizeBytes,
+            checksum: encrypted.checksum,
+          },
+          reason: "Automated daily AES-256-GCM encrypted local backup",
+        });
+        localCreated = true;
+      }
+    }
+
+    const cloudEndpoint = process.env.BACKUP_CLOUD_ENDPOINT?.trim();
+    if (!cloudEndpoint) {
+      return { localCreated, cloudStatus: "skipped" };
+    }
+
+    const refreshedStore = loadStore();
+    const hasTodayCloudSuccess = refreshedStore.backups.some(
+      (b) =>
+        b.backupType === "cloud" &&
+        b.status === "success" &&
+        b.createdAt.slice(0, 10) === today
+    );
+    if (hasTodayCloudSuccess) {
+      return { localCreated, cloudStatus: "already_synced" };
+    }
+
+    const retryMap = getCloudRetryMap();
+    const lastMemAttempt = retryMap.get(dataDir) || 0;
+    const todayAutoCloudFailure = refreshedStore.backups.find(
+      (b) =>
+        b.backupType === "cloud" &&
+        b.status === "failed" &&
+        b.createdBy === "system-auto" &&
+        b.createdAt.slice(0, 10) === today
+    );
+    const lastStoredFailureMs = todayAutoCloudFailure
+      ? new Date(todayAutoCloudFailure.createdAt).getTime()
+      : 0;
+    const lastAttemptMs = Math.max(
+      lastMemAttempt,
+      Number.isFinite(lastStoredFailureMs) ? lastStoredFailureMs : 0
+    );
+
+    if (
+      !options?.forceCloudRetry &&
+      lastAttemptMs > 0 &&
+      Date.now() - lastAttemptMs < AUTO_CLOUD_RETRY_COOLDOWN_MS
+    ) {
+      return { localCreated, cloudStatus: "cooldown" };
+    }
+
+    retryMap.set(dataDir, Date.now());
+    const cloudFileName = `medcore-auto-cloud-${stamp}.enc.json`;
+    if (!cachedSerialized) {
+      const encrypted = encryptStoreBackup(getFullStoreSnapshot());
+      cachedSerialized = encrypted.serialized;
+      cachedSizeBytes = encrypted.sizeBytes;
+      cachedChecksum = encrypted.checksum;
+    }
+
+    try {
+      const parsedUrl = new URL(cloudEndpoint);
+      if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+        throw new Error("Invalid cloud backup endpoint protocol.");
+      }
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (process.env.BACKUP_CLOUD_TOKEN?.trim()) {
+        headers["Authorization"] = `Bearer ${process.env.BACKUP_CLOUD_TOKEN.trim()}`;
+      }
+      const uploadRes = await fetch(parsedUrl.toString(), {
+        method: "POST",
+        headers,
+        body: cachedSerialized,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!uploadRes.ok) {
+        throw new Error(`Cloud endpoint responded with HTTP ${uploadRes.status}`);
+      }
+
+      const logged = recordBackupLog({
+        backupType: "cloud",
+        fileName: cloudFileName,
+        sizeBytes: cachedSizeBytes,
+        checksum: cachedChecksum,
+        encrypted: true,
+        status: "success",
+        createdBy: "system-auto",
+      });
+      appendAuditLog({
+        userId: "system-auto",
+        username: "system-auto",
+        role: "admin",
+        action: "AUTO_CLOUD_BACKUP_SYNCED",
+        entityType: "backup",
+        entityId: logged.record.id,
+        newValue: {
+          backupType: "cloud",
+          fileName: cloudFileName,
+          sizeBytes: cachedSizeBytes,
+          checksum: cachedChecksum,
+        },
+        reason: "Automated daily cloud backup sync succeeded",
+      });
+      return { localCreated, cloudStatus: "success" };
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Automated cloud sync failed.";
+      const latestStore = loadStore();
+      const existingAutoFail = latestStore.backups.find(
+        (b) =>
+          b.backupType === "cloud" &&
+          b.status === "failed" &&
+          b.createdBy === "system-auto" &&
+          b.createdAt.slice(0, 10) === today
+      );
+      if (existingAutoFail) {
+        existingAutoFail.errorMessage = errMsg;
+        existingAutoFail.createdAt = nowIso();
+        existingAutoFail.sizeBytes = cachedSizeBytes;
+        existingAutoFail.checksum = cachedChecksum;
+        latestStore.backups = pruneBackupsTo30Days(latestStore.backups);
+        persistStore(latestStore);
+      } else {
+        recordBackupLog({
+          backupType: "cloud",
+          fileName: cloudFileName,
+          sizeBytes: cachedSizeBytes,
+          checksum: cachedChecksum,
+          encrypted: true,
+          status: "failed",
+          errorMessage: errMsg,
+          createdBy: "system-auto",
+        });
+      }
+      return { localCreated, cloudStatus: "failed" };
+    }
+  })();
+
+  locks.set(dataDir, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    locks.delete(dataDir);
+  }
 }
 
 export function getFullStoreSnapshot(): StoreState {
@@ -5554,7 +5976,7 @@ export function updateExpiryReturnClaim(input: {
       ? store.purchaseReturns.find((pr) => pr.id === prev.purchaseReturnId)
       : undefined;
 
-    if (!prev.ledgerCredited && !prev.purchaseReturnId) {
+    if (!prev.ledgerCredited) {
       const supIdx = store.suppliers.findIndex((s) => s.id === prev.supplierId);
       if (supIdx >= 0) {
         const sup = store.suppliers[supIdx];
@@ -5678,6 +6100,7 @@ export interface SmartReorderSupplierGroup {
 export function getSmartReorderSuggestions(): {
   meta: {
     periodDays: 30 | 60;
+    effectiveVelocityDays: number;
     targetDays: number;
     salesHistorySpanDays: number;
     hasSufficientHistory: boolean;
@@ -5705,6 +6128,9 @@ export function getSmartReorderSuggestions(): {
   const salesHistorySpanDays =
     earliestSaleMs !== null ? Math.max(0, Math.floor((nowMs - earliestSaleMs) / 86400000)) : 0;
   const hasSufficientHistory = earliestSaleMs !== null && salesHistorySpanDays >= 30;
+  const effectiveVelocityDays = hasSufficientHistory
+    ? Math.min(periodDays, Math.max(30, salesHistorySpanDays))
+    : periodDays;
 
   const saleMap = new Map(completedSales.map((s) => [s.id, s]));
   const soldInPeriodByProduct = new Map<string, number>();
@@ -5753,7 +6179,7 @@ export function getSmartReorderSuggestions(): {
     const currentSellableStock = sellableBatches.reduce((sum, b) => sum + b.qtySmallestUnit, 0);
     const pendingPoQty = pendingPoByProduct.get(p.id) ?? 0;
     const soldInPeriod = soldInPeriodByProduct.get(p.id) ?? 0;
-    const avgDailySale = Math.round((soldInPeriod / periodDays) * 1000) / 1000;
+    const avgDailySale = Math.round((soldInPeriod / effectiveVelocityDays) * 1000) / 1000;
 
     // Resolve preferred supplier & latest box rate
     const latestBatch = [...store.batches]
@@ -5850,6 +6276,7 @@ export function getSmartReorderSuggestions(): {
   return {
     meta: {
       periodDays,
+      effectiveVelocityDays,
       targetDays,
       salesHistorySpanDays,
       hasSufficientHistory,

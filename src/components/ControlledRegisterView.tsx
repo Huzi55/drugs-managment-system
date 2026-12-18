@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Download,
+  FileText,
   Lock,
   Plus,
   Printer,
@@ -70,7 +71,7 @@ interface RegisterResponse {
 }
 
 export function ControlledRegisterView() {
-  const { user, apiFetch, t } = useAppSession();
+  const { user, apiFetch, t, can } = useAppSession();
   const [data, setData] = useState<RegisterResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export function ControlledRegisterView() {
   const [correctionPinModalOpen, setCorrectionPinModalOpen] = useState(false);
   const [submittingCorrection, setSubmittingCorrection] = useState(false);
 
-  const hasAccess = Boolean(user && (user.role === "owner" || user.role === "pharmacist"));
+  const hasAccess = Boolean(user && can("pos.controlled_drug_sale"));
 
   const buildQueryString = useCallback(() => {
     const params = new URLSearchParams();
@@ -140,25 +141,27 @@ export function ControlledRegisterView() {
     );
   }
 
-  async function handleExportExcel() {
+  async function handleExport(format: "xlsx" | "pdf" | "csv") {
     setError(null);
     try {
       const qs = buildQueryString();
-      const res = await apiFetch(`/api/controlled-register?format=xlsx${qs ? `&${qs}` : ""}`);
+      const res = await apiFetch(
+        `/api/controlled-register?format=${format}${qs ? `&${qs}` : ""}`
+      );
       if (!res.ok) {
         const json = await res.json();
-        setError(json.error || "Excel export failed.");
+        setError(json.error || `${format.toUpperCase()} export failed.`);
         return;
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `drap-controlled-register-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `drap-controlled-register-${new Date().toISOString().slice(0, 10)}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError("Network error while exporting Excel.");
+      setError(`Network error while exporting ${format.toUpperCase()}.`);
     }
   }
 
@@ -233,7 +236,23 @@ export function ControlledRegisterView() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => void handleExportExcel()}
+            onClick={() => void handleExport("pdf")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <FileText className="h-3.5 w-3.5 text-teal-700" />
+            <span>{t.controlled.exportPdf}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExport("csv")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5 text-teal-700" />
+            <span>{t.controlled.exportCsv}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExport("xlsx")}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5 text-teal-700" />

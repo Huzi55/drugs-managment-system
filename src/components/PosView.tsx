@@ -126,8 +126,12 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const billDiscountInputRef = useRef<HTMLInputElement | null>(null);
+  const cashTenderedInputRef = useRef<HTMLInputElement | null>(null);
+  const splitCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const paymentMethodButtonRefs = useRef<Partial<Record<PaymentMethod, HTMLButtonElement | null>>>({});
 
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [activeCartIndex, setActiveCartIndex] = useState<number>(0);
   const [billDiscount, setBillDiscount] = useState<string>("0");
   const [patientName, setPatientName] = useState("");
   const [patientCnicOrPhone, setPatientCnicOrPhone] = useState("");
@@ -510,11 +514,13 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
             );
             return prev;
           }
+          setActiveCartIndex(existingIdx);
           const next = [...prev];
           next[existingIdx] = { ...existing, qtySold: existing.qtySold + 1 };
           return next;
         }
 
+        setActiveCartIndex(prev.length);
         return [
           ...prev,
           {
@@ -529,6 +535,35 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
       });
     },
     [t.pos.controlledCashierBlocked, user?.role]
+  );
+
+  const resolvedActiveCartIndex =
+    cart.length === 0 ? -1 : Math.min(Math.max(0, activeCartIndex), cart.length - 1);
+
+  const adjustCartLineQty = useCallback(
+    (uid: string, delta: number) => {
+      setError(null);
+      setCart((prev) =>
+        prev.map((line) => {
+          if (line.uid !== uid) return line;
+          const nextQty = Math.max(1, line.qtySold + delta);
+          if (delta > 0) {
+            const prod = productMap.get(line.productId);
+            if (prod) {
+              const multiplier = getSaleUnitMultiplier(prod, line.unitLevel);
+              if (nextQty * multiplier > prod.sellableStock) {
+                setError(
+                  `Rule 1: Insufficient sellable stock for ${prod.brandName} (${prod.packBreakdown} available).`
+                );
+                return line;
+              }
+            }
+          }
+          return { ...line, qtySold: nextQty };
+        })
+      );
+    },
+    [productMap]
   );
 
   function cycleCartLineUnit(uid: string) {
@@ -549,6 +584,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
 
   function clearCart() {
     setCart([]);
+    setActiveCartIndex(0);
     setBillDiscount("0");
     setPatientName("");
     setPatientCnicOrPhone("");
@@ -713,21 +749,93 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
     ]
   );
 
-  // Global keyboard shortcuts (F2, F4, F8, F9, Esc)
+  // Global keyboard-only POS shortcuts (FR-4.2)
   useEffect(() => {
     if (activeTab !== "terminal" || !hasAccess) return;
+    const paymentOrder: PaymentMethod[] = ["cash", "card", "jazzcash", "easypaisa", "bank_raast"];
+
     function onKeyDown(e: KeyboardEvent) {
       if (receiptSale || discountPinModalOpen || voidTargetSale) return;
+      const target = e.target as HTMLElement | null;
+      const isTypingTarget = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+      );
+
       if (e.key === "F2") {
         e.preventDefault();
         searchInputRef.current?.focus();
+      } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && (!isTypingTarget || e.altKey)) {
+        if (cart.length === 0) return;
+        e.preventDefault();
+        setActiveCartIndex((prev) => {
+          const cur = Math.min(Math.max(0, prev), cart.length - 1);
+          return e.key === "ArrowUp" ? Math.max(0, cur - 1) : Math.min(cart.length - 1, cur + 1);
+        });
       } else if (e.key === "F4") {
         e.preventDefault();
-        const last = cart[cart.length - 1];
-        if (last) cycleCartLineUnit(last.uid);
+        const activeLine =
+          resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
+        if (activeLine) cycleCartLineUnit(activeLine.uid);
+      } else if (
+        e.key === "F6" ||
+        ((!isTypingTarget || e.altKey) && (e.key === "-" || e.key === "Subtract"))
+      ) {
+        const activeLine =
+          resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
+        if (!activeLine) return;
+        e.preventDefault();
+        adjustCartLineQty(activeLine.uid, -1);
+      } else if (
+        e.key === "F7" ||
+        ((!isTypingTarget || e.altKey) && (e.key === "+" || e.key === "=" || e.key === "Add"))
+      ) {
+        const activeLine =
+          resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
+        if (!activeLine) return;
+        e.preventDefault();
+        adjustCartLineQty(activeLine.uid, 1);
       } else if (e.key === "F8") {
         e.preventDefault();
         billDiscountInputRef.current?.focus();
+        billDiscountInputRef.current?.select();
+      } else if (e.altKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setSplitMode(false);
+        const curIdx = paymentOrder.indexOf(paymentMethod);
+        const nextMethod = paymentOrder[(curIdx + 1) % paymentOrder.length];
+        setPaymentMethod(nextMethod);
+        window.setTimeout(() => {
+          if (nextMethod === "cash" && cashTenderedInputRef.current) {
+            cashTenderedInputRef.current.focus();
+            cashTenderedInputRef.current.select();
+          } else {
+            paymentMethodButtonRefs.current[nextMethod]?.focus();
+          }
+        }, 0);
+      } else if (e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        setSplitMode((prev) => {
+          const next = !prev;
+          if (next && cartSummary.netTotal > 0) {
+            setSplitPayments([
+              {
+                uid: "p1",
+                method: "cash",
+                amount: String(cartSummary.netTotal),
+                tendered: String(cartSummary.netTotal),
+              },
+              { uid: "p2", method: "jazzcash", amount: "0", tendered: "" },
+            ]);
+          }
+          return next;
+        });
+        window.setTimeout(() => {
+          splitCheckboxRef.current?.focus();
+        }, 0);
       } else if (e.key === "F9") {
         e.preventDefault();
         if (activeShift && cart.length > 0 && !submittingSale) {
@@ -747,8 +855,12 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
     discountPinModalOpen,
     voidTargetSale,
     cart,
+    resolvedActiveCartIndex,
+    paymentMethod,
+    cartSummary.netTotal,
     activeShift,
     submittingSale,
+    adjustCartLineQty,
     executeCheckout,
   ]);
 
@@ -981,12 +1093,8 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                 />
               </div>
 
-              <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-500">
-                <span>F2 Search</span>
-                <span>· F4 Cycle Unit</span>
-                <span>· F8 Discount</span>
-                <span>· F9 Checkout</span>
-                <span>· Esc Clear</span>
+              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500">
+                <span>{t.pos.shortcutHints}</span>
               </div>
 
               {/* Search Results List */}
@@ -1124,19 +1232,35 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {cartSummary.lines.map(
-                        ({
-                          line,
-                          product,
-                          unitPrice,
-                          lineNet,
-                          productBatches,
-                          selectedBatch,
-                          needsFefoSplit,
-                          hasMixedBatchMrps,
-                          exceedsStock,
-                        }) => (
-                          <tr key={line.uid} className="align-top">
-                            <td className="py-2.5 pe-2">
+                        (
+                          {
+                            line,
+                            product,
+                            unitPrice,
+                            lineNet,
+                            productBatches,
+                            selectedBatch,
+                            needsFefoSplit,
+                            hasMixedBatchMrps,
+                            exceedsStock,
+                          },
+                          idx
+                        ) => (
+                          <tr
+                            key={line.uid}
+                            onClick={() => setActiveCartIndex(idx)}
+                            onFocus={() => setActiveCartIndex(idx)}
+                            className={`align-top transition-colors ${
+                              idx === resolvedActiveCartIndex ? "bg-teal-50/70" : ""
+                            }`}
+                          >
+                            <td
+                              className={`py-2.5 pe-2 ${
+                                idx === resolvedActiveCartIndex
+                                  ? "border-s-2 border-teal-700 ps-2"
+                                  : ""
+                              }`}
+                            >
                               <div className="font-semibold text-slate-900">
                                 {formatMedicineLabel(product.brandName, product.strength)}
                               </div>
@@ -1419,6 +1543,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                   </span>
                   <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
                     <input
+                      ref={splitCheckboxRef}
                       type="checkbox"
                       checked={splitMode}
                       onChange={(e) => {
@@ -1455,6 +1580,9 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                       ).map((pm) => (
                         <button
                           key={pm.id}
+                          ref={(el) => {
+                            paymentMethodButtonRefs.current[pm.id] = el;
+                          }}
                           type="button"
                           onClick={() => setPaymentMethod(pm.id)}
                           className={`rounded-md border px-2 py-2 text-[11px] font-semibold transition-colors ${
@@ -1475,6 +1603,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                             {t.pos.cashTendered}
                           </label>
                           <input
+                            ref={cashTenderedInputRef}
                             type="number"
                             min="0"
                             step="1"

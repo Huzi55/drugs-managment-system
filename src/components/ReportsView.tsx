@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Download,
   FileSpreadsheet,
+  FileText,
   Lock,
   Printer,
   RefreshCw,
@@ -17,7 +18,7 @@ interface ReportTabDef {
   key: ReportTypeKey;
   labelEn: string;
   labelUr: string;
-  visible: (role: string) => boolean;
+  visible: (canFn: (key: "reports.profit_cost" | "pos.controlled_drug_sale" | "purchases.manage") => boolean) => boolean;
 }
 
 const REPORT_TABS: ReportTabDef[] = [
@@ -31,7 +32,7 @@ const REPORT_TABS: ReportTabDef[] = [
     key: "profit_margin",
     labelEn: "Profit & Margin",
     labelUr: "منافع اور مارجن",
-    visible: (role) => role === "owner",
+    visible: (canFn) => canFn("reports.profit_cost"),
   },
   {
     key: "expiry_loss",
@@ -55,13 +56,13 @@ const REPORT_TABS: ReportTabDef[] = [
     key: "controlled_register",
     labelEn: "DRAP Controlled Register",
     labelUr: "ڈریپ کنٹرولڈ رجسٹر",
-    visible: (role) => role === "owner" || role === "pharmacist",
+    visible: (canFn) => canFn("pos.controlled_drug_sale"),
   },
   {
     key: "supplier_ledger",
     labelEn: "Supplier Ledger & Dues",
     labelUr: "سپلائر کھاتہ اور واجبات",
-    visible: (role) => role === "owner" || role === "pharmacist",
+    visible: (canFn) => canFn("purchases.manage"),
   },
   {
     key: "discount_return_void",
@@ -85,7 +86,7 @@ const REPORT_TABS: ReportTabDef[] = [
     key: "supplier_purchases",
     labelEn: "Supplier Purchases (P1)",
     labelUr: "سپلائر خریداری",
-    visible: (role) => role === "owner" || role === "pharmacist",
+    visible: (canFn) => canFn("purchases.manage"),
   },
   {
     key: "stock_variance",
@@ -110,7 +111,7 @@ function getMonthStartIso(): string {
 }
 
 export function ReportsView() {
-  const { user, settings, apiFetch, language, t } = useAppSession();
+  const { user, settings, apiFetch, language, t, can } = useAppSession();
   const [activeReport, setActiveReport] = useState<ReportTypeKey>("daily_sales_cash");
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
@@ -127,13 +128,12 @@ export function ReportsView() {
     }
   }, [settings?.deadStockDays]);
 
-  const role = user?.role || "cashier";
-  const isOwner = role === "owner";
-  const canFullExport = role === "owner" || role === "admin";
+  const isOwner = can("reports.profit_cost");
+  const canFullExport = can("system.admin");
 
   const visibleTabs = useMemo(
-    () => REPORT_TABS.filter((tab) => tab.visible(role)),
-    [role]
+    () => REPORT_TABS.filter((tab) => tab.visible(can)),
+    [can]
   );
 
   useEffect(() => {
@@ -143,7 +143,7 @@ export function ReportsView() {
   }, [activeReport, visibleTabs]);
 
   const buildQuery = useCallback(
-    (typeParam: string, format?: "xlsx") => {
+    (typeParam: string, format?: "xlsx" | "pdf" | "csv") => {
       const params = new URLSearchParams();
       params.set("type", typeParam);
       if (fromDate) params.set("from", fromDate);
@@ -183,26 +183,30 @@ export function ReportsView() {
     void loadReport();
   }, [loadReport]);
 
-  async function downloadExcel(typeParam: string, filenamePrefix: string) {
+  async function downloadReportFile(
+    typeParam: string,
+    filenamePrefix: string,
+    format: "xlsx" | "pdf" | "csv"
+  ) {
     setExporting(true);
     setError(null);
     try {
-      const qs = buildQuery(typeParam, "xlsx");
+      const qs = buildQuery(typeParam, format);
       const res = await apiFetch(`/api/reports?${qs}`);
       if (!res.ok) {
         const json = await res.json();
-        setError(json.error || "Excel export failed.");
+        setError(json.error || `${format.toUpperCase()} export failed.`);
         return;
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${filenamePrefix}-${getTodayIso()}.xlsx`;
+      a.download = `${filenamePrefix}-${getTodayIso()}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError("Network error during Excel export.");
+      setError(`Network error during ${format.toUpperCase()} export.`);
     } finally {
       setExporting(false);
     }
@@ -1194,7 +1198,27 @@ export function ReportsView() {
           <button
             type="button"
             disabled={exporting}
-            onClick={() => void downloadExcel(activeReport, `medcore-${activeReport}`)}
+            onClick={() => void downloadReportFile(activeReport, `medcore-${activeReport}`, "pdf")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-50"
+          >
+            <FileText className="h-3.5 w-3.5 text-teal-700" />
+            <span>{t.reportsCenter.exportPdf}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void downloadReportFile(activeReport, `medcore-${activeReport}`, "csv")}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5 text-teal-700" />
+            <span>{t.reportsCenter.exportCsv}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void downloadReportFile(activeReport, `medcore-${activeReport}`, "xlsx")}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5 text-teal-700" />
@@ -1214,7 +1238,9 @@ export function ReportsView() {
             <button
               type="button"
               disabled={exporting}
-              onClick={() => void downloadExcel("full_data_export", "medcore-full-data-export")}
+              onClick={() =>
+                void downloadReportFile("full_data_export", "medcore-full-data-export", "xlsx")
+              }
               className="inline-flex items-center gap-1.5 rounded-md border border-teal-700 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 whitespace-nowrap disabled:opacity-50"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />

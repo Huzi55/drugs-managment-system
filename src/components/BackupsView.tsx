@@ -24,6 +24,7 @@ interface BackupRow {
   errorMessage: string | null;
   createdByName: string;
   createdAt: string;
+  fileAvailable?: boolean;
 }
 
 interface BackupHealth {
@@ -50,7 +51,7 @@ interface RestorePreview {
 }
 
 export function BackupsView() {
-  const { user, apiFetch, t } = useAppSession();
+  const { user, apiFetch, t, can } = useAppSession();
   const [backups, setBackups] = useState<BackupRow[]>([]);
   const [health, setHealth] = useState<BackupHealth | null>(null);
   const [cloudConfigured, setCloudConfigured] = useState(false);
@@ -66,7 +67,7 @@ export function BackupsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const hasAccess = Boolean(user && (user.role === "owner" || user.role === "admin"));
+  const hasAccess = Boolean(user && can("system.admin"));
 
   const loadBackups = useCallback(async () => {
     if (!hasAccess) {
@@ -218,6 +219,27 @@ export function BackupsView() {
       setError("Network error during backup verification/restore.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleDownloadSavedBackup(backupId: string, fileName: string) {
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/backups?download=${encodeURIComponent(backupId)}`);
+      if (!res.ok) {
+        const data = await res.json();
+        setError(data.error || "Failed to download saved backup file.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("Network error while downloading saved backup.");
     }
   }
 
@@ -447,7 +469,8 @@ export function BackupsView() {
                   <th className="py-2 px-3 text-start font-semibold">File & Checksum</th>
                   <th className="py-2 px-3 text-end font-semibold">Size</th>
                   <th className="py-2 px-3 text-start font-semibold">By</th>
-                  <th className="py-2 ps-3 text-start font-semibold">Status</th>
+                  <th className="py-2 px-3 text-start font-semibold">Status</th>
+                  <th className="py-2 ps-3 text-end font-semibold">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -472,12 +495,26 @@ export function BackupsView() {
                       {b.sizeBytes > 0 ? `${(b.sizeBytes / 1024).toFixed(1)} KB` : "—"}
                     </td>
                     <td className="py-2.5 px-3 text-slate-700">{b.createdByName}</td>
-                    <td className="py-2.5 ps-3 font-mono text-[11px] font-semibold">
+                    <td className="py-2.5 px-3 font-mono text-[11px] font-semibold">
                       <span
                         className={b.status === "success" ? "text-emerald-700" : "text-red-700"}
                       >
                         {b.status.toUpperCase()}
                       </span>
+                    </td>
+                    <td className="py-2.5 ps-3 text-end">
+                      {b.backupType === "local" && b.status === "success" && b.fileAvailable ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadSavedBackup(b.id, b.fileName)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Download className="h-3 w-3 text-teal-700" />
+                          <span>{t.backups.downloadFile}</span>
+                        </button>
+                      ) : (
+                        <span className="font-mono text-[11px] text-slate-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

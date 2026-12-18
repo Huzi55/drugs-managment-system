@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   generateReportData,
   getFullDataExportSheets,
+  getSettings,
   listControlledDrugRegister,
   type ReportTypeKey,
 } from "@/db/store";
@@ -12,6 +13,7 @@ import {
   buildFullDataExportWorkbook,
   buildReportWorkbook,
 } from "@/lib/reports-excel";
+import { buildReportCsv, buildReportPdf } from "@/lib/reports-pdf";
 
 const VALID_REPORT_TYPES: ReportTypeKey[] = [
   "daily_sales_cash",
@@ -98,18 +100,57 @@ export async function GET(req: NextRequest) {
 
   try {
     const data = generateReportData(reportType, { from, to, deadStockDays }, role, permissions);
+    const todayStamp = new Date().toISOString().slice(0, 10);
 
     if (format === "xlsx") {
       const buffer =
         reportType === "controlled_register"
           ? await buildControlledRegisterWorkbook(listControlledDrugRegister({ from, to }))
           : await buildReportWorkbook(reportType, data);
-      const filename = `medcore-${reportType}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const filename = `medcore-${reportType}-${todayStamp}.xlsx`;
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+        },
+      });
+    }
+
+    if (format === "pdf") {
+      const settings = getSettings();
+      const buffer = await buildReportPdf(reportType, data, {
+        shopName: settings.shopName,
+        address: settings.address,
+        phone: settings.phone,
+        drugSaleLicenseNo: settings.drugSaleLicenseNo,
+        ntn: settings.ntn,
+      });
+      const filename = `medcore-${reportType}-${todayStamp}.pdf`;
+      return new NextResponse(new Uint8Array(buffer), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+        },
+      });
+    }
+
+    if (format === "csv") {
+      const settings = getSettings();
+      const csvText = buildReportCsv(reportType, data, {
+        shopName: settings.shopName,
+        address: settings.address,
+        phone: settings.phone,
+        drugSaleLicenseNo: settings.drugSaleLicenseNo,
+        ntn: settings.ntn,
+      });
+      const filename = `medcore-${reportType}-${todayStamp}.csv`;
+      return new NextResponse(csvText, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": `attachment; filename="${filename}"`,
         },
       });

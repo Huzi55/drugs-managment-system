@@ -37,6 +37,18 @@ export function UsersPermissionsView() {
   const [confirmPin, setConfirmPin] = useState("");
   const [savingPin, setSavingPin] = useState(false);
 
+  // Inline Role edit state (FR-9.4)
+  const [editingRoleUserId, setEditingRoleUserId] = useState<string | null>(null);
+  const [editRoleValue, setEditRoleValue] = useState<UserRole>("cashier");
+  const [editRoleLicense, setEditRoleLicense] = useState("");
+  const [savingRole, setSavingRole] = useState(false);
+
+  // Inline Password reset state (FR-9.4)
+  const [resetPasswordUser, setResetPasswordUser] = useState<PublicUser | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState("");
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState("");
+  const [savingResetPassword, setSavingResetPassword] = useState(false);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -136,6 +148,78 @@ export function UsersPermissionsView() {
       `${target.username} is now ${data.user.isActive ? t.users.active : t.users.inactive}.`
     );
     await loadData();
+  }
+
+  function startEditRole(target: PublicUser) {
+    setError(null);
+    setNotice(null);
+    setEditingRoleUserId(target.id);
+    setEditRoleValue(target.role);
+    setEditRoleLicense(target.pharmacistLicenseNo || "");
+  }
+
+  async function handleSaveRole(target: PublicUser) {
+    setError(null);
+    setNotice(null);
+    setSavingRole(true);
+    try {
+      const res = await apiFetch("/api/users", {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "update_role",
+          userId: target.id,
+          role: editRoleValue,
+          pharmacistLicenseNo: editRoleValue === "pharmacist" ? editRoleLicense : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update role.");
+        return;
+      }
+      setEditingRoleUserId(null);
+      setNotice(`${t.users.roleUpdated} (${target.username} -> ${t.roles[editRoleValue]})`);
+      await loadData();
+    } catch {
+      setError("Network error updating user role.");
+    } finally {
+      setSavingRole(false);
+    }
+  }
+
+  async function handleResetPasswordSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetPasswordUser) return;
+    setError(null);
+    setNotice(null);
+    if (resetPasswordValue !== resetPasswordConfirm) {
+      setError(t.users.passwordMismatch);
+      return;
+    }
+    setSavingResetPassword(true);
+    try {
+      const res = await apiFetch("/api/users", {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "reset_password",
+          userId: resetPasswordUser.id,
+          newPassword: resetPasswordValue,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to reset password.");
+        return;
+      }
+      setNotice(`${t.users.passwordResetDone} (${resetPasswordUser.username})`);
+      setResetPasswordUser(null);
+      setResetPasswordValue("");
+      setResetPasswordConfirm("");
+    } catch {
+      setError("Network error resetting password.");
+    } finally {
+      setSavingResetPassword(false);
+    }
   }
 
   async function handleUpdateOwnerPin(e: React.FormEvent) {
@@ -331,45 +415,178 @@ export function UsersPermissionsView() {
                   </td>
                 </tr>
               ) : (
-                usersList.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-50">
-                    <td className="py-3 pe-4 font-medium text-slate-900">{u.name}</td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-700">{u.username}</td>
-                    <td className="py-3 px-3 text-xs font-medium text-slate-800">
-                      {t.roles[u.role]}
-                    </td>
-                    <td className="py-3 px-3 font-mono text-xs text-slate-600">
-                      {u.pharmacistLicenseNo || "—"}
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      {u.isActive ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                          <UserCheck className="h-3.5 w-3.5" />
-                          <span>{t.users.active}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700">
-                          <UserX className="h-3.5 w-3.5" />
-                          <span>{t.users.inactive}</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 ps-3 text-end whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={u.id === user?.id}
-                        onClick={() => handleToggleActive(u)}
-                        className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {u.isActive ? t.users.deactivate : t.users.activate}
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                usersList.map((u) => {
+                  const lockedOwnerForNonOwner = u.role === "owner" && user?.role !== "owner";
+                  const isSelf = u.id === user?.id;
+                  const isEditingRole = editingRoleUserId === u.id;
+
+                  return (
+                    <tr key={u.id} className="hover:bg-slate-50">
+                      <td className="py-3 pe-4 font-medium text-slate-900">{u.name}</td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-700">{u.username}</td>
+                      <td className="py-3 px-3 text-xs font-medium text-slate-800">
+                        {isEditingRole ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <select
+                              value={editRoleValue}
+                              onChange={(e) => setEditRoleValue(e.target.value as UserRole)}
+                              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs focus:border-teal-700 focus:outline-none"
+                            >
+                              {ROLES.filter((r) => r !== "owner" || user?.role === "owner").map((r) => (
+                                <option key={r} value={r}>
+                                  {t.roles[r]}
+                                </option>
+                              ))}
+                            </select>
+                            {editRoleValue === "pharmacist" && (
+                              <input
+                                type="text"
+                                value={editRoleLicense}
+                                onChange={(e) => setEditRoleLicense(e.target.value)}
+                                placeholder="PH-PB-XXXXX"
+                                className="w-28 rounded border border-slate-300 px-2 py-1 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              disabled={savingRole}
+                              onClick={() => void handleSaveRole(u)}
+                              className="rounded bg-teal-700 px-2 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                            >
+                              {t.users.saveRole}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRoleUserId(null)}
+                              className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                            >
+                              {t.users.cancel}
+                            </button>
+                          </div>
+                        ) : (
+                          t.roles[u.role]
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-slate-600">
+                        {u.pharmacistLicenseNo || "—"}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {u.isActive ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                            <UserCheck className="h-3.5 w-3.5" />
+                            <span>{t.users.active}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700">
+                            <UserX className="h-3.5 w-3.5" />
+                            <span>{t.users.inactive}</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 ps-3 text-end whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isSelf || lockedOwnerForNonOwner || isEditingRole}
+                            onClick={() => startEditRole(u)}
+                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {t.users.editRole}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={lockedOwnerForNonOwner}
+                            onClick={() => {
+                              setError(null);
+                              setNotice(null);
+                              setResetPasswordUser(u);
+                              setResetPasswordValue("");
+                              setResetPasswordConfirm("");
+                            }}
+                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {t.users.resetPassword}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSelf || lockedOwnerForNonOwner}
+                            onClick={() => handleToggleActive(u)}
+                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            {u.isActive ? t.users.deactivate : t.users.activate}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
+
+        {resetPasswordUser && (
+          <form
+            onSubmit={handleResetPasswordSubmit}
+            className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-900">
+                {t.users.resetPassword}:{" "}
+                <span className="font-mono text-teal-800">{resetPasswordUser.username}</span>{" "}
+                <span className="font-normal text-slate-500">({t.users.passwordHint})</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetPasswordUser(null);
+                  setResetPasswordValue("");
+                  setResetPasswordConfirm("");
+                }}
+                className="text-xs font-medium text-slate-600 hover:underline"
+              >
+                {t.users.cancel}
+              </button>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  {t.users.newPassword}
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={resetPasswordValue}
+                  onChange={(e) => setResetPasswordValue(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  {t.users.confirmPassword}
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={resetPasswordConfirm}
+                  onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  disabled={savingResetPassword}
+                  className="rounded-md bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {t.users.savePassword}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Owner Override PIN Configuration (Owner Only) */}
