@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
     typeof body.patientCnicOrPhone === "string" ? body.patientCnicOrPhone : null;
   const doctorName = typeof body.doctorName === "string" ? body.doctorName : null;
   const prescriptionRef = typeof body.prescriptionRef === "string" ? body.prescriptionRef : null;
+  const customerId = typeof body.customerId === "string" ? body.customerId : null;
   const ownerPin = typeof body.ownerPin === "string" ? body.ownerPin.trim() : "";
   const overrideReason =
     typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
@@ -123,6 +124,7 @@ export async function POST(req: NextRequest) {
       patientCnicOrPhone,
       doctorName,
       prescriptionRef,
+      customerId,
       hasDiscountPinOverride: Boolean(overrideOwner),
     });
 
@@ -139,6 +141,8 @@ export async function POST(req: NextRequest) {
         discountTotal: result.sale.discountTotal,
         effectiveDiscountPct: result.effectiveDiscountPct,
         controlledEntries: result.controlledEntries.length,
+        customerId: result.sale.customerId,
+        loyaltyPointsEarned: result.loyaltyPointsEarned,
       },
       overrideByUserId: overrideOwner?.id ?? null,
       overrideByName: overrideOwner?.name ?? null,

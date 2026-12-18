@@ -3,9 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   Banknote,
+  FolderClock,
   KeyRound,
   Lock,
+  PauseCircle,
+  PlayCircle,
   Plus,
   Printer,
   Receipt,
@@ -14,9 +18,14 @@ import {
   Search,
   ShieldAlert,
   Trash2,
+  UserPlus,
+  Users,
+  X,
 } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { OwnerPinModal } from "@/components/OwnerPinModal";
+import type { PosQuickReorderPayload } from "@/components/CustomersView";
+import type { EnrichedCustomerSummary, EnrichedHeldBill } from "@/db/store";
 import {
   ThermalReceiptModal,
   type EnrichedSaleClient,
@@ -103,9 +112,15 @@ interface PaymentRow {
 
 interface PosViewProps {
   onNavigateShifts?: () => void;
+  pendingReorder?: PosQuickReorderPayload | null;
+  onConsumePendingReorder?: () => void;
 }
 
-export function PosView({ onNavigateShifts }: PosViewProps) {
+export function PosView({
+  onNavigateShifts,
+  pendingReorder,
+  onConsumePendingReorder,
+}: PosViewProps) {
   const { user, settings, can, apiFetch, language, t } = useAppSession();
   const [activeTab, setActiveTab] = useState<"terminal" | "bills">("terminal");
 
@@ -156,6 +171,24 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
   const [voidReasonInput, setVoidReasonInput] = useState("");
   const [voidPinModalOpen, setVoidPinModalOpen] = useState(false);
 
+  // Phase 2 (Part 2): Held Bills (FR-4.13) & Customer Attach/Loyalty (FR-7.1/7.2)
+  const [heldBills, setHeldBills] = useState<EnrichedHeldBill[]>([]);
+  const [holdModalOpen, setHoldModalOpen] = useState(false);
+  const [holdLabelInput, setHoldLabelInput] = useState("");
+  const [holdingBill, setHoldingBill] = useState(false);
+  const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
+  const [resumingBillId, setResumingBillId] = useState<string | null>(null);
+  const [discardConfirmId, setDiscardConfirmId] = useState<string | null>(null);
+  const [resumeWarnings, setResumeWarnings] = useState<string[]>([]);
+
+  const [customers, setCustomers] = useState<EnrichedCustomerSummary[]>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [quickCustName, setQuickCustName] = useState("");
+  const [quickCustPhone, setQuickCustPhone] = useState("");
+  const [creatingQuickCust, setCreatingQuickCust] = useState(false);
+
   const hasAccess = can("pos.billing");
   const canSwitchBatch = user?.role === "owner" || user?.role === "pharmacist";
   const canVoidBill = user?.role === "owner" || user?.role === "pharmacist";
@@ -168,11 +201,13 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
     }
     setLoading(true);
     try {
-      const [prodRes, batchRes, shiftRes, salesRes] = await Promise.all([
+      const [prodRes, batchRes, shiftRes, salesRes, heldRes, custRes] = await Promise.all([
         apiFetch("/api/products"),
         apiFetch("/api/batches"),
         apiFetch("/api/shifts"),
         apiFetch("/api/sales?limit=50"),
+        apiFetch("/api/pos/held-bills"),
+        apiFetch("/api/customers"),
       ]);
       if (prodRes.ok) {
         const pd = await prodRes.json();
@@ -191,6 +226,14 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
         const sald = await salesRes.json();
         setRecentSales(Array.isArray(sald.sales) ? sald.sales : []);
       }
+      if (heldRes.ok) {
+        const hd = await heldRes.json();
+        setHeldBills(Array.isArray(hd.heldBills) ? hd.heldBills : []);
+      }
+      if (custRes.ok) {
+        const cd = await custRes.json();
+        setCustomers(Array.isArray(cd.customers) ? cd.customers : []);
+      }
     } catch {
       setError("Failed to refresh POS inventory and shift state.");
     } finally {
@@ -201,6 +244,35 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
   useEffect(() => {
     void loadPosData();
   }, [loadPosData]);
+
+  // Accept quick reorder payload sent from CustomersView regular meds
+  useEffect(() => {
+    if (!pendingReorder || products.length === 0) return;
+    setSelectedCustomerId(pendingReorder.customerId);
+    setPatientName(pendingReorder.customerName);
+    setPatientCnicOrPhone(pendingReorder.customerPhone);
+    setCart((prev) => {
+      const next = [...prev];
+      for (const reqItem of pendingReorder.items) {
+        const prod = products.find((p) => p.id === reqItem.productId && p.isActive);
+        if (!prod || prod.sellableStock <= 0) continue;
+        const unitLevel: SaleUnitLevel =
+          reqItem.unitLevel === "tablet" && !prod.looseAllowed ? "strip" : reqItem.unitLevel;
+        next.push({
+          uid: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          productId: prod.id,
+          unitLevel,
+          qtySold: Math.max(1, reqItem.qtySold),
+          itemDiscount: 0,
+          preferredBatchId: fefoByProduct[prod.id]?.[0] ?? null,
+        });
+      }
+      return next;
+    });
+    setNotice(`Loaded regular medicines for ${pendingReorder.customerName}.`);
+    setActiveTab("terminal");
+    onConsumePendingReorder?.();
+  }, [pendingReorder, products, fefoByProduct, onConsumePendingReorder]);
 
   // Recover draft cart on power-cut / reload (NFR-6)
   useEffect(() => {
@@ -590,9 +662,184 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
     setPatientCnicOrPhone("");
     setDoctorName("");
     setPrescriptionRef("");
+    setSelectedCustomerId(null);
+    setCustomerSearch("");
     setCashTendered("");
+    setResumeWarnings([]);
     setDraftRecoveredBanner(false);
     if (draftStorageKey) window.localStorage.removeItem(draftStorageKey);
+  }
+
+  async function handleHoldCurrentBill() {
+    if (cartSummary.lines.length === 0) return;
+    setError(null);
+    setNotice(null);
+    setHoldingBill(true);
+    try {
+      const res = await apiFetch("/api/pos/held-bills", {
+        method: "POST",
+        body: JSON.stringify({
+          label: holdLabelInput.trim() || undefined,
+          customerId: selectedCustomerId || null,
+          billDiscount: cartSummary.billDiscountTotal,
+          patientName: patientName.trim() || null,
+          patientCnicOrPhone: patientCnicOrPhone.trim() || null,
+          doctorName: doctorName.trim() || null,
+          prescriptionRef: prescriptionRef.trim() || null,
+          items: cartSummary.lines.map((l) => ({
+            productId: l.product.id,
+            brandName: l.product.brandName,
+            genericFormula: l.product.genericFormula,
+            strength: l.product.strength,
+            baseUnit: l.product.baseUnit,
+            unitLevel: l.line.unitLevel,
+            qty: l.line.qtySold,
+            unitPrice: l.unitPrice,
+            itemDiscount: l.line.itemDiscount,
+            stripSize: l.product.stripSize,
+            boxSize: l.product.boxSize,
+            isControlled: l.product.isControlled,
+            rxRequired: l.product.rxRequired,
+            preferredBatchId: l.line.preferredBatchId,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not hold bill.");
+        return;
+      }
+      setHeldBills(Array.isArray(data.heldBills) ? data.heldBills : []);
+      setHoldModalOpen(false);
+      setHoldLabelInput("");
+      clearCart();
+      setNotice(`${data.heldBill.holdNo}: ${t.heldBills.heldNotice}`);
+    } catch {
+      setError("Network error while holding bill.");
+    } finally {
+      setHoldingBill(false);
+    }
+  }
+
+  async function handleResumeHeldBill(heldId: string) {
+    setError(null);
+    setNotice(null);
+    setResumingBillId(heldId);
+    try {
+      const res = await apiFetch("/api/pos/held-bills", {
+        method: "POST",
+        body: JSON.stringify({ action: "resume", id: heldId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not resume held bill.");
+        return;
+      }
+      const hb = data.heldBill as EnrichedHeldBill;
+      const validatedItems = Array.isArray(data.validatedItems) ? data.validatedItems : [];
+      const warnings = Array.isArray(data.warnings) ? (data.warnings as string[]) : [];
+
+      setCart(
+        validatedItems.map(
+          (item: {
+            productId: string;
+            unitLevel: SaleUnitLevel;
+            qty: number;
+            itemDiscount: number;
+            preferredBatchId?: string | null;
+          }) => ({
+            uid: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            productId: item.productId,
+            unitLevel: item.unitLevel,
+            qtySold: item.qty,
+            itemDiscount: item.itemDiscount || 0,
+            preferredBatchId: item.preferredBatchId || null,
+          })
+        )
+      );
+      setBillDiscount(String(hb.billDiscount || 0));
+      setSelectedCustomerId(hb.customerId || null);
+      setPatientName(hb.patientName || "");
+      setPatientCnicOrPhone(hb.patientCnicOrPhone || "");
+      setDoctorName(hb.doctorName || "");
+      setPrescriptionRef(hb.prescriptionRef || "");
+      setHeldBills(Array.isArray(data.heldBills) ? data.heldBills : []);
+      setResumeWarnings(warnings);
+      setHeldDrawerOpen(false);
+      setActiveTab("terminal");
+      setNotice(
+        warnings.length > 0
+          ? `Resumed ${hb.holdNo} with ${warnings.length} live stock adjustment notice(s).`
+          : `Resumed ${hb.holdNo} (${validatedItems.length} item(s)).`
+      );
+      await loadPosData();
+    } catch {
+      setError("Network error while resuming held bill.");
+    } finally {
+      setResumingBillId(null);
+    }
+  }
+
+  async function handleDiscardHeldBill(heldId: string) {
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/pos/held-bills?id=${encodeURIComponent(heldId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not discard held bill.");
+        return;
+      }
+      setHeldBills(Array.isArray(data.heldBills) ? data.heldBills : []);
+      setDiscardConfirmId(null);
+      setNotice(`Discarded held bill ${data.discarded?.holdNo || ""}.`);
+    } catch {
+      setError("Network error while discarding held bill.");
+    }
+  }
+
+  async function handleQuickCreateCustomer(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setCreatingQuickCust(true);
+    try {
+      const res = await apiFetch("/api/customers", {
+        method: "POST",
+        body: JSON.stringify({
+          name: quickCustName.trim(),
+          phone: quickCustPhone.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not register customer.");
+        return;
+      }
+      const created = data.customer;
+      setCustomers((prev) => [
+        {
+          ...created,
+          normalizedPhone: created.phone.replace(/\D/g, ""),
+          isWalkIn: false,
+          visitsCount: 0,
+          totalSpent: 0,
+          lastVisitAt: null,
+        },
+        ...prev,
+      ]);
+      setSelectedCustomerId(created.id);
+      setPatientName(created.name);
+      setPatientCnicOrPhone(created.phone);
+      setQuickCustName("");
+      setQuickCustPhone("");
+      setQuickCustOpen(false);
+      setNotice(`Attached new customer ${created.name}.`);
+    } catch {
+      setError("Network error while creating customer.");
+    } finally {
+      setCreatingQuickCust(false);
+    }
   }
 
   function buildPaymentPayload(): Array<{
@@ -695,6 +942,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
             patientCnicOrPhone: patientCnicOrPhone.trim() || null,
             doctorName: doctorName.trim() || null,
             prescriptionRef: prescriptionRef.trim() || null,
+            customerId: selectedCustomerId || null,
             ownerPin: ownerPin || undefined,
             overrideReason: overrideReason || undefined,
           }),
@@ -710,10 +958,13 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
 
         const completedSale: EnrichedSaleClient = data.sale;
         const usedCash = completedSale.payments.some((p) => p.method === "cash" && p.amount > 0);
+        const ptsEarned = Number(data.loyaltyPointsEarned || 0);
         setNotice(
           `${completedSale.billNo} completed (${formatPKR(completedSale.netTotal, {
             locale: language,
-          })}).${usedCash ? ` ${t.pos.drawerOpenedNotice}` : ""}`
+          })}).${ptsEarned > 0 ? ` +${ptsEarned} loyalty pt(s).` : ""}${
+            usedCash ? ` ${t.pos.drawerOpenedNotice}` : ""
+          }`
         );
         setReceiptSale(completedSale);
         clearCart();
@@ -739,6 +990,7 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
       patientName,
       paymentMethod,
       prescriptionRef,
+      selectedCustomerId,
       splitMode,
       splitPayments,
       cashTendered,
@@ -780,18 +1032,24 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
         const activeLine =
           resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
         if (activeLine) cycleCartLineUnit(activeLine.uid);
-      } else if (
-        e.key === "F6" ||
-        ((!isTypingTarget || e.altKey) && (e.key === "-" || e.key === "Subtract"))
-      ) {
+      } else if (e.key === "F6") {
+        e.preventDefault();
+        if (cart.length > 0 && !holdModalOpen && !heldDrawerOpen) {
+          setHoldLabelInput(patientName || "");
+          setHoldModalOpen(true);
+        }
+      } else if (e.key === "F7") {
+        e.preventDefault();
+        setHeldDrawerOpen((prev) => !prev);
+      } else if ((!isTypingTarget || e.altKey) && (e.key === "-" || e.key === "Subtract")) {
         const activeLine =
           resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
         if (!activeLine) return;
         e.preventDefault();
         adjustCartLineQty(activeLine.uid, -1);
       } else if (
-        e.key === "F7" ||
-        ((!isTypingTarget || e.altKey) && (e.key === "+" || e.key === "=" || e.key === "Add"))
+        (!isTypingTarget || e.altKey) &&
+        (e.key === "+" || e.key === "=" || e.key === "Add")
       ) {
         const activeLine =
           resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
@@ -862,6 +1120,9 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
     submittingSale,
     adjustCartLineQty,
     executeCheckout,
+    holdModalOpen,
+    heldDrawerOpen,
+    patientName,
   ]);
 
   if (!user || !settings) return null;
@@ -977,6 +1238,17 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
           </div>
           <button
             type="button"
+            onClick={() => setHeldDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap"
+          >
+            <FolderClock className="h-3.5 w-3.5" />
+            <span>
+              {t.heldBills.heldDrawerBtn}
+              {heldBills.length > 0 ? ` (${heldBills.length})` : ""}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => void loadPosData()}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
@@ -1055,6 +1327,25 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
       {notice && (
         <div className="no-print rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
           {notice}
+        </div>
+      )}
+      {resumeWarnings.length > 0 && (
+        <div className="no-print rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <div className="flex items-center justify-between gap-2 font-semibold">
+            <span>{t.heldBills.warningsTitle}</span>
+            <button
+              type="button"
+              onClick={() => setResumeWarnings([])}
+              className="text-amber-800 underline"
+            >
+              Dismiss
+            </button>
+          </div>
+          <ul className="mt-1 list-disc ps-5 space-y-0.5">
+            {resumeWarnings.map((w, idx) => (
+              <li key={idx}>{w}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -1203,13 +1494,26 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                   {t.pos.cartTitle} ({cartSummary.lines.length})
                 </h2>
                 {cart.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={clearCart}
-                    className="text-xs font-medium text-red-700 hover:underline"
-                  >
-                    {t.pos.clearCart}
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHoldLabelInput(patientName || "");
+                        setHoldModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      <PauseCircle className="h-3.5 w-3.5" />
+                      <span>{t.heldBills.holdBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearCart}
+                      className="text-xs font-medium text-red-700 hover:underline"
+                    >
+                      {t.pos.clearCart}
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -1472,6 +1776,129 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
                 )}
               </div>
             )}
+
+            {/* Optional Customer Phone Lookup & Loyalty */}
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  <Users className="h-3.5 w-3.5 text-teal-700" />
+                  <span>{t.customers.attachLabel}</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  {selectedCustomerId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomerId(null);
+                        setCustomerSearch("");
+                      }}
+                      className="text-[11px] font-medium text-slate-500 hover:text-slate-800 underline"
+                    >
+                      {t.customers.clearCustomer}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setQuickCustOpen((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <UserPlus className="h-3 w-3" />
+                    <span>{t.customers.quickAddBtn}</span>
+                  </button>
+                </div>
+              </div>
+
+              {selectedCustomerId ? (() => {
+                const selected = customers.find((c) => c.id === selectedCustomerId);
+                return selected ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-teal-950 truncate">{selected.name}</div>
+                      <div className="font-mono text-[11px] text-teal-800">{selected.phone}</div>
+                    </div>
+                    <div className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-mono text-[11px] font-bold text-teal-900 shrink-0">
+                      <Award className="h-3 w-3 text-teal-700" />
+                      <span>{selected.loyaltyPoints} pts</span>
+                    </div>
+                  </div>
+                ) : null;
+              })() : (
+                <div className="mt-2 space-y-1.5">
+                  <input
+                    type="text"
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    placeholder="Phone or name (Walk-in default)..."
+                    className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-700 focus:outline-none"
+                  />
+                  {customerSearch.trim().length > 0 && (
+                    <div className="max-h-32 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-slate-50">
+                      {customers
+                        .filter((c) => {
+                          if (c.isWalkIn) return false;
+                          const q = customerSearch.trim().toLowerCase();
+                          const qDigits = q.replace(/\D/g, "");
+                          return (
+                            c.name.toLowerCase().includes(q) ||
+                            c.phone.toLowerCase().includes(q) ||
+                            (qDigits.length >= 3 && c.normalizedPhone.includes(qDigits))
+                          );
+                        })
+                        .slice(0, 6)
+                        .map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomerId(c.id);
+                              setPatientName((prev) => prev || c.name);
+                              setPatientCnicOrPhone((prev) => prev || c.phone);
+                              setCustomerSearch("");
+                            }}
+                            className="flex w-full items-center justify-between px-2.5 py-1.5 text-start text-xs hover:bg-teal-50"
+                          >
+                            <span className="font-medium text-slate-900 truncate">{c.name}</span>
+                            <span className="font-mono text-[11px] text-slate-500">
+                              {c.phone} · {c.loyaltyPoints}pt
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {quickCustOpen && (
+                <form
+                  onSubmit={handleQuickCreateCustomer}
+                  className="mt-2.5 grid grid-cols-1 gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={quickCustName}
+                    onChange={(e) => setQuickCustName(e.target.value)}
+                    placeholder="Patient name"
+                    className="rounded border border-slate-300 px-2 py-1 text-xs focus:border-teal-700 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={quickCustPhone}
+                    onChange={(e) => setQuickCustPhone(e.target.value)}
+                    placeholder="0300-1234567"
+                    className="rounded border border-slate-300 px-2 py-1 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={creatingQuickCust}
+                    className="sm:col-span-2 rounded bg-teal-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    {creatingQuickCust ? "Saving..." : "Register & Attach"}
+                  </button>
+                </form>
+              )}
+            </div>
 
             {/* Bill Summary & Discount */}
             <div className="rounded-lg border border-slate-200 bg-white p-5">
@@ -1888,6 +2315,177 @@ export function PosView({ onNavigateShifts }: PosViewProps) {
           return handleConfirmVoid(voidTargetSale, combinedReason, pin);
         }}
       />
+
+      {/* Hold Bill Modal (F6) */}
+      {holdModalOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <PauseCircle className="h-4 w-4 text-amber-600" />
+                <span>{t.heldBills.holdBtn}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHoldModalOpen(false)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Saves {cartSummary.lines.length} line(s) (
+              {formatPKR(cartSummary.netTotal, { locale: language })}) without deducting stock.
+            </p>
+            <input
+              type="text"
+              autoFocus
+              value={holdLabelInput}
+              onChange={(e) => setHoldLabelInput(e.target.value)}
+              placeholder={t.heldBills.labelPlaceholder}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleHoldCurrentBill();
+                }
+              }}
+              className="mt-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setHoldModalOpen(false)}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {t.users.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={holdingBill}
+                onClick={() => void handleHoldCurrentBill()}
+                className="rounded-md bg-amber-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {holdingBill ? "Saving..." : t.heldBills.confirmHoldBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Held Bills Queue Drawer / Modal (F7) */}
+      {heldDrawerOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 flex justify-end bg-slate-900/50"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <FolderClock className="h-4 w-4 text-amber-600" />
+                <span>
+                  {t.heldBills.modalTitle} ({heldBills.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setHeldDrawerOpen(false);
+                  setDiscardConfirmId(null);
+                }}
+                className="rounded p-1 text-slate-500 hover:bg-slate-100"
+                aria-label="Close held bills drawer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {heldBills.length === 0 ? (
+                <p className="py-12 text-center text-xs text-slate-500">{t.heldBills.empty}</p>
+              ) : (
+                heldBills.map((hb) => (
+                  <div
+                    key={hb.id}
+                    className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-teal-800">
+                            {hb.holdNo}
+                          </span>
+                          <span className="truncate text-xs font-semibold text-slate-900">
+                            {hb.label}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {hb.items.length} line(s) · By {hb.heldByName} ·{" "}
+                          {hb.createdAt.slice(11, 16)}
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatPKR(hb.estimatedTotal, { locale: language })}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-slate-600">
+                      {hb.items.map((i) => `${i.brandName} ×${i.qty} ${i.unitLevel}`).join(", ")}
+                    </div>
+
+                    {discardConfirmId === hb.id ? (
+                      <div className="rounded border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-800">
+                        <p>{t.heldBills.discardConfirm}</p>
+                        <div className="mt-2 flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDiscardConfirmId(null)}
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700"
+                          >
+                            {t.users.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDiscardHeldBill(hb.id)}
+                            className="rounded bg-red-700 px-2.5 py-1 font-semibold text-white hover:bg-red-800"
+                          >
+                            Confirm Discard
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setDiscardConfirmId(hb.id)}
+                          className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                        >
+                          {t.heldBills.discardBtn}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resumingBillId === hb.id}
+                          onClick={() => void handleResumeHeldBill(hb.id)}
+                          className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" />
+                          <span>
+                            {resumingBillId === hb.id ? "Checking..." : t.heldBills.resumeBtn}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Thermal Receipt Modal */}
       <ThermalReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />

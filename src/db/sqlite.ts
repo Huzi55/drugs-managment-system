@@ -111,6 +111,10 @@ CREATE TABLE IF NOT EXISTS settings (
   reorder_sales_period_days INTEGER NOT NULL DEFAULT 30,
   reorder_target_stock_days INTEGER NOT NULL DEFAULT 15,
   dead_stock_days INTEGER NOT NULL DEFAULT 60,
+  whatsapp_enabled INTEGER NOT NULL DEFAULT 0,
+  whatsapp_owner_number TEXT,
+  whatsapp_report_time TEXT NOT NULL DEFAULT '23:00',
+  loyalty_points_per_100_pkr INTEGER NOT NULL DEFAULT 1,
   updated_at TEXT NOT NULL
 );
 
@@ -293,7 +297,10 @@ CREATE TABLE IF NOT EXISTS customers (
   phone TEXT NOT NULL,
   credit_limit REAL NOT NULL DEFAULT 0,
   credit_balance REAL NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  loyalty_points INTEGER NOT NULL DEFAULT 0,
+  regular_meds_notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sales (
@@ -481,10 +488,94 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
   avg_daily_sale_snapshot REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_po_items_po_id ON purchase_order_items(purchase_order_id);
+
+CREATE TABLE IF NOT EXISTS held_bills (
+  id TEXT PRIMARY KEY NOT NULL,
+  hold_no TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  customer_id TEXT REFERENCES customers(id),
+  cart_json TEXT NOT NULL,
+  bill_discount REAL NOT NULL DEFAULT 0,
+  patient_name TEXT,
+  patient_cnic_or_phone TEXT,
+  doctor_name TEXT,
+  prescription_ref TEXT,
+  held_by_user_id TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_held_bills_created_at ON held_bills(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS whatsapp_report_logs (
+  id TEXT PRIMARY KEY NOT NULL,
+  report_date TEXT NOT NULL,
+  recipient_number TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  payload_summary TEXT NOT NULL,
+  provider_message_id TEXT,
+  error_message TEXT,
+  attempts INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_report_date ON whatsapp_report_logs(report_date DESC);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_created_at ON whatsapp_report_logs(created_at DESC);
 `;
+
+function ensureAdditiveColumns(sqlite: Database.Database): void {
+  const settingsCols = new Set(
+    (sqlite.pragma("table_info(settings)") as Array<{ name: string }>).map((c) => c.name)
+  );
+  const settingsMigrations: Array<{ col: string; sql: string }> = [
+    {
+      col: "whatsapp_enabled",
+      sql: "ALTER TABLE settings ADD COLUMN whatsapp_enabled INTEGER NOT NULL DEFAULT 0",
+    },
+    {
+      col: "whatsapp_owner_number",
+      sql: "ALTER TABLE settings ADD COLUMN whatsapp_owner_number TEXT",
+    },
+    {
+      col: "whatsapp_report_time",
+      sql: "ALTER TABLE settings ADD COLUMN whatsapp_report_time TEXT NOT NULL DEFAULT '23:00'",
+    },
+    {
+      col: "loyalty_points_per_100_pkr",
+      sql: "ALTER TABLE settings ADD COLUMN loyalty_points_per_100_pkr INTEGER NOT NULL DEFAULT 1",
+    },
+  ];
+  for (const m of settingsMigrations) {
+    if (!settingsCols.has(m.col)) {
+      sqlite.exec(m.sql);
+    }
+  }
+
+  const customerCols = new Set(
+    (sqlite.pragma("table_info(customers)") as Array<{ name: string }>).map((c) => c.name)
+  );
+  const customerMigrations: Array<{ col: string; sql: string }> = [
+    {
+      col: "loyalty_points",
+      sql: "ALTER TABLE customers ADD COLUMN loyalty_points INTEGER NOT NULL DEFAULT 0",
+    },
+    {
+      col: "regular_meds_notes",
+      sql: "ALTER TABLE customers ADD COLUMN regular_meds_notes TEXT",
+    },
+    {
+      col: "updated_at",
+      sql: "ALTER TABLE customers ADD COLUMN updated_at TEXT",
+    },
+  ];
+  for (const m of customerMigrations) {
+    if (!customerCols.has(m.col)) {
+      sqlite.exec(m.sql);
+    }
+  }
+}
 
 function ensureSchemaCreated(sqlite: Database.Database): void {
   sqlite.exec(DDL_SQL);
+  ensureAdditiveColumns(sqlite);
 }
 
 export function closeSqliteConnection(): void {

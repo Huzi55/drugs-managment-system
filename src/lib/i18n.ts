@@ -18,10 +18,12 @@ export interface TranslationDictionary {
     suppliers: string;
     purchases: string;
     pos: string;
+    customers: string;
     returns: string;
     controlled: string;
     shifts: string;
     reports: string;
+    ownerSummary: string;
     backups: string;
     plannedLabel: string;
   };
@@ -508,6 +510,72 @@ export interface TranslationDictionary {
     downloadFile: string;
     accessBlockedNotice: string;
   };
+  heldBills: {
+    holdBtn: string;
+    heldDrawerBtn: string;
+    modalTitle: string;
+    empty: string;
+    labelPlaceholder: string;
+    confirmHoldBtn: string;
+    resumeBtn: string;
+    discardBtn: string;
+    discardConfirm: string;
+    warningsTitle: string;
+    heldNotice: string;
+  };
+  customers: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    addBtn: string;
+    nameLabel: string;
+    phoneLabel: string;
+    notesLabel: string;
+    saveBtn: string;
+    cancelBtn: string;
+    loyaltyPoints: string;
+    visits: string;
+    totalSpent: string;
+    regularMedsTitle: string;
+    noRegularMeds: string;
+    sendToPos: string;
+    historyTitle: string;
+    noHistory: string;
+    editNotesTitle: string;
+    saveNotesBtn: string;
+    walkInBadge: string;
+    chronicBadge: string;
+    attachLabel: string;
+    quickAddBtn: string;
+    clearCustomer: string;
+  };
+  ownerSummary: {
+    title: string;
+    subtitle: string;
+    readOnlyBadge: string;
+    netSales: string;
+    grossProfit: string;
+    margin: string;
+    bills: string;
+    discounts: string;
+    paymentsTitle: string;
+    cashVariance: string;
+    returnsVoidsTitle: string;
+    returns: string;
+    voids: string;
+    alertsTitle: string;
+    nearExpiry: string;
+    expired: string;
+    lowStock: string;
+    overduePayables: string;
+    duePayables: string;
+    whatsappTitle: string;
+    sendNowBtn: string;
+    sendingBtn: string;
+    configuredNote: string;
+    notConfiguredNote: string;
+    accessDenied: string;
+  };
 }
 
 export const translations: Record<AppLanguage, TranslationDictionary> = {
@@ -525,10 +593,12 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       suppliers: "Suppliers & Ledger",
       purchases: "Purchases / GRN",
       pos: "POS / Billing",
+      customers: "Customers & Loyalty",
       returns: "Sale Returns",
       controlled: "Controlled Register",
       shifts: "Shifts & Cash",
       reports: "Reports Center",
+      ownerSummary: "Owner Day-End",
       backups: "Backup & Restore",
       plannedLabel: "Upcoming",
     },
@@ -880,7 +950,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       quickOpenShift: "Quick Open Shift",
       searchPlaceholder: "Scan barcode or search brand, generic, Urdu/Roman (F2)...",
       shortcutHints:
-        "F2 Search · ↑/↓ Row · F4 Unit · +/− (F6/F7) Qty · F8 Discount · Alt+P Payment · Alt+S Split · F9 Checkout · Esc Clear",
+        "F2 Search · ↑/↓ Row · F4 Unit · +/− Qty · F6 Hold · F7 Held Bills · F8 Discount · Alt+P Payment · Alt+S Split · F9 Checkout · Esc Clear",
       addBtn: "Add",
       outOfStock: "Out of stock",
       substitutesHeading: "Available Substitutes (Same Generic + Strength)",
@@ -1016,6 +1086,72 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       downloadFile: "Download",
       accessBlockedNotice: "Backup and restore controls are restricted to Owner and System Admin roles.",
     },
+    heldBills: {
+      holdBtn: "Hold Bill (F6)",
+      heldDrawerBtn: "Held Bills (F7)",
+      modalTitle: "Held Bills Queue",
+      empty: "No bills currently on hold.",
+      labelPlaceholder: "Patient name or counter note (optional)",
+      confirmHoldBtn: "Save & Hold Bill",
+      resumeBtn: "Resume",
+      discardBtn: "Discard",
+      discardConfirm: "Discard this held bill permanently? This will be recorded in the audit log.",
+      warningsTitle: "Live stock re-validation notices:",
+      heldNotice: "Bill held without deducting stock.",
+    },
+    customers: {
+      title: "Customers & Regular Medicines",
+      subtitle: "Normalized phone lookup, chronic refills, purchase history, and loyalty points.",
+      searchPlaceholder: "Search by name or phone (e.g. 03001234567 or +92 300...)",
+      addBtn: "New Customer",
+      nameLabel: "Customer / Patient Name",
+      phoneLabel: "Mobile Phone",
+      notesLabel: "Regular Meds / Chronic Notes",
+      saveBtn: "Save Customer",
+      cancelBtn: "Cancel",
+      loyaltyPoints: "Loyalty Points",
+      visits: "Visits",
+      totalSpent: "Total Spent",
+      regularMedsTitle: "Regular & Repeat Medicines",
+      noRegularMeds: "No repeat medicines yet. Completed bills automatically appear here.",
+      sendToPos: "Send to POS",
+      historyTitle: "Purchase History",
+      noHistory: "No completed bills linked to this customer yet.",
+      editNotesTitle: "Editable Regular Meds Notes",
+      saveNotesBtn: "Save Notes",
+      walkInBadge: "Walk-in",
+      chronicBadge: "Regular/Chronic",
+      attachLabel: "Customer (optional — Walk-in default)",
+      quickAddBtn: "Quick Add",
+      clearCustomer: "Use Walk-in",
+    },
+    ownerSummary: {
+      title: "Owner Day-End Summary",
+      subtitle: "Mobile-first read-only snapshot of daily sales, profit, alerts, and WhatsApp delivery.",
+      readOnlyBadge: "Owner Read-Only",
+      netSales: "Net Sales",
+      grossProfit: "Gross Profit",
+      margin: "Margin",
+      bills: "Bills",
+      discounts: "Discounts",
+      paymentsTitle: "Payment Breakdown",
+      cashVariance: "Shift Cash Variance",
+      returnsVoidsTitle: "Returns & Voids",
+      returns: "Returns",
+      voids: "Voids",
+      alertsTitle: "Stock & Payables Alerts",
+      nearExpiry: "Near-Expiry Batches",
+      expired: "Expired Batches",
+      lowStock: "Low Stock Items",
+      overduePayables: "Overdue Supplier Payables",
+      duePayables: "Due Soon Payables",
+      whatsappTitle: "Daily WhatsApp Cloud Report",
+      sendNowBtn: "Send Report Now",
+      sendingBtn: "Sending...",
+      configuredNote: "WhatsApp Cloud API credentials detected on server.",
+      notConfiguredNote: "Set WHATSAPP_CLOUD_TOKEN and WHATSAPP_PHONE_NUMBER_ID in server environment to enable live sending.",
+      accessDenied: "This day-end profit summary is strictly restricted to the Owner role.",
+    },
   },
   ur: {
     appTitle: "میڈ کور فارمیسی",
@@ -1031,10 +1167,12 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       suppliers: "سپلائرز اور کھاتہ",
       purchases: "خریداری / جی آر این",
       pos: "پوس / بلنگ",
+      customers: "کسٹمرز اور لائلٹی",
       returns: "سیلز ریٹرن",
       controlled: "کنٹرولڈ ڈرگ رجسٹر",
       shifts: "شفٹ اور کیش",
       reports: "رپورٹس سینٹر",
+      ownerSummary: "مالک کا روزانہ خلاصہ",
       backups: "بیک اپ اور بحالی",
       plannedLabel: "آئندہ",
     },
@@ -1386,7 +1524,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       quickOpenShift: "فوری شفٹ کھولیں",
       searchPlaceholder: "بارکوڈ اسکین کریں یا دوا، فارمولا، اردو/رومن لکھیں (F2)...",
       shortcutHints:
-        "F2 تلاش · ↑/↓ قطار · F4 یونٹ · +/− (F6/F7) مقدار · F8 ڈسکاؤنٹ · Alt+P ادائیگی · Alt+S اسپلٹ · F9 بل مکمل · Esc صاف",
+        "F2 تلاش · ↑/↓ قطار · F4 یونٹ · +/− مقدار · F6 ہولڈ · F7 ہولڈ بل · F8 ڈسکاؤنٹ · Alt+P ادائیگی · Alt+S اسپلٹ · F9 بل مکمل · Esc صاف",
       addBtn: "شامل کریں",
       outOfStock: "اسٹاک ختم",
       substitutesHeading: "دستیاب متبادل ادویات (یکساں فارمولا اور طاقت)",
@@ -1521,6 +1659,72 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       noHistory: "گزشتہ 30 دن میں کوئی بیک اپ ریکارڈ نہیں ہے۔",
       downloadFile: "ڈاؤن لوڈ",
       accessBlockedNotice: "بیک اپ اور بحالی صرف مالک اور سسٹم ایڈمن کے لیے ہے۔",
+    },
+    heldBills: {
+      holdBtn: "بل ہولڈ (F6)",
+      heldDrawerBtn: "ہولڈ بل (F7)",
+      modalTitle: "ہولڈ شدہ بل",
+      empty: "اس وقت کوئی بل ہولڈ نہیں ہے۔",
+      labelPlaceholder: "مریض کا نام یا کاؤنٹر نوٹ (اختیاری)",
+      confirmHoldBtn: "بل ہولڈ کریں",
+      resumeBtn: "بحال کریں",
+      discardBtn: "ختم کریں",
+      discardConfirm: "کیا یہ ہولڈ شدہ بل مستقل ختم کرنا ہے؟ یہ آڈٹ لاگ میں درج ہوگا۔",
+      warningsTitle: "لائیو اسٹاک چیک نوٹس:",
+      heldNotice: "بل اسٹاک کٹوتی کے بغیر ہولڈ کر دیا گیا۔",
+    },
+    customers: {
+      title: "کسٹمرز اور مستقل دوائیں",
+      subtitle: "فون نمبر سے تلاش، شوگر/بلڈ پریشر کی دوائیں، خریداری تاریخ اور لائلٹی پوائنٹس۔",
+      searchPlaceholder: "نام یا فون سے تلاش کریں (مثلاً 03001234567)",
+      addBtn: "نیا کسٹمر",
+      nameLabel: "کسٹمر / مریض کا نام",
+      phoneLabel: "موبائل فون",
+      notesLabel: "مستقل دواؤں کے نوٹس",
+      saveBtn: "محفوظ کریں",
+      cancelBtn: "منسوخ",
+      loyaltyPoints: "لائلٹی پوائنٹس",
+      visits: "بلز",
+      totalSpent: "کل خریداری",
+      regularMedsTitle: "مستقل اور بار بار لی گئی دوائیں",
+      noRegularMeds: "ابھی کوئی مستقل دوائیں نہیں۔ مکمل بلز خودکار ظاہر ہوں گے۔",
+      sendToPos: "پوس میں بھیجیں",
+      historyTitle: "خریداری کی تاریخ",
+      noHistory: "ابھی کوئی بل منسلک نہیں ہے۔",
+      editNotesTitle: "مستقل دواؤں کے نوٹس",
+      saveNotesBtn: "نوٹس محفوظ کریں",
+      walkInBadge: "واک ان",
+      chronicBadge: "مستقل/دائمی",
+      attachLabel: "کسٹمر (اختیاری — عام واک ان)",
+      quickAddBtn: "نیا شامل",
+      clearCustomer: "واک ان",
+    },
+    ownerSummary: {
+      title: "مالک کا روزانہ خلاصہ",
+      subtitle: "موبائل فرینڈلی ریڈ اونلی رپورٹ: فروخت، منافع، الرٹس اور واٹس ایپ سٹیٹس۔",
+      readOnlyBadge: "صرف مالک کے لیے",
+      netSales: "خالص فروخت",
+      grossProfit: "مجموعی منافع",
+      margin: "مارجن",
+      bills: "بلز",
+      discounts: "ڈسکاؤنٹ",
+      paymentsTitle: "ادائیگی کی تفصیل",
+      cashVariance: "شفٹ کیش فرق",
+      returnsVoidsTitle: "واپسی اور کینسل بل",
+      returns: "واپسی",
+      voids: "کینسل",
+      alertsTitle: "اسٹاک اور سپلائر الرٹس",
+      nearExpiry: "قریب ایکسپائر بیچز",
+      expired: "ایکسپائر بیچز",
+      lowStock: "کم اسٹاک",
+      overduePayables: "زائد المیعاد واجبات",
+      duePayables: "قریب واجبات",
+      whatsappTitle: "روزانہ واٹس ایپ کلاؤڈ رپورٹ",
+      sendNowBtn: "ابھی رپورٹ بھیجیں",
+      sendingBtn: "بھیجا جا رہا ہے...",
+      configuredNote: "سرور پر واٹس ایپ کلاؤڈ اے پی آئی سیٹ اپ موجود ہے۔",
+      notConfiguredNote: "لائیو بھیجنے کے لیے سرور میں WHATSAPP_CLOUD_TOKEN اور WHATSAPP_PHONE_NUMBER_ID سیٹ کریں۔",
+      accessDenied: "یہ منافع اور روزانہ خلاصہ صرف مالک کے لیے ہے۔",
     },
   },
 };

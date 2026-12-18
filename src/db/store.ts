@@ -13,6 +13,7 @@ import type {
   CustomerRecord,
   ExpiryPlanAction,
   ExpiryReturnClaimRecord,
+  HeldBillRecord,
   PaymentMethod,
   PaymentRecord,
   PriceHistoryRecord,
@@ -36,6 +37,7 @@ import type {
   SupplierRecord,
   UserRecord,
   UserRole,
+  WhatsappReportLogRecord,
 } from "@/db/schema";
 import {
   type SqliteExecutor,
@@ -93,6 +95,25 @@ import {
   getDataDir,
   isWithinBackupsDir,
 } from "@/lib/runtime-secrets";
+import {
+  calculateLoyaltyPointsEarned,
+  calculateLoyaltyPointsReversed,
+  formatOwnerDailySummaryWhatsAppText,
+  getPharmacyDateParts,
+  isPastScheduledReportTime,
+  isValidWhatsappRecipient,
+  matchesPhoneQuery,
+  normalizePhoneNumber,
+  validateHeldBillCartItems,
+  WALKIN_CUSTOMER_ID,
+  WHATSAPP_RETRY_COOLDOWN_MS,
+  type HeldCartLineInput,
+  type OwnerDailySummaryData,
+} from "@/lib/phase2-helpers";
+import {
+  isWhatsAppCloudConfigured,
+  sendWhatsAppCloudText,
+} from "@/lib/whatsapp-cloud";
 import { formatMedicineLabel } from "@/lib/utils";
 
 export { closeSqliteConnection } from "@/db/sqlite";
@@ -127,6 +148,8 @@ export interface StoreState {
   expiryReturnClaims: ExpiryReturnClaimRecord[];
   purchaseOrders: PurchaseOrderRecord[];
   purchaseOrderItems: PurchaseOrderItemRecord[];
+  heldBills: HeldBillRecord[];
+  whatsappReportLogs: WhatsappReportLogRecord[];
 }
 
 export type PublicUser = Omit<UserRecord, "passwordHash" | "pinHash"> & {
@@ -270,6 +293,10 @@ function createInitialState(): StoreState {
     reorderSalesPeriodDays: 30,
     reorderTargetStockDays: 15,
     deadStockDays: 60,
+    whatsappEnabled: false,
+    whatsappOwnerNumber: null,
+    whatsappReportTime: "23:00",
+    loyaltyPointsPer100Pkr: 1,
     updatedAt: createdAt,
   };
 
@@ -321,6 +348,8 @@ function createInitialState(): StoreState {
     ...step4Seed,
     backups: step5Seed.backups,
     ...step6Seed,
+    heldBills: [],
+    whatsappReportLogs: [],
   };
 }
 
@@ -351,6 +380,14 @@ function normalizeLegacyStoreState(parsed: Partial<StoreState>): StoreState {
     reorderSalesPeriodDays: rawSettings.reorderSalesPeriodDays ?? 30,
     reorderTargetStockDays: rawSettings.reorderTargetStockDays ?? 15,
     deadStockDays: rawSettings.deadStockDays ?? 60,
+    whatsappEnabled: Boolean(rawSettings.whatsappEnabled),
+    whatsappOwnerNumber: rawSettings.whatsappOwnerNumber ?? null,
+    whatsappReportTime: rawSettings.whatsappReportTime || "23:00",
+    loyaltyPointsPer100Pkr:
+      typeof rawSettings.loyaltyPointsPer100Pkr === "number" &&
+      Number.isFinite(rawSettings.loyaltyPointsPer100Pkr)
+        ? Math.max(0, Math.floor(rawSettings.loyaltyPointsPer100Pkr))
+        : 1,
   };
 
   const baseSuppliers = Array.isArray(parsed.suppliers) ? parsed.suppliers : step2Seed.suppliers;
@@ -411,7 +448,18 @@ function normalizeLegacyStoreState(parsed: Partial<StoreState>): StoreState {
     cashMovements: Array.isArray(parsed.cashMovements)
       ? parsed.cashMovements
       : step4Seed.cashMovements,
-    customers: Array.isArray(parsed.customers) ? parsed.customers : step4Seed.customers,
+    customers: (Array.isArray(parsed.customers)
+      ? parsed.customers
+      : step4Seed.customers
+    ).map((c) => ({
+      ...c,
+      loyaltyPoints:
+        typeof c.loyaltyPoints === "number" && Number.isFinite(c.loyaltyPoints)
+          ? Math.max(0, Math.floor(c.loyaltyPoints))
+          : 0,
+      regularMedsNotes: c.regularMedsNotes ?? null,
+      updatedAt: c.updatedAt ?? c.createdAt,
+    })),
     sales: Array.isArray(parsed.sales) ? parsed.sales : step4Seed.sales,
     saleItems: Array.isArray(parsed.saleItems) ? parsed.saleItems : step4Seed.saleItems,
     payments: Array.isArray(parsed.payments) ? parsed.payments : step4Seed.payments,
@@ -441,6 +489,8 @@ function normalizeLegacyStoreState(parsed: Partial<StoreState>): StoreState {
       ...item,
       orderedQtySmallest: typeof item.orderedQtySmallest === "number" ? item.orderedQtySmallest : 0,
     })),
+    heldBills: Array.isArray(parsed.heldBills) ? parsed.heldBills : [],
+    whatsappReportLogs: Array.isArray(parsed.whatsappReportLogs) ? parsed.whatsappReportLogs : [],
   };
 }
 
@@ -2833,6 +2883,9 @@ export interface EnrichedSale extends SaleRecord {
   cashierLicenseNo: string | null;
   voidedByName: string | null;
   voidApprovedByName: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  customerLoyaltyPoints: number | null;
   items: EnrichedSaleItem[];
   payments: PaymentRecord[];
   hasControlledItem: boolean;
@@ -2845,6 +2898,9 @@ function enrichSaleRecord(store: StoreState, sale: SaleRecord): EnrichedSale {
   const voidedByUser = sale.voidedBy ? store.users.find((u) => u.id === sale.voidedBy) : undefined;
   const voidApprovedByUser = sale.voidApprovedBy
     ? store.users.find((u) => u.id === sale.voidApprovedBy)
+    : undefined;
+  const customer = sale.customerId
+    ? store.customers.find((c) => c.id === sale.customerId)
     : undefined;
 
   const items: EnrichedSaleItem[] = store.saleItems
@@ -2882,6 +2938,9 @@ function enrichSaleRecord(store: StoreState, sale: SaleRecord): EnrichedSale {
     cashierLicenseNo: cashier?.pharmacistLicenseNo || null,
     voidedByName: voidedByUser?.name || null,
     voidApprovedByName: voidApprovedByUser?.name || null,
+    customerName: customer?.name || null,
+    customerPhone: customer?.phone || null,
+    customerLoyaltyPoints: customer ? customer.loyaltyPoints : null,
     items,
     payments: salePayments,
     hasControlledItem: items.some((i) => i.isControlled),
@@ -3014,12 +3073,14 @@ export function createSaleBill(input: {
   patientCnicOrPhone?: string | null;
   doctorName?: string | null;
   prescriptionRef?: string | null;
+  customerId?: string | null;
   hasDiscountPinOverride: boolean;
 }): {
   sale: EnrichedSale;
   effectiveDiscountPct: number;
   roleDiscountLimit: number;
   controlledEntries: ControlledDrugRegisterRecord[];
+  loyaltyPointsEarned: number;
 } {
   return withTx((tx) => {
     const store = loadStore(tx);
@@ -3318,6 +3379,22 @@ export function createSaleBill(input: {
         .run();
     }
 
+    const requestedCustomerId = input.customerId?.trim() || null;
+    const attachedCustomer = requestedCustomerId
+      ? store.customers.find((c) => c.id === requestedCustomerId)
+      : undefined;
+    if (requestedCustomerId && !attachedCustomer) {
+      throw new Error("CUSTOMER_NOT_FOUND");
+    }
+
+    const loyaltyPointsEarned = attachedCustomer
+      ? calculateLoyaltyPointsEarned(
+          netTotal,
+          store.settings.loyaltyPointsPer100Pkr ?? 1,
+          attachedCustomer.id === WALKIN_CUSTOMER_ID
+        )
+      : 0;
+
     const saleRecord: SaleRecord = {
       id: saleId,
       billNo,
@@ -3338,7 +3415,7 @@ export function createSaleBill(input: {
       prescriptionRef: hasControlled
         ? input.prescriptionRef!.trim()
         : input.prescriptionRef?.trim() || null,
-      customerId: null,
+      customerId: attachedCustomer?.id || null,
       fbrInvoiceNo: null,
       fbrQr: null,
       gstAmount: 0,
@@ -3398,12 +3475,22 @@ export function createSaleBill(input: {
     if (controlledEntries.length > 0) {
       tx.insert(schema.controlledDrugRegister).values(controlledEntries).run();
     }
+    if (attachedCustomer && loyaltyPointsEarned > 0) {
+      tx.update(schema.customers)
+        .set({
+          loyaltyPoints: Math.max(0, (attachedCustomer.loyaltyPoints || 0) + loyaltyPointsEarned),
+          updatedAt: createdAt,
+        })
+        .where(eq(schema.customers.id, attachedCustomer.id))
+        .run();
+    }
 
     return {
       sale: enrichSaleRecord(loadStore(tx), saleRecord),
       effectiveDiscountPct,
       roleDiscountLimit,
       controlledEntries,
+      loyaltyPointsEarned,
     };
   });
 }
@@ -3413,7 +3500,12 @@ export function voidSaleBill(input: {
   reason: string;
   voidedByUserId: string;
   approvedByUserId: string;
-}): { sale: EnrichedSale; restoredUnits: number; controlledCorrections: number } {
+}): {
+  sale: EnrichedSale;
+  restoredUnits: number;
+  controlledCorrections: number;
+  loyaltyPointsReversed: number;
+} {
   return withTx((tx) => {
     const allSales = tx.select().from(schema.sales).all();
     const sale = allSales.find((s) => s.id === input.saleId || s.billNo === input.saleId);
@@ -3524,10 +3616,37 @@ export function voidSaleBill(input: {
       .where(eq(schema.sales.id, sale.id))
       .run();
 
+    let loyaltyPointsReversed = 0;
+    if (sale.customerId && sale.customerId !== WALKIN_CUSTOMER_ID) {
+      const cust = tx
+        .select()
+        .from(schema.customers)
+        .where(eq(schema.customers.id, sale.customerId))
+        .get();
+      const settingsRow = tx.select().from(schema.settings).limit(1).get();
+      if (cust && settingsRow) {
+        loyaltyPointsReversed = calculateLoyaltyPointsEarned(
+          sale.netTotal,
+          settingsRow.loyaltyPointsPer100Pkr ?? 1,
+          false
+        );
+        if (loyaltyPointsReversed > 0) {
+          tx.update(schema.customers)
+            .set({
+              loyaltyPoints: Math.max(0, (cust.loyaltyPoints || 0) - loyaltyPointsReversed),
+              updatedAt: createdAt,
+            })
+            .where(eq(schema.customers.id, cust.id))
+            .run();
+        }
+      }
+    }
+
     return {
       sale: enrichSaleRecord(loadStore(tx), updatedSale),
       restoredUnits,
       controlledCorrections,
+      loyaltyPointsReversed,
     };
   });
 }
@@ -3552,6 +3671,7 @@ export function createSaleReturn(input: {
   returnItems: SaleReturnItemRecord[];
   requiresOwnerApproval: boolean;
   controlledCorrections: number;
+  loyaltyPointsReversed: number;
 } {
   return withTx((tx) => {
     const store = loadStore(tx);
@@ -3764,11 +3884,34 @@ export function createSaleReturn(input: {
       tx.insert(schema.saleReturnItems).values(createdReturnItems).run();
     }
 
+    let loyaltyPointsReversed = 0;
+    if (sale.customerId && sale.customerId !== WALKIN_CUSTOMER_ID) {
+      const cust = store.customers.find((c) => c.id === sale.customerId);
+      if (cust) {
+        loyaltyPointsReversed = calculateLoyaltyPointsReversed(
+          totalRefundAmount,
+          sale.netTotal,
+          store.settings.loyaltyPointsPer100Pkr ?? 1,
+          false
+        );
+        if (loyaltyPointsReversed > 0) {
+          tx.update(schema.customers)
+            .set({
+              loyaltyPoints: Math.max(0, (cust.loyaltyPoints || 0) - loyaltyPointsReversed),
+              updatedAt: createdAt,
+            })
+            .where(eq(schema.customers.id, cust.id))
+            .run();
+        }
+      }
+    }
+
     return {
       saleReturn,
       returnItems: createdReturnItems,
       requiresOwnerApproval,
       controlledCorrections,
+      loyaltyPointsReversed,
     };
   });
 }
@@ -7015,6 +7158,904 @@ export function ensureProductBarcodeLabel(input: {
     };
   });
 }
+
+// ============================================================================
+// PHASE 2 (PART 2): HELD BILLS, CUSTOMERS/LOYALTY & OWNER WHATSAPP SUMMARY
+// ============================================================================
+
+export interface EnrichedHeldBill extends Omit<HeldBillRecord, "cartJson"> {
+  items: HeldCartLineInput[];
+  itemsCount: number;
+  estimatedTotal: number;
+  heldByName: string;
+  customerName: string | null;
+  customerPhone: string | null;
+}
+
+function generateNextHoldNo(existing: HeldBillRecord[]): string {
+  let maxSeq = 0;
+  for (const h of existing) {
+    const match = h.holdNo.match(/(\d+)$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `HOLD-${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+function parseHeldCartJson(cartJson: string): HeldCartLineInput[] {
+  try {
+    const parsed = JSON.parse(cartJson);
+    return Array.isArray(parsed) ? (parsed as HeldCartLineInput[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function enrichHeldBill(
+  hb: HeldBillRecord,
+  users: UserRecord[],
+  customers: CustomerRecord[]
+): EnrichedHeldBill {
+  const items = parseHeldCartJson(hb.cartJson);
+  const subtotal = items.reduce(
+    (sum, item) => sum + Math.max(0, Number(item.qty || 0) * Number(item.unitPrice || 0) - Number(item.itemDiscount || 0)),
+    0
+  );
+  const estimatedTotal = Math.max(0, round2(subtotal - Number(hb.billDiscount || 0)));
+  const heldBy = users.find((u) => u.id === hb.heldByUserId);
+  const customer = hb.customerId ? customers.find((c) => c.id === hb.customerId) : undefined;
+  return {
+    id: hb.id,
+    holdNo: hb.holdNo,
+    label: hb.label,
+    customerId: hb.customerId,
+    billDiscount: hb.billDiscount,
+    patientName: hb.patientName,
+    patientCnicOrPhone: hb.patientCnicOrPhone,
+    doctorName: hb.doctorName,
+    prescriptionRef: hb.prescriptionRef,
+    heldByUserId: hb.heldByUserId,
+    createdAt: hb.createdAt,
+    items,
+    itemsCount: items.reduce((sum, i) => sum + Math.max(0, Number(i.qty || 0)), 0),
+    estimatedTotal,
+    heldByName: heldBy?.name || hb.heldByUserId,
+    customerName: customer?.name || null,
+    customerPhone: customer?.phone || null,
+  };
+}
+
+export function listHeldBills(): EnrichedHeldBill[] {
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(schema.heldBills)
+    .orderBy(desc(schema.heldBills.createdAt))
+    .all();
+  const users = db.select().from(schema.users).all();
+  const customers = db.select().from(schema.customers).all();
+  return rows.map((r) => enrichHeldBill(r, users, customers));
+}
+
+export function createHeldBill(input: {
+  label?: string | null;
+  customerId?: string | null;
+  items: HeldCartLineInput[];
+  billDiscount?: number;
+  patientName?: string | null;
+  patientCnicOrPhone?: string | null;
+  doctorName?: string | null;
+  prescriptionRef?: string | null;
+  heldByUserId: string;
+}): EnrichedHeldBill {
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error("ITEMS_REQUIRED");
+  }
+
+  return withTx((tx) => {
+    const existing = tx.select().from(schema.heldBills).all();
+    const holdNo = generateNextHoldNo(existing);
+    const customers = tx.select().from(schema.customers).all();
+    const validCustomer = input.customerId?.trim()
+      ? customers.find((c) => c.id === input.customerId?.trim())
+      : undefined;
+
+    const cleanItems: HeldCartLineInput[] = input.items.map((item) => ({
+      productId: String(item.productId),
+      brandName: String(item.brandName || ""),
+      genericFormula: item.genericFormula ? String(item.genericFormula) : undefined,
+      strength: item.strength ? String(item.strength) : undefined,
+      baseUnit: item.baseUnit ? String(item.baseUnit) : undefined,
+      unitLevel:
+        item.unitLevel === "box" || item.unitLevel === "strip" || item.unitLevel === "tablet"
+          ? item.unitLevel
+          : "tablet",
+      qty: Math.max(1, Math.floor(Number(item.qty) || 1)),
+      unitPrice: Math.max(0, round2(Number(item.unitPrice) || 0)),
+      itemDiscount: Math.max(0, round2(Number(item.itemDiscount) || 0)),
+      stripSize: Math.max(1, Math.floor(Number(item.stripSize) || 10)),
+      boxSize: Math.max(1, Math.floor(Number(item.boxSize) || 100)),
+      isControlled: Boolean(item.isControlled),
+      rxRequired: Boolean(item.rxRequired),
+      preferredBatchId: item.preferredBatchId || null,
+    }));
+
+    const label =
+      input.label?.trim() ||
+      input.patientName?.trim() ||
+      validCustomer?.name ||
+      `Counter Hold ${holdNo}`;
+
+    const record: HeldBillRecord = {
+      id: `hld-${crypto.randomUUID().slice(0, 8)}`,
+      holdNo,
+      label: label.slice(0, 120),
+      customerId: validCustomer?.id || null,
+      cartJson: JSON.stringify(cleanItems),
+      billDiscount: Math.max(0, round2(Number(input.billDiscount) || 0)),
+      patientName: input.patientName?.trim() || null,
+      patientCnicOrPhone: input.patientCnicOrPhone?.trim() || null,
+      doctorName: input.doctorName?.trim() || null,
+      prescriptionRef: input.prescriptionRef?.trim() || null,
+      heldByUserId: input.heldByUserId,
+      createdAt: nowIso(),
+    };
+
+    tx.insert(schema.heldBills).values(record).run();
+    const users = tx.select().from(schema.users).all();
+    return enrichHeldBill(record, users, customers);
+  });
+}
+
+export function resumeHeldBill(id: string): {
+  heldBill: EnrichedHeldBill;
+  validatedItems: HeldCartLineInput[];
+  warnings: string[];
+  droppedCount: number;
+} {
+  return withTx((tx) => {
+    const row = tx
+      .select()
+      .from(schema.heldBills)
+      .where(eq(schema.heldBills.id, id))
+      .get();
+    if (!row) throw new Error("HELD_BILL_NOT_FOUND");
+
+    const users = tx.select().from(schema.users).all();
+    const customers = tx.select().from(schema.customers).all();
+    const products = tx.select().from(schema.products).all();
+    const batches = tx.select().from(schema.batches).all();
+    const { date: todayIsoDate } = getPharmacyDateParts();
+
+    const parsedItems = parseHeldCartJson(row.cartJson);
+    const validation = validateHeldBillCartItems(
+      parsedItems,
+      products,
+      batches,
+      todayIsoDate
+    );
+
+    const enriched = enrichHeldBill(row, users, customers);
+    tx.delete(schema.heldBills).where(eq(schema.heldBills.id, id)).run();
+
+    return {
+      heldBill: enriched,
+      validatedItems: validation.items,
+      warnings: validation.warnings,
+      droppedCount: validation.droppedCount,
+    };
+  });
+}
+
+export function discardHeldBill(id: string): EnrichedHeldBill {
+  return withTx((tx) => {
+    const row = tx
+      .select()
+      .from(schema.heldBills)
+      .where(eq(schema.heldBills.id, id))
+      .get();
+    if (!row) throw new Error("HELD_BILL_NOT_FOUND");
+
+    const users = tx.select().from(schema.users).all();
+    const customers = tx.select().from(schema.customers).all();
+    const enriched = enrichHeldBill(row, users, customers);
+    tx.delete(schema.heldBills).where(eq(schema.heldBills.id, id)).run();
+    return enriched;
+  });
+}
+
+// ============================================================================
+// CUSTOMERS, NORMALIZED PHONE SEARCH, REGULAR MEDS & LOYALTY
+// ============================================================================
+
+export interface EnrichedCustomerSummary extends CustomerRecord {
+  normalizedPhone: string;
+  isWalkIn: boolean;
+  visitsCount: number;
+  totalSpent: number;
+  lastVisitAt: string | null;
+}
+
+export interface CustomerRegularMed {
+  productId: string;
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  category: string;
+  purchaseCount: number;
+  lastPurchasedAt: string;
+  lastUnitLevel: "box" | "strip" | "tablet";
+  lastQty: number;
+  isChronicHint: boolean;
+  unitPrice: number;
+  stripPrice: number;
+  boxPrice: number;
+  looseAllowed: boolean;
+  stripSize: number;
+  boxSize: number;
+  baseUnit: string;
+  isControlled: boolean;
+  rxRequired: boolean;
+  sellableStock: number;
+}
+
+export interface CustomerPurchaseHistoryEntry {
+  saleId: string;
+  billNo: string;
+  createdAt: string;
+  netTotal: number;
+  discountTotal: number;
+  status: "completed" | "voided";
+  items: Array<{
+    productId: string;
+    brandName: string;
+    strength: string;
+    unitLevel: "box" | "strip" | "tablet";
+    qtySold: number;
+    unitPrice: number;
+    itemDiscount: number;
+  }>;
+}
+
+export interface CustomerDetailPayload {
+  customer: EnrichedCustomerSummary;
+  regularMeds: CustomerRegularMed[];
+  purchaseHistory: CustomerPurchaseHistoryEntry[];
+  loyaltyPointsPer100Pkr: number;
+}
+
+const CHRONIC_CATEGORY_REGEX = /cardiac|bp|blood pressure|hypertension|diabet|sugar|insulin|thyroid|asthma|copd|cholesterol|lipid|chronic/i;
+
+export function listCustomers(search?: string): EnrichedCustomerSummary[] {
+  const store = loadStore();
+  const completedSalesByCustomer = new Map<string, SaleRecord[]>();
+  for (const s of store.sales) {
+    if (!s.customerId || s.status !== "completed") continue;
+    const arr = completedSalesByCustomer.get(s.customerId) ?? [];
+    arr.push(s);
+    completedSalesByCustomer.set(s.customerId, arr);
+  }
+
+  const trimmed = search?.trim() || "";
+  const lower = trimmed.toLowerCase();
+
+  return store.customers
+    .filter((c) => {
+      if (!trimmed) return true;
+      return (
+        c.name.toLowerCase().includes(lower) ||
+        c.phone.toLowerCase().includes(lower) ||
+        matchesPhoneQuery(c.phone, trimmed) ||
+        (c.regularMedsNotes?.toLowerCase().includes(lower) ?? false)
+      );
+    })
+    .map((c) => {
+      const custSales = completedSalesByCustomer.get(c.id) ?? [];
+      const sortedDates = custSales
+        .map((s) => s.createdAt)
+        .sort((a, b) => b.localeCompare(a));
+      return {
+        ...c,
+        normalizedPhone: normalizePhoneNumber(c.phone),
+        isWalkIn: c.id === WALKIN_CUSTOMER_ID,
+        visitsCount: custSales.length,
+        totalSpent: round2(custSales.reduce((sum, s) => sum + s.netTotal, 0)),
+        lastVisitAt: sortedDates[0] ?? null,
+      };
+    })
+    .sort((a, b) => {
+      if (a.isWalkIn !== b.isWalkIn) return a.isWalkIn ? 1 : -1;
+      return (b.lastVisitAt || b.createdAt).localeCompare(a.lastVisitAt || a.createdAt);
+    });
+}
+
+export function createCustomerRecord(input: {
+  name: string;
+  phone: string;
+  regularMedsNotes?: string | null;
+}): CustomerRecord {
+  const name = input.name.trim();
+  const phone = input.phone.trim();
+  if (name.length < 2) throw new Error("CUSTOMER_NAME_REQUIRED");
+  const normalized = normalizePhoneNumber(phone);
+  if (normalized.length < 7) throw new Error("CUSTOMER_PHONE_INVALID");
+
+  return withTx((tx) => {
+    const existing = tx.select().from(schema.customers).all();
+    const dup = existing.find(
+      (c) =>
+        c.id !== WALKIN_CUSTOMER_ID &&
+        normalizePhoneNumber(c.phone) === normalized
+    );
+    if (dup) {
+      throw new Error("CUSTOMER_PHONE_EXISTS");
+    }
+
+    const ts = nowIso();
+    const record: CustomerRecord = {
+      id: `cus-${crypto.randomUUID().slice(0, 8)}`,
+      name: name.slice(0, 120),
+      phone: phone.slice(0, 32),
+      creditLimit: 0,
+      creditBalance: 0,
+      loyaltyPoints: 0,
+      regularMedsNotes: input.regularMedsNotes?.trim() || null,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    tx.insert(schema.customers).values(record).run();
+    return record;
+  });
+}
+
+export function updateCustomerRecord(input: {
+  id: string;
+  name?: string;
+  phone?: string;
+  regularMedsNotes?: string | null;
+}): { previous: CustomerRecord; updated: CustomerRecord } {
+  return withTx((tx) => {
+    const existing = tx
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.id, input.id))
+      .get();
+    if (!existing) throw new Error("CUSTOMER_NOT_FOUND");
+    if (existing.id === WALKIN_CUSTOMER_ID && input.phone !== undefined) {
+      throw new Error("CANNOT_MODIFY_WALKIN_PHONE");
+    }
+
+    const nextName =
+      input.name !== undefined ? input.name.trim() : existing.name;
+    if (nextName.length < 2) throw new Error("CUSTOMER_NAME_REQUIRED");
+
+    const nextPhone =
+      input.phone !== undefined ? input.phone.trim() : existing.phone;
+    const normalized = normalizePhoneNumber(nextPhone);
+    if (normalized.length < 7) throw new Error("CUSTOMER_PHONE_INVALID");
+
+    if (existing.id !== WALKIN_CUSTOMER_ID && input.phone !== undefined) {
+      const others = tx.select().from(schema.customers).all();
+      const dup = others.find(
+        (c) =>
+          c.id !== existing.id &&
+          c.id !== WALKIN_CUSTOMER_ID &&
+          normalizePhoneNumber(c.phone) === normalized
+      );
+      if (dup) throw new Error("CUSTOMER_PHONE_EXISTS");
+    }
+
+    const updated: CustomerRecord = {
+      ...existing,
+      name: nextName.slice(0, 120),
+      phone: nextPhone.slice(0, 32),
+      regularMedsNotes:
+        input.regularMedsNotes !== undefined
+          ? input.regularMedsNotes?.trim() || null
+          : existing.regularMedsNotes,
+      updatedAt: nowIso(),
+    };
+
+    tx.update(schema.customers)
+      .set({
+        name: updated.name,
+        phone: updated.phone,
+        regularMedsNotes: updated.regularMedsNotes,
+        updatedAt: updated.updatedAt,
+      })
+      .where(eq(schema.customers.id, existing.id))
+      .run();
+
+    return { previous: existing, updated };
+  });
+}
+
+export function getCustomerDetail(customerId: string): CustomerDetailPayload {
+  const store = loadStore();
+  const customer = store.customers.find((c) => c.id === customerId);
+  if (!customer) throw new Error("CUSTOMER_NOT_FOUND");
+
+  const { date: todayIsoDate } = getPharmacyDateParts();
+  const productMap = new Map(store.products.map((p) => [p.id, p]));
+  const sellableStockByProduct = new Map<string, number>();
+  for (const b of store.batches) {
+    if (b.qtySmallestUnit > 0 && b.expiryDate >= todayIsoDate) {
+      sellableStockByProduct.set(
+        b.productId,
+        (sellableStockByProduct.get(b.productId) ?? 0) + b.qtySmallestUnit
+      );
+    }
+  }
+
+  const customerSales = store.sales
+    .filter((s) => s.customerId === customer.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const completedSales = customerSales.filter((s) => s.status === "completed");
+  const summary: EnrichedCustomerSummary = {
+    ...customer,
+    normalizedPhone: normalizePhoneNumber(customer.phone),
+    isWalkIn: customer.id === WALKIN_CUSTOMER_ID,
+    visitsCount: completedSales.length,
+    totalSpent: round2(completedSales.reduce((sum, s) => sum + s.netTotal, 0)),
+    lastVisitAt: completedSales[0]?.createdAt ?? null,
+  };
+
+  const saleItemsBySale = new Map<string, SaleItemRecord[]>();
+  for (const si of store.saleItems) {
+    const arr = saleItemsBySale.get(si.saleId) ?? [];
+    arr.push(si);
+    saleItemsBySale.set(si.saleId, arr);
+  }
+
+  const purchaseHistory: CustomerPurchaseHistoryEntry[] = customerSales
+    .slice(0, 50)
+    .map((s) => ({
+      saleId: s.id,
+      billNo: s.billNo,
+      createdAt: s.createdAt,
+      netTotal: s.netTotal,
+      discountTotal: s.discountTotal,
+      status: s.status,
+      items: (saleItemsBySale.get(s.id) ?? []).map((si) => {
+        const p = productMap.get(si.productId);
+        return {
+          productId: si.productId,
+          brandName: p?.brandName || si.productId,
+          strength: p?.strength || "",
+          unitLevel: si.unitLevel,
+          qtySold: si.qtySold,
+          unitPrice: si.unitPrice,
+          itemDiscount: si.itemDiscount,
+        };
+      }),
+    }));
+
+  // Derive regular meds from completed purchases (repeat orders or chronic category hint)
+  const medStats = new Map<
+    string,
+    {
+      saleIds: Set<string>;
+      lastPurchasedAt: string;
+      lastUnitLevel: "box" | "strip" | "tablet";
+      lastQty: number;
+    }
+  >();
+
+  for (const s of completedSales) {
+    for (const si of saleItemsBySale.get(s.id) ?? []) {
+      const existing = medStats.get(si.productId);
+      if (!existing) {
+        medStats.set(si.productId, {
+          saleIds: new Set([s.id]),
+          lastPurchasedAt: s.createdAt,
+          lastUnitLevel: si.unitLevel,
+          lastQty: si.qtySold,
+        });
+      } else {
+        existing.saleIds.add(s.id);
+        if (s.createdAt > existing.lastPurchasedAt) {
+          existing.lastPurchasedAt = s.createdAt;
+          existing.lastUnitLevel = si.unitLevel;
+          existing.lastQty = si.qtySold;
+        }
+      }
+    }
+  }
+
+  const regularMeds: CustomerRegularMed[] = [];
+  for (const [productId, stats] of medStats.entries()) {
+    const p = productMap.get(productId);
+    if (!p || !p.isActive) continue;
+    const isChronicHint =
+      CHRONIC_CATEGORY_REGEX.test(p.category || "") ||
+      CHRONIC_CATEGORY_REGEX.test(p.genericFormula || "");
+    const loosePrice = p.looseAllowed
+      ? calculateLooseUnitPrice(p.mrp, p.boxSize, store.settings.loosePriceRounding)
+      : 0;
+    regularMeds.push({
+      productId: p.id,
+      brandName: p.brandName,
+      genericFormula: p.genericFormula,
+      strength: p.strength,
+      category: p.category,
+      purchaseCount: stats.saleIds.size,
+      lastPurchasedAt: stats.lastPurchasedAt,
+      lastUnitLevel: stats.lastUnitLevel,
+      lastQty: Math.max(1, Math.round(stats.lastQty)),
+      isChronicHint,
+      unitPrice: loosePrice,
+      stripPrice: p.stripPrice,
+      boxPrice: p.boxPrice,
+      looseAllowed: p.looseAllowed,
+      stripSize: p.stripSize,
+      boxSize: p.boxSize,
+      baseUnit: p.baseUnit,
+      isControlled: p.isControlled,
+      rxRequired: p.rxRequired,
+      sellableStock: sellableStockByProduct.get(p.id) ?? 0,
+    });
+  }
+
+  regularMeds.sort((a, b) => {
+    if (a.isChronicHint !== b.isChronicHint) return a.isChronicHint ? -1 : 1;
+    if (b.purchaseCount !== a.purchaseCount) return b.purchaseCount - a.purchaseCount;
+    return b.lastPurchasedAt.localeCompare(a.lastPurchasedAt);
+  });
+
+  return {
+    customer: summary,
+    regularMeds: regularMeds.slice(0, 20),
+    purchaseHistory,
+    loyaltyPointsPer100Pkr: store.settings.loyaltyPointsPer100Pkr ?? 1,
+  };
+}
+
+// ============================================================================
+// OWNER DAY-END SUMMARY & OFFICIAL WHATSAPP CLOUD API REPORT SCHEDULER
+// ============================================================================
+
+export function buildOwnerDailySummary(dateOverride?: string): OwnerDailySummaryData {
+  const store = loadStore();
+  const tz = process.env.PHARMACY_TIMEZONE || "Asia/Karachi";
+  const targetDate =
+    dateOverride && /^\d{4}-\d{2}-\d{2}$/.test(dateOverride)
+      ? dateOverride
+      : getPharmacyDateParts(tz).date;
+
+  const isOnTargetDate = (isoTs: string) => {
+    if (!isoTs) return false;
+    if (isoTs.slice(0, 10) === targetDate) return true;
+    return getPharmacyDateParts(tz, new Date(isoTs)).date === targetDate;
+  };
+
+  const daySalesAll = store.sales.filter((s) => isOnTargetDate(s.createdAt));
+  const completedSales = daySalesAll.filter((s) => s.status === "completed");
+  const voidedSales = daySalesAll.filter((s) => s.status === "voided");
+
+  const completedSaleIds = new Set(completedSales.map((s) => s.id));
+  const grossSales = round2(completedSales.reduce((sum, s) => sum + s.subtotal, 0));
+  const discountTotal = round2(completedSales.reduce((sum, s) => sum + s.discountTotal, 0));
+  const netSales = round2(completedSales.reduce((sum, s) => sum + s.netTotal, 0));
+
+  const costOfGoodsSold = round2(
+    store.saleItems
+      .filter((si) => completedSaleIds.has(si.saleId))
+      .reduce((sum, si) => sum + si.costSnapshot * si.qtySmallestUnit, 0)
+  );
+  const grossProfit = round2(netSales - costOfGoodsSold);
+  const grossMarginPct = netSales > 0 ? round2((grossProfit / netSales) * 100) : 0;
+
+  const paymentBreakdown: Record<PaymentMethod, number> = {
+    cash: 0,
+    card: 0,
+    jazzcash: 0,
+    easypaisa: 0,
+    bank_raast: 0,
+  };
+  for (const p of store.payments) {
+    if (!completedSaleIds.has(p.saleId)) continue;
+    if (p.method in paymentBreakdown) {
+      paymentBreakdown[p.method] = round2(paymentBreakdown[p.method] + p.amount);
+    }
+  }
+
+  const dayReturns = store.saleReturns.filter((r) => isOnTargetDate(r.createdAt));
+  const returnsTotal = round2(dayReturns.reduce((sum, r) => sum + r.refundAmount, 0));
+  const voidsTotal = round2(voidedSales.reduce((sum, s) => sum + s.netTotal, 0));
+
+  const dayShifts = store.shifts.filter(
+    (sh) =>
+      isOnTargetDate(sh.openedAt) ||
+      (sh.closedAt ? isOnTargetDate(sh.closedAt) : false)
+  );
+  const closedDayShifts = dayShifts.filter(
+    (sh) => sh.status === "closed" && typeof sh.cashDifference === "number"
+  );
+  const shiftCashDifference =
+    closedDayShifts.length > 0
+      ? round2(
+          closedDayShifts.reduce((sum, sh) => sum + (sh.cashDifference || 0), 0)
+        )
+      : null;
+
+  const now = new Date();
+  const primaryDays = store.settings.primaryExpiryAlertDays || 90;
+  let nearExpiryCount = 0;
+  let expiredBatchCount = 0;
+  const sellableStockByProduct = new Map<string, number>();
+
+  for (const b of store.batches) {
+    if (b.qtySmallestUnit <= 0) continue;
+    const daysLeft = getDaysUntilExpiry(b.expiryDate, now);
+    if (daysLeft <= 0) {
+      expiredBatchCount += 1;
+    } else {
+      sellableStockByProduct.set(
+        b.productId,
+        (sellableStockByProduct.get(b.productId) ?? 0) + b.qtySmallestUnit
+      );
+      if (daysLeft <= primaryDays) {
+        nearExpiryCount += 1;
+      }
+    }
+  }
+
+  const lowStockCount = store.products.filter((p) => {
+    if (!p.isActive) return false;
+    const stock = sellableStockByProduct.get(p.id) ?? 0;
+    return stock <= p.reorderLevel;
+  }).length;
+
+  let overduePayablesTotal = 0;
+  let overduePayablesCount = 0;
+  let duePayablesTotal = 0;
+  let duePayablesCount = 0;
+
+  for (const pur of store.purchases) {
+    if (pur.status === "returned") continue;
+    const balance = round2(pur.netTotal - pur.paidAmount);
+    if (balance <= 0.01) continue;
+    const dueInfo = classifyInvoiceDueStatus(pur.dueDate, balance, now);
+    if (dueInfo.status === "overdue") {
+      overduePayablesCount += 1;
+      overduePayablesTotal = round2(overduePayablesTotal + balance);
+    } else if (dueInfo.status === "due_today" || dueInfo.status === "due_soon") {
+      duePayablesCount += 1;
+      duePayablesTotal = round2(duePayablesTotal + balance);
+    }
+  }
+
+  const latestLog = store.whatsappReportLogs
+    .filter((l) => l.reportDate === targetDate)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+
+  return {
+    date: targetDate,
+    shopName: store.settings.shopName,
+    salesCount: completedSales.length,
+    grossSales,
+    discountTotal,
+    netSales,
+    costOfGoodsSold,
+    grossProfit,
+    grossMarginPct,
+    paymentBreakdown,
+    returnsCount: dayReturns.length,
+    returnsTotal,
+    voidsCount: voidedSales.length,
+    voidsTotal,
+    shiftCashDifference,
+    shiftsCount: dayShifts.length,
+    nearExpiryCount,
+    expiredBatchCount,
+    lowStockCount,
+    overduePayablesTotal,
+    overduePayablesCount,
+    duePayablesTotal,
+    duePayablesCount,
+    whatsappStatus: {
+      enabled: Boolean(store.settings.whatsappEnabled),
+      ownerNumber: store.settings.whatsappOwnerNumber ?? null,
+      reportTime: store.settings.whatsappReportTime || "23:00",
+      lastStatus: latestLog ? latestLog.status : "none",
+      lastSentAt: latestLog?.sentAt ?? null,
+      lastError: latestLog?.errorMessage ?? null,
+      attempts: latestLog?.attempts ?? 0,
+    },
+  };
+}
+
+export function listWhatsappReportLogs(limit = 30): WhatsappReportLogRecord[] {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  return getDb()
+    .select()
+    .from(schema.whatsappReportLogs)
+    .orderBy(desc(schema.whatsappReportLogs.createdAt))
+    .limit(safeLimit)
+    .all();
+}
+
+export async function dispatchOwnerDailyWhatsappReport(options?: {
+  date?: string;
+  recipientOverride?: string | null;
+  fetchImpl?: typeof fetch;
+  isScheduledAuto?: boolean;
+}): Promise<{
+  ok: boolean;
+  configured: boolean;
+  log: WhatsappReportLogRecord;
+  summary: OwnerDailySummaryData;
+  error: string | null;
+}> {
+  const summary = buildOwnerDailySummary(options?.date);
+  const settingsRow = getSettings();
+  const recipient = (
+    options?.recipientOverride?.trim() ||
+    settingsRow.whatsappOwnerNumber?.trim() ||
+    ""
+  ).trim();
+
+  if (!isValidWhatsappRecipient(recipient)) {
+    throw new Error("INVALID_WHATSAPP_NUMBER");
+  }
+
+  const bodyText = formatOwnerDailySummaryWhatsAppText(summary);
+  const payloadSummary = `Sales PKR ${Math.round(summary.netSales)} | Profit PKR ${Math.round(summary.grossProfit)} | Bills ${summary.salesCount}`;
+  const sendResult = await sendWhatsAppCloudText({
+    to: recipient,
+    body: bodyText,
+    fetchImpl: options?.fetchImpl,
+  });
+
+  const ts = nowIso();
+  const log = withTx((tx) => {
+    const existingForDate = options?.isScheduledAuto
+      ? tx
+          .select()
+          .from(schema.whatsappReportLogs)
+          .where(eq(schema.whatsappReportLogs.reportDate, summary.date))
+          .orderBy(desc(schema.whatsappReportLogs.createdAt))
+          .all()
+          .find((l) => l.status !== "sent")
+      : undefined;
+
+    if (existingForDate) {
+      const updated: WhatsappReportLogRecord = {
+        ...existingForDate,
+        recipientNumber: recipient,
+        status: sendResult.ok ? "sent" : "failed",
+        payloadSummary,
+        providerMessageId: sendResult.messageId,
+        errorMessage: sendResult.error,
+        attempts: (existingForDate.attempts || 1) + 1,
+        createdAt: ts,
+        sentAt: sendResult.ok ? ts : null,
+      };
+      tx.update(schema.whatsappReportLogs)
+        .set({
+          recipientNumber: updated.recipientNumber,
+          status: updated.status,
+          payloadSummary: updated.payloadSummary,
+          providerMessageId: updated.providerMessageId,
+          errorMessage: updated.errorMessage,
+          attempts: updated.attempts,
+          createdAt: updated.createdAt,
+          sentAt: updated.sentAt,
+        })
+        .where(eq(schema.whatsappReportLogs.id, existingForDate.id))
+        .run();
+      return updated;
+    }
+
+    const record: WhatsappReportLogRecord = {
+      id: `walog-${crypto.randomUUID().slice(0, 8)}`,
+      reportDate: summary.date,
+      recipientNumber: recipient,
+      status: sendResult.ok ? "sent" : "failed",
+      payloadSummary,
+      providerMessageId: sendResult.messageId,
+      errorMessage: sendResult.error,
+      attempts: 1,
+      createdAt: ts,
+      sentAt: sendResult.ok ? ts : null,
+    };
+    tx.insert(schema.whatsappReportLogs).values(record).run();
+    return record;
+  });
+
+  return {
+    ok: sendResult.ok,
+    configured: sendResult.configured,
+    log,
+    summary,
+    error: sendResult.error,
+  };
+}
+
+const globalForWhatsappScheduler = globalThis as unknown as {
+  __medcoreWhatsappLocks?: Map<string, Promise<void>>;
+};
+
+function getWhatsappLocks(): Map<string, Promise<void>> {
+  if (!globalForWhatsappScheduler.__medcoreWhatsappLocks) {
+    globalForWhatsappScheduler.__medcoreWhatsappLocks = new Map();
+  }
+  return globalForWhatsappScheduler.__medcoreWhatsappLocks;
+}
+
+export async function ensureScheduledWhatsappDailyReport(
+  fetchImpl?: typeof fetch
+): Promise<"skipped" | "sent" | "failed" | "cooldown"> {
+  const dataDir = getDataDir();
+  const locks = getWhatsappLocks();
+  if (locks.has(dataDir)) {
+    return "skipped";
+  }
+
+  const settingsRow = getSettings();
+  if (!settingsRow.whatsappEnabled) return "skipped";
+  if (!isValidWhatsappRecipient(settingsRow.whatsappOwnerNumber)) return "skipped";
+  if (!isWhatsAppCloudConfigured() && !fetchImpl) return "skipped";
+
+  const { date: today, timeHHMM } = getPharmacyDateParts(
+    process.env.PHARMACY_TIMEZONE || "Asia/Karachi"
+  );
+  if (!isPastScheduledReportTime(timeHHMM, settingsRow.whatsappReportTime || "23:00")) {
+    return "skipped";
+  }
+
+  const existingLogs = getDb()
+    .select()
+    .from(schema.whatsappReportLogs)
+    .where(eq(schema.whatsappReportLogs.reportDate, today))
+    .orderBy(desc(schema.whatsappReportLogs.createdAt))
+    .all();
+
+  if (existingLogs.some((l) => l.status === "sent")) {
+    return "skipped";
+  }
+
+  const latestAttempt = existingLogs[0];
+  if (latestAttempt) {
+    const elapsedMs = Date.now() - new Date(latestAttempt.createdAt).getTime();
+    if (Number.isFinite(elapsedMs) && elapsedMs < WHATSAPP_RETRY_COOLDOWN_MS) {
+      return "cooldown";
+    }
+  }
+
+  let outcome: "sent" | "failed" = "failed";
+  const task = (async () => {
+    try {
+      const res = await dispatchOwnerDailyWhatsappReport({
+        date: today,
+        recipientOverride: settingsRow.whatsappOwnerNumber,
+        fetchImpl,
+        isScheduledAuto: true,
+      });
+      outcome = res.ok ? "sent" : "failed";
+    } catch {
+      outcome = "failed";
+    }
+  })();
+
+  locks.set(dataDir, task);
+  try {
+    await task;
+  } finally {
+    locks.delete(dataDir);
+  }
+  return outcome;
+}
+
+export function triggerScheduledWhatsappCheckInBackground(): void {
+  void ensureScheduledWhatsappDailyReport().catch(() => {
+    // Non-blocking background check; never stall API requests when offline
+  });
+}
+
 
 
 

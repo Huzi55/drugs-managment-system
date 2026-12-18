@@ -7,6 +7,7 @@ import {
   listBatches,
   listPriceHistory,
   listSuppliers,
+  triggerScheduledWhatsappCheckInBackground,
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
 import { getDaysUntilExpiry } from "@/lib/inventory";
@@ -22,6 +23,9 @@ export async function GET(req: NextRequest) {
   const includeOverview = searchParams.get("includeOverview") === "1";
 
   const { batches, fefoBatchIdsByProduct } = listBatches({ productId, status });
+  if (includeOverview) {
+    triggerScheduledWhatsappCheckInBackground();
+  }
 
   return NextResponse.json({
     batches,

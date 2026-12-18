@@ -72,6 +72,16 @@ export function readFullStoreStateFromTx(executor: SqliteExecutor): StoreState {
   const expiryReturnClaims = executor.select().from(schema.expiryReturnClaims).all();
   const purchaseOrders = executor.select().from(schema.purchaseOrders).all();
   const purchaseOrderItems = executor.select().from(schema.purchaseOrderItems).all();
+  const heldBills = executor
+    .select()
+    .from(schema.heldBills)
+    .orderBy(desc(schema.heldBills.createdAt))
+    .all();
+  const whatsappReportLogs = executor
+    .select()
+    .from(schema.whatsappReportLogs)
+    .orderBy(desc(schema.whatsappReportLogs.createdAt))
+    .all();
 
   return {
     users,
@@ -102,6 +112,8 @@ export function readFullStoreStateFromTx(executor: SqliteExecutor): StoreState {
     expiryReturnClaims,
     purchaseOrders,
     purchaseOrderItems,
+    heldBills,
+    whatsappReportLogs,
   };
 }
 
@@ -160,6 +172,8 @@ export function replaceAllTablesInTx(
   tx.delete(schema.saleReturns).run();
   tx.delete(schema.payments).run();
   tx.delete(schema.saleItems).run();
+  tx.delete(schema.whatsappReportLogs).run();
+  tx.delete(schema.heldBills).run();
   tx.delete(schema.sales).run();
   tx.delete(schema.customers).run();
   tx.delete(schema.cashMovements).run();
@@ -226,8 +240,17 @@ export function replaceAllTablesInTx(
   insertChunked(tx, schema.stocktakes, state.stocktakes);
   insertChunked(tx, schema.stocktakeItems, state.stocktakeItems);
   insertChunked(tx, schema.expiryReturnClaims, state.expiryReturnClaims);
+  const validCustomerIds = new Set(state.customers.map((c) => c.id));
+  const normalizedHeldBills = (state.heldBills ?? []).map((hb) => ({
+    ...hb,
+    customerId:
+      hb.customerId && validCustomerIds.has(hb.customerId) ? hb.customerId : null,
+  }));
+
   insertChunked(tx, schema.purchaseOrders, state.purchaseOrders);
   insertChunked(tx, schema.purchaseOrderItems, state.purchaseOrderItems);
+  insertChunked(tx, schema.heldBills, normalizedHeldBills);
+  insertChunked(tx, schema.whatsappReportLogs, state.whatsappReportLogs ?? []);
 
   const fkIssues = sqlite.pragma("foreign_key_check") as unknown[];
   if (Array.isArray(fkIssues) && fkIssues.length > 0) {

@@ -18,7 +18,9 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Truck,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -37,10 +39,13 @@ import { BackupsView } from "@/components/BackupsView";
 import { UsersPermissionsView } from "@/components/UsersPermissionsView";
 import { SettingsView } from "@/components/SettingsView";
 import { AuditLogView } from "@/components/AuditLogView";
+import { CustomersView, type PosQuickReorderPayload } from "@/components/CustomersView";
+import { OwnerSummaryView } from "@/components/OwnerSummaryView";
 
 export type NavSectionKey =
   | "overview"
   | "pos"
+  | "customers"
   | "returns"
   | "shifts"
   | "products"
@@ -49,6 +54,7 @@ export type NavSectionKey =
   | "purchases"
   | "controlled"
   | "reports"
+  | "ownerSummary"
   | "backups"
   | "users"
   | "settings"
@@ -58,6 +64,7 @@ export function WorkspaceShell() {
   const { user, settings, can, t, toggleLanguage, logout, expiresAt } = useAppSession();
   const [activeNav, setActiveNav] = useState<NavSectionKey>("overview");
   const [inventoryTab, setInventoryTab] = useState<InventoryTab>("all");
+  const [pendingReorder, setPendingReorder] = useState<PosQuickReorderPayload | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
 
@@ -81,6 +88,7 @@ export function WorkspaceShell() {
   const canPos = can("pos.billing");
   const canControlled = user.role === "owner" || user.role === "pharmacist";
   const canBackups = user.role === "owner" || user.role === "admin";
+  const isOwner = user.role === "owner";
 
   const coreNavItems: Array<{
     key: NavSectionKey;
@@ -90,6 +98,7 @@ export function WorkspaceShell() {
   }> = [
     { key: "overview", label: t.nav.overview, icon: LayoutDashboard, visible: true },
     { key: "pos", label: t.nav.pos, icon: Receipt, visible: canPos },
+    { key: "customers", label: t.nav.customers, icon: UserCheck, visible: canPos },
     { key: "returns", label: t.nav.returns, icon: RotateCcw, visible: canPos },
     { key: "shifts", label: t.nav.shifts, icon: Clock, visible: canPos },
     { key: "products", label: t.nav.products, icon: Pill, visible: true },
@@ -98,6 +107,7 @@ export function WorkspaceShell() {
     { key: "purchases", label: t.nav.purchases, icon: Truck, visible: canPurchases },
     { key: "controlled", label: t.nav.controlled, icon: ShieldAlert, visible: canControlled },
     { key: "reports", label: t.nav.reports, icon: FileSpreadsheet, visible: true },
+    { key: "ownerSummary", label: t.nav.ownerSummary, icon: Smartphone, visible: isOwner },
     { key: "backups", label: t.nav.backups, icon: HardDrive, visible: canBackups },
     { key: "users", label: t.nav.users, icon: Users, visible: isAdmin },
     { key: "settings", label: t.nav.settings, icon: Settings, visible: isAdmin },
@@ -119,7 +129,22 @@ export function WorkspaceShell() {
           />
         );
       case "pos":
-        return <PosView onNavigateShifts={() => setActiveNav("shifts")} />;
+        return (
+          <PosView
+            onNavigateShifts={() => setActiveNav("shifts")}
+            pendingReorder={pendingReorder}
+            onConsumePendingReorder={() => setPendingReorder(null)}
+          />
+        );
+      case "customers":
+        return (
+          <CustomersView
+            onSendToPos={(payload) => {
+              setPendingReorder(payload);
+              setActiveNav("pos");
+            }}
+          />
+        );
       case "returns":
         return <ReturnsView />;
       case "shifts":
@@ -136,6 +161,8 @@ export function WorkspaceShell() {
         return <ControlledRegisterView />;
       case "reports":
         return <ReportsView />;
+      case "ownerSummary":
+        return <OwnerSummaryView />;
       case "backups":
         return <BackupsView />;
       case "users":
@@ -218,8 +245,12 @@ export function WorkspaceShell() {
             </button>
 
             <div className="flex items-center gap-2 text-xs text-slate-500 min-w-0 truncate">
-              <span className="font-medium text-slate-700 whitespace-nowrap">{t.appTitle}</span>
-              <span aria-hidden="true">/</span>
+              <span className="hidden sm:inline font-medium text-slate-700 whitespace-nowrap">
+                {t.appTitle}
+              </span>
+              <span className="hidden sm:inline" aria-hidden="true">
+                /
+              </span>
               <span className="font-semibold text-slate-900 truncate">{activeLabel}</span>
             </div>
           </div>

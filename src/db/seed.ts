@@ -841,7 +841,10 @@ export function createStep4SeedData(createdAt: string): {
       phone: "0300-0000000",
       creditLimit: 0,
       creditBalance: 0,
+      loyaltyPoints: 0,
+      regularMedsNotes: null,
       createdAt,
+      updatedAt: createdAt,
     },
   ];
 

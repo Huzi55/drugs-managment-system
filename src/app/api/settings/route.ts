@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SettingsRecord } from "@/db/schema";
 import { appendAuditLog, getSettings, updateSettingsRecord } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
+import { isValidHHMM, isValidWhatsappRecipient } from "@/lib/phase2-helpers";
+import { isWhatsAppCloudConfigured } from "@/lib/whatsapp-cloud";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
-  return NextResponse.json({ settings: getSettings() });
+  return NextResponse.json({
+    settings: getSettings(),
+    whatsappConfigured: isWhatsAppCloudConfigured(),
+  });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -142,6 +147,41 @@ export async function PATCH(req: NextRequest) {
       );
     }
     patch.deadStockDays = n;
+  }
+
+  if (typeof body.whatsappEnabled === "boolean") {
+    patch.whatsappEnabled = body.whatsappEnabled;
+  }
+  if (typeof body.whatsappOwnerNumber === "string" || body.whatsappOwnerNumber === null) {
+    const rawNum =
+      typeof body.whatsappOwnerNumber === "string" ? body.whatsappOwnerNumber.trim() : "";
+    if (rawNum && !isValidWhatsappRecipient(rawNum)) {
+      return NextResponse.json(
+        { error: "Owner WhatsApp number must be 10–15 digits (e.g. +923001234567)." },
+        { status: 400 }
+      );
+    }
+    patch.whatsappOwnerNumber = rawNum || null;
+  }
+  if (typeof body.whatsappReportTime === "string") {
+    const t = body.whatsappReportTime.trim();
+    if (!isValidHHMM(t)) {
+      return NextResponse.json(
+        { error: "WhatsApp report time must be in HH:MM 24-hour format (e.g. 23:00)." },
+        { status: 400 }
+      );
+    }
+    patch.whatsappReportTime = t;
+  }
+  if (body.loyaltyPointsPer100Pkr !== undefined) {
+    const n = Number(body.loyaltyPointsPer100Pkr);
+    if (!Number.isInteger(n) || n < 0 || n > 20) {
+      return NextResponse.json(
+        { error: "Loyalty points per 100 PKR must be an integer between 0 and 20." },
+        { status: 400 }
+      );
+    }
+    patch.loyaltyPointsPer100Pkr = n;
   }
 
   const { previous, updated } = updateSettingsRecord(patch);

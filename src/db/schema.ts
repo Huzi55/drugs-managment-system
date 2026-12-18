@@ -79,6 +79,10 @@ export const settings = sqliteTable("settings", {
   reorderSalesPeriodDays: integer("reorder_sales_period_days").notNull().default(30),
   reorderTargetStockDays: integer("reorder_target_stock_days").notNull().default(15),
   deadStockDays: integer("dead_stock_days").notNull().default(60),
+  whatsappEnabled: integer("whatsapp_enabled", { mode: "boolean" }).notNull().default(false),
+  whatsappOwnerNumber: text("whatsapp_owner_number"),
+  whatsappReportTime: text("whatsapp_report_time").notNull().default("23:00"),
+  loyaltyPointsPer100Pkr: integer("loyalty_points_per_100_pkr").notNull().default(1),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -301,7 +305,10 @@ export const customers = sqliteTable("customers", {
   phone: text("phone").notNull(),
   creditLimit: real("credit_limit").notNull().default(0), // P2 hook
   creditBalance: real("credit_balance").notNull().default(0), // P2 hook
+  loyaltyPoints: integer("loyalty_points").notNull().default(0),
+  regularMedsNotes: text("regular_meds_notes"),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at"),
 });
 
 export const sales = sqliteTable("sales", {
@@ -549,6 +556,43 @@ export const purchaseOrderItems = sqliteTable("purchase_order_items", {
 });
 
 // ============================================================================
+// 7. PHASE 2 (PART 2): HELD BILLS & WHATSAPP DAILY REPORT LOGS
+// ============================================================================
+
+export const heldBills = sqliteTable("held_bills", {
+  id: text("id").primaryKey(),
+  holdNo: text("hold_no").notNull().unique(),
+  label: text("label").notNull(),
+  customerId: text("customer_id").references(() => customers.id),
+  cartJson: text("cart_json").notNull(),
+  billDiscount: real("bill_discount").notNull().default(0),
+  patientName: text("patient_name"),
+  patientCnicOrPhone: text("patient_cnic_or_phone"),
+  doctorName: text("doctor_name"),
+  prescriptionRef: text("prescription_ref"),
+  heldByUserId: text("held_by_user_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});
+
+export const whatsappReportLogs = sqliteTable("whatsapp_report_logs", {
+  id: text("id").primaryKey(),
+  reportDate: text("report_date").notNull(),
+  recipientNumber: text("recipient_number").notNull(),
+  status: text("status")
+    .$type<"pending" | "sent" | "failed">()
+    .notNull()
+    .default("pending"),
+  payloadSummary: text("payload_summary").notNull(),
+  providerMessageId: text("provider_message_id"),
+  errorMessage: text("error_message"),
+  attempts: integer("attempts").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+  sentAt: text("sent_at"),
+});
+
+// ============================================================================
 // INFERRED TYPES FOR ADAPTERS & SERVICES
 // ============================================================================
 
@@ -580,3 +624,5 @@ export type StocktakeItemRecord = typeof stocktakeItems.$inferSelect;
 export type ExpiryReturnClaimRecord = typeof expiryReturnClaims.$inferSelect;
 export type PurchaseOrderRecord = typeof purchaseOrders.$inferSelect;
 export type PurchaseOrderItemRecord = typeof purchaseOrderItems.$inferSelect;
+export type HeldBillRecord = typeof heldBills.$inferSelect;
+export type WhatsappReportLogRecord = typeof whatsappReportLogs.$inferSelect;

@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Lock, Save } from "lucide-react";
+import { Lock, MessageSquare, Save, Send } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import type { SettingsRecord } from "@/db/schema";
 
 export function SettingsView() {
-  const { settings, can, apiFetch, setSettingsLocal, setLanguage, t } = useAppSession();
+  const { user, settings, can, apiFetch, setSettingsLocal, setLanguage, t } = useAppSession();
   const [form, setForm] = useState<SettingsRecord | null>(settings);
+  const [whatsappConfigured, setWhatsappConfigured] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -15,6 +17,21 @@ export function SettingsView() {
   useEffect(() => {
     if (settings) setForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch("/api/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.whatsappConfigured === "boolean") {
+          setWhatsappConfigured(data.whatsappConfigured);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [apiFetch]);
 
   if (!can("system.admin")) {
     return (
@@ -55,6 +72,10 @@ export function SettingsView() {
           reorderSalesPeriodDays: Number(form.reorderSalesPeriodDays),
           reorderTargetStockDays: Number(form.reorderTargetStockDays),
           deadStockDays: Number(form.deadStockDays),
+          whatsappEnabled: Boolean(form.whatsappEnabled),
+          whatsappOwnerNumber: form.whatsappOwnerNumber?.trim() || null,
+          whatsappReportTime: form.whatsappReportTime || "23:00",
+          loyaltyPointsPer100Pkr: Number(form.loyaltyPointsPer100Pkr ?? 1),
           moduleFbrEnabled: form.moduleFbrEnabled,
           modulePrescriptionEnabled: form.modulePrescriptionEnabled,
           moduleCreditEnabled: form.moduleCreditEnabled,
@@ -367,6 +388,107 @@ export function SettingsView() {
                 value={form.deadStockDays}
                 onChange={(e) =>
                   setForm({ ...form, deadStockDays: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* WhatsApp Daily Owner Report & Customer Loyalty */}
+        <div className="p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <MessageSquare className="h-4 w-4 text-emerald-700" />
+                <span>{t.ownerSummary.whatsappTitle} &amp; Loyalty</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {whatsappConfigured
+                  ? t.ownerSummary.configuredNote
+                  : t.ownerSummary.notConfiguredNote}
+              </p>
+            </div>
+            {user?.role === "owner" && (
+              <button
+                type="button"
+                disabled={sendingTest || !form.whatsappOwnerNumber?.trim()}
+                onClick={async () => {
+                  setError(null);
+                  setSavedNotice(null);
+                  setSendingTest(true);
+                  try {
+                    const res = await apiFetch("/api/reports/whatsapp", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        recipientNumber: form.whatsappOwnerNumber?.trim(),
+                      }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      setError(data.error || "WhatsApp test send failed.");
+                    } else {
+                      setSavedNotice("WhatsApp daily summary sent.");
+                    }
+                  } catch {
+                    setError("Network error sending WhatsApp report.");
+                  } finally {
+                    setSendingTest(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{sendingTest ? t.ownerSummary.sendingBtn : "Send Test Now"}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
+            <label className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-4 py-2.5 text-sm cursor-pointer hover:bg-slate-50 md:self-end">
+              <span className="font-medium text-slate-800">Auto Daily Send</span>
+              <input
+                type="checkbox"
+                checked={Boolean(form.whatsappEnabled)}
+                onChange={(e) => setForm({ ...form, whatsappEnabled: e.target.checked })}
+                className="h-4 w-4 accent-teal-700"
+              />
+            </label>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Owner WhatsApp Number
+              </label>
+              <input
+                type="text"
+                value={form.whatsappOwnerNumber || ""}
+                onChange={(e) => setForm({ ...form, whatsappOwnerNumber: e.target.value })}
+                placeholder="+923001234567"
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Report Time (24h HH:MM)
+              </label>
+              <input
+                type="text"
+                value={form.whatsappReportTime || "23:00"}
+                onChange={(e) => setForm({ ...form, whatsappReportTime: e.target.value })}
+                placeholder="23:00"
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Loyalty Pts / PKR 100
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={form.loyaltyPointsPer100Pkr ?? 1}
+                onChange={(e) =>
+                  setForm({ ...form, loyaltyPointsPer100Pkr: Number(e.target.value) })
                 }
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-teal-700 focus:outline-none"
               />
