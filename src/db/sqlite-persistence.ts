@@ -82,6 +82,11 @@ export function readFullStoreStateFromTx(executor: SqliteExecutor): StoreState {
     .from(schema.whatsappReportLogs)
     .orderBy(desc(schema.whatsappReportLogs.createdAt))
     .all();
+  const customerCreditLedger = executor
+    .select()
+    .from(schema.customerCreditLedger)
+    .orderBy(desc(schema.customerCreditLedger.createdAt))
+    .all();
 
   return {
     users,
@@ -114,6 +119,7 @@ export function readFullStoreStateFromTx(executor: SqliteExecutor): StoreState {
     purchaseOrderItems,
     heldBills,
     whatsappReportLogs,
+    customerCreditLedger,
   };
 }
 
@@ -173,6 +179,7 @@ export function replaceAllTablesInTx(
   tx.delete(schema.payments).run();
   tx.delete(schema.saleItems).run();
   tx.delete(schema.whatsappReportLogs).run();
+  tx.delete(schema.customerCreditLedger).run();
   tx.delete(schema.heldBills).run();
   tx.delete(schema.sales).run();
   tx.delete(schema.customers).run();
@@ -247,10 +254,19 @@ export function replaceAllTablesInTx(
       hb.customerId && validCustomerIds.has(hb.customerId) ? hb.customerId : null,
   }));
 
+  const validShiftIds = new Set(state.shifts.map((s) => s.id));
+  const normalizedCreditLedger = (state.customerCreditLedger ?? []).filter(
+    (entry) => validCustomerIds.has(entry.customerId) && validUserIds.has(entry.createdBy)
+  ).map((entry) => ({
+    ...entry,
+    shiftId: entry.shiftId && validShiftIds.has(entry.shiftId) ? entry.shiftId : null,
+  }));
+
   insertChunked(tx, schema.purchaseOrders, state.purchaseOrders);
   insertChunked(tx, schema.purchaseOrderItems, state.purchaseOrderItems);
   insertChunked(tx, schema.heldBills, normalizedHeldBills);
   insertChunked(tx, schema.whatsappReportLogs, state.whatsappReportLogs ?? []);
+  insertChunked(tx, schema.customerCreditLedger, normalizedCreditLedger);
 
   const fkIssues = sqlite.pragma("foreign_key_check") as unknown[];
   if (Array.isArray(fkIssues) && fkIssues.length > 0) {

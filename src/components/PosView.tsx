@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Award,
   Banknote,
+  FileImage,
   FolderClock,
   KeyRound,
   Lock,
@@ -31,6 +32,7 @@ import {
   type EnrichedSaleClient,
 } from "@/components/ThermalReceipt";
 import { formatPKR } from "@/lib/currency";
+import { computeFbrGst, isSafePrescriptionImageUrl } from "@/lib/p2-helpers";
 import { formatMedicineLabel } from "@/lib/utils";
 import {
   computeEffectiveDiscountPct,
@@ -156,6 +158,9 @@ export function PosView({
   const [splitMode, setSplitMode] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [cashTendered, setCashTendered] = useState("");
+  const [isCredit, setIsCredit] = useState(false);
+  const [prescriptionImageUrl, setPrescriptionImageUrl] = useState<string | null>(null);
+  const [uploadingRx, setUploadingRx] = useState(false);
   const [splitPayments, setSplitPayments] = useState<PaymentRow[]>([
     { uid: "p1", method: "cash", amount: "", tendered: "" },
     { uid: "p2", method: "jazzcash", amount: "", tendered: "" },
@@ -389,6 +394,8 @@ export function PosView({
         subtotal: 0,
         itemDiscountTotal: 0,
         billDiscountTotal: 0,
+        gstRatePct: 0,
+        gstAmount: 0,
         netTotal: 0,
         effectiveDiscountPct: 0,
         roleDiscountLimit: 0,
@@ -516,10 +523,19 @@ export function PosView({
     const parsedBillDisc = Math.max(0, Number(billDiscount) || 0);
     const maxBillDisc = Math.max(0, Math.round((subtotal - itemDiscountTotal) * 100) / 100);
     const billDiscountTotal = Math.min(parsedBillDisc, maxBillDisc);
-    const netTotal = Math.max(
+    const afterDiscountTotal = Math.max(
       0,
       Math.round((subtotal - itemDiscountTotal - billDiscountTotal) * 100) / 100
     );
+    const gstRatePct =
+      settings.moduleFbrEnabled && Number(settings.fbrGstRatePct || 0) > 0
+        ? Number(settings.fbrGstRatePct)
+        : 0;
+    const gstAmount =
+      gstRatePct > 0
+        ? computeFbrGst({ netBeforeTax: afterDiscountTotal, gstRatePct }).gstAmount
+        : 0;
+    const netTotal = Math.max(0, Math.round((afterDiscountTotal + gstAmount) * 100) / 100);
 
     const effectiveDiscountPct = computeEffectiveDiscountPct(
       subtotal,
@@ -541,6 +557,8 @@ export function PosView({
       subtotal,
       itemDiscountTotal,
       billDiscountTotal,
+      gstRatePct,
+      gstAmount,
       netTotal,
       effectiveDiscountPct,
       roleDiscountLimit,
@@ -665,6 +683,8 @@ export function PosView({
     setSelectedCustomerId(null);
     setCustomerSearch("");
     setCashTendered("");
+    setIsCredit(false);
+    setPrescriptionImageUrl(null);
     setResumeWarnings([]);
     setDraftRecoveredBanner(false);
     if (draftStorageKey) window.localStorage.removeItem(draftStorageKey);
@@ -908,9 +928,26 @@ export function PosView({
         return { ok: false, error: msg };
       }
 
-      const paymentsPayload = buildPaymentPayload();
+      const creditActive = Boolean(isCredit && settings?.moduleCreditEnabled);
+      if (creditActive && (!selectedCustomerId || selectedCustomerId === "cus-walkin-01")) {
+        const msg = "Select a registered customer (not Walk-in) for Credit / Udhaar billing.";
+        setError(msg);
+        return { ok: false, error: msg };
+      }
+
+      const paymentsPayload = creditActive && !splitMode && (!cashTendered || Number(cashTendered) <= 0)
+        ? []
+        : creditActive && !splitMode
+        ? [
+            {
+              method: paymentMethod,
+              amount: Math.min(cartSummary.netTotal, Math.max(0, Number(cashTendered) || 0)),
+              tenderedAmount: Math.max(0, Number(cashTendered) || 0),
+            },
+          ]
+        : buildPaymentPayload();
       const paidSum = paymentsPayload.reduce((sum, p) => sum + p.amount, 0);
-      if (paidSum < cartSummary.netTotal - 0.01) {
+      if (!creditActive && paidSum < cartSummary.netTotal - 0.01) {
         const msg = `Payment total (${formatPKR(paidSum)}) is less than Net Payable (${formatPKR(
           cartSummary.netTotal
         )}).`;
@@ -942,7 +979,11 @@ export function PosView({
             patientCnicOrPhone: patientCnicOrPhone.trim() || null,
             doctorName: doctorName.trim() || null,
             prescriptionRef: prescriptionRef.trim() || null,
+            prescriptionImageUrl: settings?.modulePrescriptionEnabled
+              ? prescriptionImageUrl
+              : null,
             customerId: selectedCustomerId || null,
+            isCredit: creditActive,
             ownerPin: ownerPin || undefined,
             overrideReason: overrideReason || undefined,
           }),
@@ -1020,6 +1061,10 @@ export function PosView({
       patientName,
       paymentMethod,
       prescriptionRef,
+      prescriptionImageUrl,
+      isCredit,
+      settings?.moduleCreditEnabled,
+      settings?.modulePrescriptionEnabled,
       selectedCustomerId,
       splitMode,
       splitPayments,
@@ -1930,6 +1975,73 @@ export function PosView({
               )}
             </div>
 
+            {/* Optional Prescription Image Attachment (P2-gated) */}
+            {settings?.modulePrescriptionEnabled && (
+              <div className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                    <FileImage className="h-3.5 w-3.5 text-teal-700" />
+                    <span>Prescription Photo (JPEG/PNG/WebP, max 5MB)</span>
+                  </span>
+                  {prescriptionImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPrescriptionImageUrl(null)}
+                      className="text-[11px] font-medium text-red-700 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingRx}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      setError(null);
+                      setUploadingRx(true);
+                      try {
+                        const fd = new FormData();
+                        fd.append("file", file);
+                        const res = await apiFetch("/api/prescriptions", {
+                          method: "POST",
+                          body: fd,
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                          setError(data.error || "Failed to upload prescription image.");
+                          return;
+                        }
+                        if (isSafePrescriptionImageUrl(data.url)) {
+                          setPrescriptionImageUrl(data.url);
+                          setNotice("Prescription image attached securely.");
+                        }
+                      } catch {
+                        setError("Network error uploading prescription image.");
+                      } finally {
+                        setUploadingRx(false);
+                      }
+                    }}
+                    className="block w-full text-[11px] text-slate-600 file:me-2 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-2.5 file:py-1 file:text-[11px] file:font-medium file:text-slate-700"
+                  />
+                  {uploadingRx && (
+                    <span className="text-[11px] text-slate-500">Uploading...</span>
+                  )}
+                  {prescriptionImageUrl && isSafePrescriptionImageUrl(prescriptionImageUrl) && (
+                    <img
+                      src={prescriptionImageUrl}
+                      alt="Attached prescription preview"
+                      className="h-14 w-14 rounded border border-slate-300 object-cover"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Bill Summary & Discount */}
             <div className="rounded-lg border border-slate-200 bg-white p-5">
               <div className="space-y-2.5 text-xs">
@@ -1984,6 +2096,17 @@ export function PosView({
                   </div>
                 )}
 
+                {settings?.moduleFbrEnabled && cartSummary.gstAmount > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-600">
+                      GST ({cartSummary.gstRatePct}%)
+                    </span>
+                    <span className="font-mono font-medium text-teal-800 tabular-nums">
+                      +{formatPKR(cartSummary.gstAmount, { locale: language })}
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between border-t border-slate-200 pt-3">
                   <span className="text-sm font-bold text-slate-900">{t.pos.netPayable}</span>
                   <span className="font-mono text-2xl font-bold text-teal-800 tabular-nums">
@@ -2022,6 +2145,38 @@ export function PosView({
                     <span>{t.pos.splitPayment}</span>
                   </label>
                 </div>
+
+                {settings?.moduleCreditEnabled && (
+                  <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="font-semibold text-amber-950">
+                        Credit / Udhaar Bill
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={isCredit}
+                        disabled={!selectedCustomerId || selectedCustomerId === "cus-walkin-01"}
+                        onChange={(e) => setIsCredit(e.target.checked)}
+                        className="h-4 w-4 accent-amber-700"
+                      />
+                    </label>
+                    {!selectedCustomerId || selectedCustomerId === "cus-walkin-01" ? (
+                      <div className="mt-1 text-[11px] text-amber-800">
+                        Attach a registered customer above to enable Udhaar billing.
+                      </div>
+                    ) : (() => {
+                      const c = customers.find((x) => x.id === selectedCustomerId);
+                      const avail = Math.max(0, (c?.creditLimit || 0) - (c?.creditBalance || 0));
+                      return (
+                        <div className="mt-1 font-mono text-[11px] text-amber-900">
+                          Due: {formatPKR(c?.creditBalance || 0, { locale: language })} · Avail:{" "}
+                          {formatPKR(avail, { locale: language })}
+                          {isCredit && " · Enter partial cash paid below (0 for full credit)"}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 {!splitMode ? (
                   <div className="mt-3 space-y-3">

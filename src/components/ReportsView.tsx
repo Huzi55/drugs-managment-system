@@ -18,7 +18,10 @@ interface ReportTabDef {
   key: ReportTypeKey;
   labelEn: string;
   labelUr: string;
-  visible: (canFn: (key: "reports.profit_cost" | "pos.controlled_drug_sale" | "purchases.manage") => boolean) => boolean;
+  visible: (
+    canFn: (key: "reports.profit_cost" | "pos.controlled_drug_sale" | "purchases.manage") => boolean,
+    opts?: { moduleFbrEnabled?: boolean; moduleCreditEnabled?: boolean }
+  ) => boolean;
 }
 
 const REPORT_TABS: ReportTabDef[] = [
@@ -94,6 +97,18 @@ const REPORT_TABS: ReportTabDef[] = [
     labelUr: "اسٹاک فرق",
     visible: () => true,
   },
+  {
+    key: "gst_fbr_tax",
+    labelEn: "GST / FBR Tax (P2)",
+    labelUr: "جی ایس ٹی / ایف بی آر ٹیکس",
+    visible: (_canFn, opts) => Boolean(opts?.moduleFbrEnabled),
+  },
+  {
+    key: "customer_credit",
+    labelEn: "Customer Credit / Udhaar (P2)",
+    labelUr: "کسٹمر ادھار کھاتہ",
+    visible: (_canFn, opts) => Boolean(opts?.moduleCreditEnabled),
+  },
 ];
 
 function getTodayIso(): string {
@@ -132,8 +147,14 @@ export function ReportsView() {
   const canFullExport = can("system.admin");
 
   const visibleTabs = useMemo(
-    () => REPORT_TABS.filter((tab) => tab.visible(can)),
-    [can]
+    () =>
+      REPORT_TABS.filter((tab) =>
+        tab.visible(can, {
+          moduleFbrEnabled: settings?.moduleFbrEnabled,
+          moduleCreditEnabled: settings?.moduleCreditEnabled,
+        })
+      ),
+    [can, settings?.moduleCreditEnabled, settings?.moduleFbrEnabled]
   );
 
   useEffect(() => {
@@ -1099,6 +1120,119 @@ export function ReportsView() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === "gst_fbr_tax") {
+      const rows = (reportData.rows || []) as Array<Record<string, unknown>>;
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <SummaryCard label="Taxed Invoices" value={String(summary.invoicesCount ?? 0)} />
+            <SummaryCard label="Taxable Sales" value={pkr(summary.taxableTotal)} />
+            <SummaryCard label="Total GST" value={pkr(summary.gstTotal)} highlight />
+            <SummaryCard label="Gross w/ Tax" value={pkr(summary.grossWithTaxTotal)} />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-300 text-slate-600">
+                  <th className="py-2 pe-3 text-start">Date</th>
+                  <th className="py-2 px-3 text-start">Bill No.</th>
+                  <th className="py-2 px-3 text-start">FBR Invoice No.</th>
+                  <th className="py-2 px-3 text-start">Customer</th>
+                  <th className="py-2 px-3 text-end">Taxable</th>
+                  <th className="py-2 px-3 text-end">GST</th>
+                  <th className="py-2 ps-3 text-end">Net Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-slate-500">
+                      No FBR/GST taxed invoices in the selected period.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((r, idx) => (
+                    <tr key={`${String(r.billNo)}-${idx}`} className="hover:bg-slate-50">
+                      <td className="py-2 pe-3 font-mono text-[11px]">{String(r.date)}</td>
+                      <td className="py-2 px-3 font-mono text-[11px] font-semibold">{String(r.billNo)}</td>
+                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.fbrInvoiceNo)}</td>
+                      <td className="py-2 px-3">{String(r.customerName)}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.taxableAmount ?? 0))}</td>
+                      <td className="py-2 px-3 text-end font-mono font-semibold text-teal-800 tabular-nums">
+                        {pkr(Number(r.gstAmount ?? 0))}
+                      </td>
+                      <td className="py-2 ps-3 text-end font-mono font-semibold tabular-nums">
+                        {pkr(Number(r.netTotal ?? 0))}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === "customer_credit") {
+      const rows = (reportData.rows || []) as Array<Record<string, unknown>>;
+      return (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <SummaryCard label="Customers" value={String(summary.customersCount ?? 0)} />
+            <SummaryCard label="Total Sales" value={pkr(summary.totalSales)} />
+            <SummaryCard label="Credit Billed" value={pkr(summary.totalCreditBilled)} />
+            <SummaryCard label="Payments Recv" value={pkr(summary.totalPaymentsReceived)} />
+            <SummaryCard label="Receivable Bal" value={pkr(summary.totalReceivableBalance)} highlight />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-start text-xs">
+              <thead>
+                <tr className="border-b border-slate-300 text-slate-600">
+                  <th className="py-2 pe-3 text-start">Customer</th>
+                  <th className="py-2 px-3 text-start">Phone</th>
+                  <th className="py-2 px-3 text-end">Visits</th>
+                  <th className="py-2 px-3 text-end">Sales</th>
+                  <th className="py-2 px-3 text-end">Credit Billed</th>
+                  <th className="py-2 px-3 text-end">Repaid</th>
+                  <th className="py-2 px-3 text-end">Limit</th>
+                  <th className="py-2 ps-3 text-end">Udhaar Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-6 text-center text-slate-500">
+                      No registered customer records found.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((r, idx) => (
+                    <tr key={`${String(r.customerId)}-${idx}`} className="hover:bg-slate-50">
+                      <td className="py-2 pe-3 font-semibold text-slate-900">{String(r.name)}</td>
+                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.phone)}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.visitsCount)}</td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.totalSales ?? 0))}</td>
+                      <td className="py-2 px-3 text-end font-mono text-amber-800 tabular-nums">
+                        {pkr(Number(r.creditBilled ?? 0))}
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono text-emerald-700 tabular-nums">
+                        {pkr(Number(r.paymentsReceived ?? 0))}
+                      </td>
+                      <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.creditLimit ?? 0))}</td>
+                      <td className="py-2 ps-3 text-end font-mono font-bold text-slate-900 tabular-nums">
+                        {pkr(Number(r.creditBalance ?? 0))}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

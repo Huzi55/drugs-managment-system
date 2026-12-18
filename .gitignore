@@ -21,6 +21,7 @@
 /data/*.json
 /data/*.tmp
 /data/backups/
+/data/prescriptions/
 **/.secrets.json
 
 # Logs & OS

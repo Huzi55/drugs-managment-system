@@ -90,6 +90,8 @@ export const settings = sqliteTable("settings", {
   printerHost: text("printer_host"),
   printerPort: integer("printer_port").notNull().default(9100),
   autoOpenCashDrawer: integer("auto_open_cash_drawer", { mode: "boolean" }).notNull().default(true),
+  fbrPosId: text("fbr_pos_id"),
+  fbrGstRatePct: real("fbr_gst_rate_pct").notNull().default(0),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -419,7 +421,7 @@ export const saleReturnItems = sqliteTable("sale_return_items", {
 export const controlledDrugRegister = sqliteTable("controlled_drug_register", {
   id: text("id").primaryKey(),
   entryDate: text("entry_date").notNull(),
-  entryType: text("entry_type").$type<"sale" | "purchase" | "correction">().notNull(),
+  entryType: text("entry_type").$type<"sale" | "purchase" | "correction" | "opening">().notNull(),
   refNo: text("ref_no").notNull(),
   productId: text("product_id")
     .notNull()
@@ -599,6 +601,27 @@ export const whatsappReportLogs = sqliteTable("whatsapp_report_logs", {
   sentAt: text("sent_at"),
 });
 
+export const customerCreditLedger = sqliteTable("customer_credit_ledger", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id")
+    .notNull()
+    .references(() => customers.id),
+  entryDate: text("entry_date").notNull(),
+  entryType: text("entry_type")
+    .$type<"credit_sale" | "payment" | "adjustment">()
+    .notNull(),
+  refId: text("ref_id"),
+  debit: real("debit").notNull().default(0),
+  credit: real("credit").notNull().default(0),
+  paymentMethod: text("payment_method"),
+  shiftId: text("shift_id").references(() => shifts.id),
+  notes: text("notes"),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});
+
 // ============================================================================
 // INFERRED TYPES FOR ADAPTERS & SERVICES
 // ============================================================================
@@ -633,3 +656,4 @@ export type PurchaseOrderRecord = typeof purchaseOrders.$inferSelect;
 export type PurchaseOrderItemRecord = typeof purchaseOrderItems.$inferSelect;
 export type HeldBillRecord = typeof heldBills.$inferSelect;
 export type WhatsappReportLogRecord = typeof whatsappReportLogs.$inferSelect;
+export type CustomerCreditLedgerRecord = typeof customerCreditLedger.$inferSelect;

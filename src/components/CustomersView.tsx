@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Award,
+  Banknote,
   ClipboardList,
   Lock,
+  MessageCircle,
   Phone,
   Plus,
   RefreshCw,
@@ -39,8 +41,13 @@ interface CustomersViewProps {
 }
 
 export function CustomersView({ onSendToPos }: CustomersViewProps) {
-  const { can, apiFetch, language, t } = useAppSession();
+  const { user, settings, can, apiFetch, language, t } = useAppSession();
   const hasAccess = can("pos.billing");
+  const isOwner = user?.role === "owner";
+  const creditEnabled = Boolean(settings?.moduleCreditEnabled);
+  const waCustomerEnabled = Boolean(
+    settings?.modulePrescriptionEnabled || settings?.whatsappEnabled
+  );
 
   const [customers, setCustomers] = useState<EnrichedCustomerSummary[]>([]);
   const [loyaltyRate, setLoyaltyRate] = useState(1);
@@ -58,6 +65,15 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
   const [editNotes, setEditNotes] = useState("");
   const [savingNotes, setSavingNotes] = useState(false);
   const [submittingNew, setSubmittingNew] = useState(false);
+
+  const [editCreditLimit, setEditCreditLimit] = useState("0");
+  const [savingCreditLimit, setSavingCreditLimit] = useState(false);
+  const [repayAmount, setRepayAmount] = useState("");
+  const [repayMethod, setRepayMethod] = useState<"cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast">("cash");
+  const [repayNotes, setRepayNotes] = useState("");
+  const [recordingRepay, setRecordingRepay] = useState(false);
+  const [sendingRefillWa, setSendingRefillWa] = useState(false);
+  const [waRefillUrl, setWaRefillUrl] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -106,6 +122,8 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
         const data = (await res.json()) as CustomerDetailPayload;
         setDetail(data);
         setEditNotes(data.customer.regularMedsNotes || "");
+        setEditCreditLimit(String(data.customer.creditLimit ?? 0));
+        setWaRefillUrl(null);
       } finally {
         setDetailLoading(false);
       }
@@ -202,6 +220,109 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
     }
   }
 
+  async function handleSaveCreditLimit() {
+    if (!detail) return;
+    setError(null);
+    setNotice(null);
+    setSavingCreditLimit(true);
+    try {
+      const res = await apiFetch("/api/customers", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: detail.customer.id,
+          creditLimit: Math.max(0, Number(editCreditLimit) || 0),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update credit limit.");
+        return;
+      }
+      setNotice(`Credit limit updated to ${formatPKR(data.customer.creditLimit)}.`);
+      await loadDetail(detail.customer.id);
+      await loadCustomers(searchQuery);
+    } catch {
+      setError("Network error while updating credit limit.");
+    } finally {
+      setSavingCreditLimit(false);
+    }
+  }
+
+  async function handleRecordRepayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    const amt = Number(repayAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setError("Enter a valid positive repayment amount.");
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setRecordingRepay(true);
+    try {
+      const res = await apiFetch("/api/customers/payments", {
+        method: "POST",
+        body: JSON.stringify({
+          customerId: detail.customer.id,
+          amount: amt,
+          paymentMethod: repayMethod,
+          notes: repayNotes.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not record credit repayment.");
+        return;
+      }
+      setNotice(
+        `Recorded ${formatPKR(amt)} repayment via ${repayMethod}. Remaining Udhaar: ${formatPKR(
+          data.customer.creditBalance
+        )}.`
+      );
+      setRepayAmount("");
+      setRepayNotes("");
+      await loadDetail(detail.customer.id);
+      await loadCustomers(searchQuery);
+    } catch {
+      setError("Network error recording repayment.");
+    } finally {
+      setRecordingRepay(false);
+    }
+  }
+
+  async function handleSendRefillWhatsApp() {
+    if (!detail) return;
+    setError(null);
+    setNotice(null);
+    setWaRefillUrl(null);
+    setSendingRefillWa(true);
+    try {
+      const res = await apiFetch("/api/customers/whatsapp", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "refill_reminder",
+          customerId: detail.customer.id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to send WhatsApp refill reminder.");
+        if (data.waMeUrl) setWaRefillUrl(data.waMeUrl);
+        return;
+      }
+      if (data.mode === "cloud_api") {
+        setNotice(`WhatsApp refill reminder sent to ${detail.customer.name}.`);
+      } else if (data.waMeUrl) {
+        setWaRefillUrl(data.waMeUrl);
+        setNotice("WhatsApp Cloud API not configured — open the validated link below.");
+      }
+    } catch {
+      setError("Network error sending WhatsApp refill reminder.");
+    } finally {
+      setSendingRefillWa(false);
+    }
+  }
+
   function handleQuickReorder(meds: CustomerRegularMed[]) {
     if (!onSendToPos || !detail) return;
     const inStock = meds.filter((m) => m.sellableStock > 0);
@@ -260,8 +381,18 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
         </div>
       )}
       {notice && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          {notice}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          <span>{notice}</span>
+          {waRefillUrl && waRefillUrl.startsWith("https://wa.me/") && (
+            <a
+              href={waRefillUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded bg-emerald-700 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              Open WhatsApp Reminder
+            </a>
+          )}
         </div>
       )}
 
@@ -465,7 +596,149 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                     </button>
                   </div>
                 </div>
+
+                {waCustomerEnabled && !detail.customer.isWalkIn && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      disabled={sendingRefillWa}
+                      onClick={() => void handleSendRefillWhatsApp()}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-emerald-600 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>{sendingRefillWa ? "Sending..." : "Send Refill Reminder (WhatsApp)"}</span>
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {creditEnabled && !detail.customer.isWalkIn && (
+                <div className="rounded-lg border border-amber-200 bg-white p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <Banknote className="h-4 w-4 text-amber-700" />
+                      <span>Credit / Udhaar Ledger</span>
+                    </h3>
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="font-mono text-slate-600">
+                        Limit: <strong>{formatPKR(detail.customer.creditLimit || 0, { locale: language })}</strong>
+                      </span>
+                      <span className="rounded bg-amber-50 px-2.5 py-1 font-mono font-bold text-amber-900">
+                        Due: {formatPKR(detail.customer.creditBalance || 0, { locale: language })}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isOwner && (
+                    <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600">
+                          Credit Limit (PKR)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={editCreditLimit}
+                          onChange={(e) => setEditCreditLimit(e.target.value)}
+                          className="mt-1 w-36 rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingCreditLimit}
+                        onClick={() => void handleSaveCreditLimit()}
+                        className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {savingCreditLimit ? "Saving..." : "Update Limit"}
+                      </button>
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={handleRecordRepayment}
+                    className="mt-3 grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-4"
+                  >
+                    <input
+                      type="number"
+                      min={1}
+                      step="0.01"
+                      required
+                      value={repayAmount}
+                      onChange={(e) => setRepayAmount(e.target.value)}
+                      placeholder="Amount (PKR)"
+                      className="rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                    />
+                    <select
+                      value={repayMethod}
+                      onChange={(e) =>
+                        setRepayMethod(
+                          e.target.value as "cash" | "card" | "jazzcash" | "easypaisa" | "bank_raast"
+                        )
+                      }
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-teal-700 focus:outline-none"
+                    >
+                      <option value="cash">Cash (adds to shift drawer)</option>
+                      <option value="jazzcash">JazzCash</option>
+                      <option value="easypaisa">Easypaisa</option>
+                      <option value="bank_raast">Bank / Raast</option>
+                      <option value="card">Card</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={repayNotes}
+                      onChange={(e) => setRepayNotes(e.target.value)}
+                      placeholder="Receipt / notes"
+                      className="rounded border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-700 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={recordingRepay}
+                      className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+                    >
+                      {recordingRepay ? "Saving..." : "Record Repayment"}
+                    </button>
+                  </form>
+
+                  <div className="mt-3 max-h-48 overflow-auto">
+                    {(!detail.creditLedger || detail.creditLedger.length === 0) ? (
+                      <p className="py-2 text-xs text-slate-500">No credit transactions recorded yet.</p>
+                    ) : (
+                      <table className="w-full border-collapse text-start text-[11px]">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-slate-500">
+                            <th className="py-1.5 pe-2 text-start">Date</th>
+                            <th className="py-1.5 px-2 text-start">Type / Notes</th>
+                            <th className="py-1.5 px-2 text-end">Debit (+)</th>
+                            <th className="py-1.5 ps-2 text-end">Paid (-)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {detail.creditLedger.map((entry) => (
+                            <tr key={entry.id}>
+                              <td className="py-1.5 pe-2 font-mono text-slate-600 whitespace-nowrap">
+                                {entry.entryDate}
+                              </td>
+                              <td className="py-1.5 px-2 text-slate-800">
+                                <span className="font-semibold uppercase text-[10px] text-slate-500">
+                                  {entry.entryType.replace("_", " ")}
+                                </span>{" "}
+                                {entry.notes || entry.refId || ""}
+                              </td>
+                              <td className="py-1.5 px-2 text-end font-mono text-amber-800 tabular-nums">
+                                {entry.debit > 0 ? formatPKR(entry.debit, { locale: language }) : "—"}
+                              </td>
+                              <td className="py-1.5 ps-2 text-end font-mono text-emerald-700 tabular-nums">
+                                {entry.credit > 0 ? formatPKR(entry.credit, { locale: language }) : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Regular & Repeat Medicines */}
               <div className="rounded-lg border border-slate-200 bg-white p-5">

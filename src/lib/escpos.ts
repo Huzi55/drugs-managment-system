@@ -53,6 +53,9 @@ export interface EscPosReceiptInput {
   payments: EscPosReceiptPayment[];
   returnPolicyDays: number;
   openDrawer?: boolean;
+  fbrInvoiceNo?: string | null;
+  gstAmount?: number;
+  isCredit?: boolean;
 }
 
 // Standard ESC/POS command sequences
@@ -251,9 +254,18 @@ export function buildEscPosReceiptBuffer(
   if (input.discountTotal > 0) {
     chunks.push(lineBuf(formatPair("Total Discount:", `-${fmtAmount(input.discountTotal)}`, width)));
   }
+  if (input.gstAmount && input.gstAmount > 0) {
+    chunks.push(lineBuf(formatPair("GST Included:", fmtAmount(input.gstAmount), width)));
+  }
   chunks.push(ESC_POS_BOLD_ON);
   chunks.push(lineBuf(formatPair("NET TOTAL:", fmtAmount(input.netTotal), width)));
   chunks.push(ESC_POS_BOLD_OFF);
+  if (input.isCredit) {
+    chunks.push(lineBuf(formatPair("Bill Type:", "CREDIT / UDHAAR", width)));
+  }
+  if (input.fbrInvoiceNo) {
+    chunks.push(lineBuf(formatPair("FBR Inv:", input.fbrInvoiceNo, width)));
+  }
 
   // Payments
   chunks.push(lineBuf(sep));

@@ -28,6 +28,8 @@ const VALID_REPORT_TYPES: ReportTypeKey[] = [
   "top_slow_moving",
   "supplier_purchases",
   "stock_variance",
+  "gst_fbr_tax",
+  "customer_credit",
 ];
 
 export async function GET(req: NextRequest) {

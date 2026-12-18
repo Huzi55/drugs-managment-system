@@ -46,6 +46,9 @@ export async function POST(req: NextRequest) {
   const doctorName = typeof body.doctorName === "string" ? body.doctorName : null;
   const prescriptionRef = typeof body.prescriptionRef === "string" ? body.prescriptionRef : null;
   const customerId = typeof body.customerId === "string" ? body.customerId : null;
+  const isCredit = body.isCredit === true;
+  const prescriptionImageUrl =
+    typeof body.prescriptionImageUrl === "string" ? body.prescriptionImageUrl.trim() || null : null;
   const ownerPin = typeof body.ownerPin === "string" ? body.ownerPin.trim() : "";
   const overrideReason =
     typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
@@ -125,7 +128,10 @@ export async function POST(req: NextRequest) {
       doctorName,
       prescriptionRef,
       customerId,
+      isCredit,
+      prescriptionImageUrl,
       hasDiscountPinOverride: Boolean(overrideOwner),
+      hasCreditPinOverride: Boolean(overrideOwner),
     });
 
     appendAuditLog({
@@ -138,6 +144,10 @@ export async function POST(req: NextRequest) {
       newValue: {
         billNo: result.sale.billNo,
         netTotal: result.sale.netTotal,
+        gstAmount: result.sale.gstAmount,
+        fbrInvoiceNo: result.sale.fbrInvoiceNo,
+        isCredit: result.sale.isCredit,
+        creditAmount: result.creditAmount,
         discountTotal: result.sale.discountTotal,
         effectiveDiscountPct: result.effectiveDiscountPct,
         controlledEntries: result.controlledEntries.length,
@@ -147,7 +157,7 @@ export async function POST(req: NextRequest) {
       overrideByUserId: overrideOwner?.id ?? null,
       overrideByName: overrideOwner?.name ?? null,
       reason: overrideOwner
-        ? `Discount override (${result.effectiveDiscountPct}%): ${overrideReason}`
+        ? `Manager override (${result.effectiveDiscountPct}% disc / credit): ${overrideReason}`
         : `Completed bill ${result.sale.billNo}`,
     });
 
@@ -208,6 +218,33 @@ export async function POST(req: NextRequest) {
     if (msg === "INSUFFICIENT_PAYMENT") {
       return NextResponse.json(
         { error: "Payment total must cover the net bill amount." },
+        { status: 400 }
+      );
+    }
+    if (msg === "CREDIT_MODULE_DISABLED") {
+      return NextResponse.json(
+        { error: "Customer Credit / Udhaar module is disabled in Settings." },
+        { status: 403 }
+      );
+    }
+    if (msg === "CREDIT_CUSTOMER_REQUIRED") {
+      return NextResponse.json(
+        { error: "Please select a registered customer (not Walk-in) for Credit / Udhaar sales." },
+        { status: 400 }
+      );
+    }
+    if (msg === "CREDIT_LIMIT_EXCEEDED") {
+      return NextResponse.json(
+        {
+          error: "Customer credit limit exceeded. Owner PIN override is required.",
+          code: "OWNER_PIN_REQUIRED",
+        },
+        { status: 403 }
+      );
+    }
+    if (msg === "INVALID_PRESCRIPTION_IMAGE") {
+      return NextResponse.json(
+        { error: "Invalid prescription image reference." },
         { status: 400 }
       );
     }

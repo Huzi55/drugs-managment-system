@@ -208,6 +208,58 @@ export async function buildReportWorkbook(
     const wsSlow = wb.addWorksheet("Slow & Zero Moving");
     writeRowsToSheet(wsSlow, slowRows);
     autoFitColumns(wsSlow);
+  } else if (type === "gst_fbr_tax") {
+    const rows = (reportData.rows as Array<Record<string, unknown>>) || [];
+    const header = ws.addRow([
+      "Date",
+      "Bill No.",
+      "FBR Invoice No.",
+      "Customer",
+      "Taxable Subtotal (PKR)",
+      "GST Amount (PKR)",
+      "Net Total (PKR)",
+      "Credit Sale",
+    ]);
+    styleHeaderRow(header);
+    for (const r of rows) {
+      ws.addRow([
+        r.date,
+        r.billNo,
+        r.fbrInvoiceNo || "-",
+        r.customerName || "Walk-in",
+        r.taxableAmount,
+        r.gstAmount,
+        r.netTotal,
+        r.isCredit ? "Yes" : "No",
+      ]);
+    }
+  } else if (type === "customer_credit") {
+    const rows = (reportData.rows as Array<Record<string, unknown>>) || [];
+    const header = ws.addRow([
+      "Customer Name",
+      "Phone",
+      "Visits",
+      "Total Purchases (PKR)",
+      "Credit Billed (PKR)",
+      "Payments Received (PKR)",
+      "Credit Limit (PKR)",
+      "Udhaar Balance (PKR)",
+      "Loyalty Points",
+    ]);
+    styleHeaderRow(header);
+    for (const r of rows) {
+      ws.addRow([
+        r.name,
+        r.phone,
+        r.visitsCount,
+        r.totalSales,
+        r.creditBilled,
+        r.paymentsReceived,
+        r.creditLimit,
+        r.creditBalance,
+        r.loyaltyPoints,
+      ]);
+    }
   } else {
     const rows = (reportData.rows as Array<Record<string, unknown>>) || [];
     if (rows.length > 0) {

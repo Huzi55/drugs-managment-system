@@ -92,7 +92,10 @@ export async function POST(req: NextRequest) {
         })),
         subtotal: sale.subtotal,
         discountTotal: sale.discountTotal,
+        gstAmount: sale.gstAmount,
         netTotal: sale.netTotal,
+        fbrInvoiceNo: sale.fbrInvoiceNo,
+        isCredit: sale.isCredit,
         payments: sale.payments.map((p) => ({
           method: p.method,
           amount: p.amount,

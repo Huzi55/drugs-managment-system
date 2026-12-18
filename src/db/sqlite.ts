@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS settings (
   printer_host TEXT,
   printer_port INTEGER NOT NULL DEFAULT 9100,
   auto_open_cash_drawer INTEGER NOT NULL DEFAULT 1,
+  fbr_pos_id TEXT,
+  fbr_gst_rate_pct REAL NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
 
@@ -528,6 +530,24 @@ CREATE TABLE IF NOT EXISTS whatsapp_report_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_report_date ON whatsapp_report_logs(report_date DESC);
 CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_created_at ON whatsapp_report_logs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS customer_credit_ledger (
+  id TEXT PRIMARY KEY NOT NULL,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  entry_date TEXT NOT NULL,
+  entry_type TEXT NOT NULL,
+  ref_id TEXT,
+  debit REAL NOT NULL DEFAULT 0,
+  credit REAL NOT NULL DEFAULT 0,
+  payment_method TEXT,
+  shift_id TEXT REFERENCES shifts(id),
+  notes TEXT,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_customer_credit_customer_id ON customer_credit_ledger(customer_id);
+CREATE INDEX IF NOT EXISTS idx_customer_credit_shift_id ON customer_credit_ledger(shift_id);
+CREATE INDEX IF NOT EXISTS idx_customer_credit_created_at ON customer_credit_ledger(created_at DESC);
 `;
 
 function ensureAdditiveColumns(sqlite: Database.Database): void {
@@ -566,6 +586,14 @@ function ensureAdditiveColumns(sqlite: Database.Database): void {
     {
       col: "auto_open_cash_drawer",
       sql: "ALTER TABLE settings ADD COLUMN auto_open_cash_drawer INTEGER NOT NULL DEFAULT 1",
+    },
+    {
+      col: "fbr_pos_id",
+      sql: "ALTER TABLE settings ADD COLUMN fbr_pos_id TEXT",
+    },
+    {
+      col: "fbr_gst_rate_pct",
+      sql: "ALTER TABLE settings ADD COLUMN fbr_gst_rate_pct REAL NOT NULL DEFAULT 0",
     },
   ];
   for (const m of settingsMigrations) {

@@ -10,6 +10,7 @@ import type {
   BatchRecord,
   CashMovementRecord,
   ControlledDrugRegisterRecord,
+  CustomerCreditLedgerRecord,
   CustomerRecord,
   ExpiryPlanAction,
   ExpiryReturnClaimRecord,
@@ -57,6 +58,12 @@ import {
   createStep6SeedData,
 } from "@/db/seed";
 import { calculateLooseUnitPrice } from "@/lib/currency";
+import {
+  buildFbrInvoiceNo,
+  buildFbrQrPayload,
+  computeFbrGst,
+} from "@/lib/p2-helpers";
+import { isSafePrescriptionImageUrl } from "@/lib/prescriptions";
 import {
   formatPackBreakdown,
   getDaysUntilExpiry,
@@ -150,6 +157,7 @@ export interface StoreState {
   purchaseOrderItems: PurchaseOrderItemRecord[];
   heldBills: HeldBillRecord[];
   whatsappReportLogs: WhatsappReportLogRecord[];
+  customerCreditLedger: CustomerCreditLedgerRecord[];
 }
 
 export type PublicUser = Omit<UserRecord, "passwordHash" | "pinHash"> & {
@@ -301,6 +309,8 @@ function createInitialState(): StoreState {
     printerHost: null,
     printerPort: 9100,
     autoOpenCashDrawer: true,
+    fbrPosId: null,
+    fbrGstRatePct: 0,
     updatedAt: createdAt,
   };
 
@@ -354,6 +364,7 @@ function createInitialState(): StoreState {
     ...step6Seed,
     heldBills: [],
     whatsappReportLogs: [],
+    customerCreditLedger: [],
   };
 }
 
@@ -413,6 +424,15 @@ function normalizeLegacyStoreState(parsed: Partial<StoreState>): StoreState {
       typeof rawSettings.autoOpenCashDrawer === "boolean"
         ? rawSettings.autoOpenCashDrawer
         : true,
+    fbrPosId:
+      typeof rawSettings.fbrPosId === "string" && rawSettings.fbrPosId.trim()
+        ? rawSettings.fbrPosId.trim()
+        : null,
+    fbrGstRatePct:
+      typeof rawSettings.fbrGstRatePct === "number" &&
+      Number.isFinite(rawSettings.fbrGstRatePct)
+        ? Math.min(25, Math.max(0, rawSettings.fbrGstRatePct))
+        : 0,
   };
 
   const baseSuppliers = Array.isArray(parsed.suppliers) ? parsed.suppliers : step2Seed.suppliers;
@@ -516,6 +536,9 @@ function normalizeLegacyStoreState(parsed: Partial<StoreState>): StoreState {
     })),
     heldBills: Array.isArray(parsed.heldBills) ? parsed.heldBills : [],
     whatsappReportLogs: Array.isArray(parsed.whatsappReportLogs) ? parsed.whatsappReportLogs : [],
+    customerCreditLedger: Array.isArray(parsed.customerCreditLedger)
+      ? parsed.customerCreditLedger
+      : [],
   };
 }
 
@@ -2975,8 +2998,26 @@ function buildShiftSummary(store: StoreState, shift: ShiftRecord): EnrichedShift
       .reduce((sum, r) => sum + r.refundAmount, 0)
   );
 
+  // Only actual cash received at counter (plus cash credit repayments logged to this shift) counts in drawer cash.
+  // Unpaid credit portions on isCredit bills NEVER count toward expectedCash.
+  const creditRepaymentsCashTotal = round2(
+    (store.customerCreditLedger ?? [])
+      .filter(
+        (entry) =>
+          entry.shiftId === shift.id &&
+          entry.entryType === "payment" &&
+          entry.paymentMethod === "cash"
+      )
+      .reduce((sum, entry) => sum + entry.credit, 0)
+  );
+
   const computedExpectedCash = round2(
-    shift.openingCash + paymentTotals.cash + cashInTotal - cashOutTotal - cashRefundsTotal
+    shift.openingCash +
+      paymentTotals.cash +
+      creditRepaymentsCashTotal +
+      cashInTotal -
+      cashOutTotal -
+      cashRefundsTotal
   );
 
   return {
@@ -3464,12 +3505,16 @@ export function createSaleBill(input: {
   prescriptionRef?: string | null;
   customerId?: string | null;
   hasDiscountPinOverride: boolean;
+  isCredit?: boolean;
+  prescriptionImageUrl?: string | null;
+  hasCreditPinOverride?: boolean;
 }): {
   sale: EnrichedSale;
   effectiveDiscountPct: number;
   roleDiscountLimit: number;
   controlledEntries: ControlledDrugRegisterRecord[];
   loyaltyPointsEarned: number;
+  creditAmount: number;
 } {
   return withTx((tx) => {
     const store = loadStore(tx);
@@ -3723,20 +3768,81 @@ export function createSaleBill(input: {
       }
     }
 
-    // Validate payments cover netTotal
-    if (!Array.isArray(input.payments) || input.payments.length === 0) {
+    // FBR / GST (strictly gated by moduleFbrEnabled)
+    const fbrEnabled = Boolean(store.settings.moduleFbrEnabled);
+    const gstResult = fbrEnabled
+      ? computeFbrGst({
+          netBeforeTax: netTotal,
+          gstRatePct: store.settings.fbrGstRatePct ?? 0,
+        })
+      : { gstAmount: 0, totalWithGst: netTotal };
+    const finalNetTotal = gstResult.totalWithGst;
+    const gstAmount = gstResult.gstAmount;
+    const fbrInvoiceNo = fbrEnabled
+      ? buildFbrInvoiceNo({
+          posId: store.settings.fbrPosId,
+          billNo,
+          createdAt,
+        })
+      : null;
+    const fbrQr =
+      fbrEnabled && fbrInvoiceNo
+        ? buildFbrQrPayload({
+            fbrInvoiceNo,
+            posId: store.settings.fbrPosId,
+            shopNtn: store.settings.ntn,
+            netTotal: finalNetTotal,
+            gstAmount,
+            createdAt,
+          })
+        : null;
+
+    // Validate credit flag and customer attachment BEFORE checking payments
+    const requestedCredit = Boolean(input.isCredit);
+    if (requestedCredit && !store.settings.moduleCreditEnabled) {
+      throw new Error("CREDIT_MODULE_DISABLED");
+    }
+
+    const requestedCustomerId = input.customerId?.trim() || null;
+    const attachedCustomer = requestedCustomerId
+      ? store.customers.find((c) => c.id === requestedCustomerId)
+      : undefined;
+    if (requestedCustomerId && !attachedCustomer) {
+      throw new Error("CUSTOMER_NOT_FOUND");
+    }
+    if (requestedCredit && (!attachedCustomer || attachedCustomer.id === WALKIN_CUSTOMER_ID)) {
+      throw new Error("CREDIT_CUSTOMER_REQUIRED");
+    }
+
+    // Validate optional prescription image URL (strictly gated by modulePrescriptionEnabled)
+    let validatedPrescriptionUrl: string | null = null;
+    if (input.prescriptionImageUrl && input.prescriptionImageUrl.trim()) {
+      if (!store.settings.modulePrescriptionEnabled) {
+        validatedPrescriptionUrl = null;
+      } else {
+        const cleanRxUrl = input.prescriptionImageUrl.trim();
+        if (!isSafePrescriptionImageUrl(cleanRxUrl)) {
+          throw new Error("INVALID_PRESCRIPTION_IMAGE");
+        }
+        validatedPrescriptionUrl = cleanRxUrl;
+      }
+    }
+
+    // Validate payments (allow partial/zero upfront when isCredit === true)
+    const rawPayments = Array.isArray(input.payments) ? input.payments : [];
+    if (!requestedCredit && rawPayments.length === 0) {
       throw new Error("PAYMENT_REQUIRED");
     }
 
     const cleanedPayments: PaymentRecord[] = [];
     let paidSum = 0;
 
-    for (const p of input.payments) {
+    for (const p of rawPayments) {
       const amt = round2(p.amount);
       if (!Number.isFinite(amt) || amt < 0) {
         throw new Error("INVALID_PAYMENT");
       }
-      if (amt === 0 && netTotal > 0) continue;
+      if (amt === 0 && finalNetTotal > 0) continue;
 
       let tendered = p.tenderedAmount !== undefined ? round2(p.tenderedAmount) : amt;
       if (p.method === "cash" && tendered < amt - 0.01) {
@@ -3755,8 +3861,20 @@ export function createSaleBill(input: {
       });
     }
 
-    if (paidSum < netTotal - 0.01) {
+    const creditAmount = requestedCredit
+      ? Math.max(0, round2(finalNetTotal - paidSum))
+      : 0;
+
+    if (!requestedCredit && paidSum < finalNetTotal - 0.01) {
       throw new Error("INSUFFICIENT_PAYMENT");
+    }
+
+    if (requestedCredit && creditAmount > 0 && attachedCustomer) {
+      const projectedBalance = round2((attachedCustomer.creditBalance || 0) + creditAmount);
+      const limit = round2(attachedCustomer.creditLimit || 0);
+      if (projectedBalance > limit + 0.001 && !input.hasCreditPinOverride && !input.hasDiscountPinOverride) {
+        throw new Error("CREDIT_LIMIT_EXCEEDED");
+      }
     }
 
     // Commit batch deductions and insert records atomically inside SQLite transaction
@@ -3768,17 +3886,9 @@ export function createSaleBill(input: {
         .run();
     }
 
-    const requestedCustomerId = input.customerId?.trim() || null;
-    const attachedCustomer = requestedCustomerId
-      ? store.customers.find((c) => c.id === requestedCustomerId)
-      : undefined;
-    if (requestedCustomerId && !attachedCustomer) {
-      throw new Error("CUSTOMER_NOT_FOUND");
-    }
-
     const loyaltyPointsEarned = attachedCustomer
       ? calculateLoyaltyPointsEarned(
-          netTotal,
+          finalNetTotal,
           store.settings.loyaltyPointsPer100Pkr ?? 1,
           attachedCustomer.id === WALKIN_CUSTOMER_ID
         )
@@ -3793,7 +3903,7 @@ export function createSaleBill(input: {
       itemDiscountTotal,
       billDiscountTotal,
       discountTotal,
-      netTotal,
+      netTotal: finalNetTotal,
       status: "completed",
       voidReason: null,
       voidedBy: null,
@@ -3805,11 +3915,11 @@ export function createSaleBill(input: {
         ? input.prescriptionRef!.trim()
         : input.prescriptionRef?.trim() || null,
       customerId: attachedCustomer?.id || null,
-      fbrInvoiceNo: null,
-      fbrQr: null,
-      gstAmount: 0,
-      isCredit: false,
-      prescriptionImageUrl: null,
+      fbrInvoiceNo,
+      fbrQr,
+      gstAmount,
+      isCredit: requestedCredit && creditAmount > 0,
+      prescriptionImageUrl: validatedPrescriptionUrl,
       createdAt,
     };
 
@@ -3864,13 +3974,33 @@ export function createSaleBill(input: {
     if (controlledEntries.length > 0) {
       tx.insert(schema.controlledDrugRegister).values(controlledEntries).run();
     }
-    if (attachedCustomer && loyaltyPointsEarned > 0) {
+    if (attachedCustomer && (loyaltyPointsEarned > 0 || (requestedCredit && creditAmount > 0))) {
       tx.update(schema.customers)
         .set({
           loyaltyPoints: Math.max(0, (attachedCustomer.loyaltyPoints || 0) + loyaltyPointsEarned),
+          creditBalance: round2((attachedCustomer.creditBalance || 0) + creditAmount),
           updatedAt: createdAt,
         })
         .where(eq(schema.customers.id, attachedCustomer.id))
+        .run();
+    }
+
+    if (attachedCustomer && requestedCredit && creditAmount > 0) {
+      tx.insert(schema.customerCreditLedger)
+        .values({
+          id: `ccl-${crypto.randomUUID().slice(0, 8)}`,
+          customerId: attachedCustomer.id,
+          entryDate: createdAt.slice(0, 10),
+          entryType: "credit_sale",
+          refId: billNo,
+          debit: creditAmount,
+          credit: 0,
+          paymentMethod: null,
+          shiftId: openShift.id,
+          notes: `Credit sale ${billNo}${paidSum > 0 ? ` (paid upfront PKR ${paidSum.toFixed(2)})` : ""}`,
+          createdBy: input.cashierId,
+          createdAt,
+        })
         .run();
     }
 
@@ -3880,6 +4010,7 @@ export function createSaleBill(input: {
       roleDiscountLimit,
       controlledEntries,
       loyaltyPointsEarned,
+      creditAmount,
     };
   });
 }
@@ -4318,6 +4449,7 @@ export interface EnrichedControlledEntry extends ControlledDrugRegisterRecord {
   createdByRole: UserRole;
   parentRefNo: string | null;
   balanceValid: boolean;
+  prescriptionImageUrl?: string | null;
 }
 
 export function listControlledDrugRegister(filters?: {
@@ -4377,6 +4509,10 @@ export function listControlledDrugRegister(filters?: {
       const parent = entry.parentEntryId
         ? store.controlledDrugRegister.find((p) => p.id === entry.parentEntryId)
         : undefined;
+      const linkedSale =
+        entry.entryType === "sale"
+          ? store.sales.find((s) => s.billNo === entry.refNo)
+          : undefined;
       return {
         ...entry,
         productBrandName: product?.brandName || entry.productId,
@@ -4387,6 +4523,7 @@ export function listControlledDrugRegister(filters?: {
         createdByRole: actor?.role || "pharmacist",
         parentRefNo: parent?.refNo || null,
         balanceValid: entry.openingQty + entry.inQty - entry.outQty === entry.closingQty,
+        prescriptionImageUrl: linkedSale?.prescriptionImageUrl ?? null,
       };
     });
 
@@ -4567,7 +4704,9 @@ export type ReportTypeKey =
   | "dead_stock"
   | "top_slow_moving"
   | "supplier_purchases"
-  | "stock_variance";
+  | "stock_variance"
+  | "gst_fbr_tax"
+  | "customer_credit";
 
 function isWithinDateRange(isoTimestamp: string, from?: string, to?: string): boolean {
   const datePart = isoTimestamp.slice(0, 10);
@@ -4605,6 +4744,103 @@ export function generateReportData(
   const isOwner = canViewProfitCost;
   const from = filters.from || undefined;
   const to = filters.to || undefined;
+
+  if (type === "gst_fbr_tax") {
+    const completedFbrSales = store.sales
+      .filter(
+        (s) =>
+          s.status === "completed" &&
+          isWithinDateRange(s.createdAt, from, to) &&
+          (s.fbrInvoiceNo || s.gstAmount > 0)
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const rows = completedFbrSales.map((s) => {
+      const cust = s.customerId ? store.customers.find((c) => c.id === s.customerId) : undefined;
+      const taxableAmount = round2(Math.max(0, s.netTotal - s.gstAmount));
+      return {
+        date: s.createdAt.slice(0, 10),
+        billNo: s.billNo,
+        fbrInvoiceNo: s.fbrInvoiceNo || "—",
+        customerName: cust?.name || s.patientName || "Walk-in",
+        taxableAmount,
+        gstAmount: round2(s.gstAmount),
+        netTotal: round2(s.netTotal),
+        isCredit: Boolean(s.isCredit),
+      };
+    });
+
+    return {
+      type,
+      from,
+      to,
+      moduleEnabled: Boolean(store.settings.moduleFbrEnabled),
+      fbrPosId: store.settings.fbrPosId || "POS001",
+      gstRatePct: store.settings.fbrGstRatePct ?? 0,
+      summary: {
+        invoicesCount: rows.length,
+        taxableTotal: round2(rows.reduce((sum, r) => sum + r.taxableAmount, 0)),
+        gstTotal: round2(rows.reduce((sum, r) => sum + r.gstAmount, 0)),
+        grossWithTaxTotal: round2(rows.reduce((sum, r) => sum + r.netTotal, 0)),
+      },
+      rows,
+    };
+  }
+
+  if (type === "customer_credit") {
+    const salesInRange = store.sales.filter(
+      (s) => s.status === "completed" && isWithinDateRange(s.createdAt, from, to)
+    );
+    const ledgerInRange = (store.customerCreditLedger ?? []).filter((l) =>
+      isWithinDateRange(l.createdAt, from, to)
+    );
+
+    const rows = store.customers
+      .filter((c) => c.id !== WALKIN_CUSTOMER_ID)
+      .map((c) => {
+        const custSales = salesInRange.filter((s) => s.customerId === c.id);
+        const custCreditEntries = ledgerInRange.filter((l) => l.customerId === c.id);
+        const totalSales = round2(custSales.reduce((sum, s) => sum + s.netTotal, 0));
+        const creditBilled = round2(
+          custCreditEntries
+            .filter((l) => l.entryType === "credit_sale")
+            .reduce((sum, l) => sum + l.debit, 0)
+        );
+        const paymentsReceived = round2(
+          custCreditEntries
+            .filter((l) => l.entryType === "payment")
+            .reduce((sum, l) => sum + l.credit, 0)
+        );
+        return {
+          customerId: c.id,
+          name: c.name,
+          phone: c.phone,
+          visitsCount: custSales.length,
+          totalSales,
+          creditBilled,
+          paymentsReceived,
+          creditLimit: round2(c.creditLimit || 0),
+          creditBalance: round2(c.creditBalance || 0),
+          loyaltyPoints: c.loyaltyPoints || 0,
+        };
+      })
+      .sort((a, b) => b.creditBalance - a.creditBalance || b.totalSales - a.totalSales);
+
+    return {
+      type,
+      from,
+      to,
+      moduleEnabled: Boolean(store.settings.moduleCreditEnabled),
+      summary: {
+        customersCount: rows.length,
+        totalSales: round2(rows.reduce((sum, r) => sum + r.totalSales, 0)),
+        totalCreditBilled: round2(rows.reduce((sum, r) => sum + r.creditBilled, 0)),
+        totalPaymentsReceived: round2(rows.reduce((sum, r) => sum + r.paymentsReceived, 0)),
+        totalReceivableBalance: round2(rows.reduce((sum, r) => sum + r.creditBalance, 0)),
+      },
+      rows,
+    };
+  }
 
   if (type === "daily_sales_cash") {
     const salesInRange = store.sales.filter((s) => isWithinDateRange(s.createdAt, from, to));
@@ -7808,10 +8044,15 @@ export interface CustomerPurchaseHistoryEntry {
   }>;
 }
 
+export interface EnrichedCustomerCreditEntry extends CustomerCreditLedgerRecord {
+  createdByName: string;
+}
+
 export interface CustomerDetailPayload {
   customer: EnrichedCustomerSummary;
   regularMeds: CustomerRegularMed[];
   purchaseHistory: CustomerPurchaseHistoryEntry[];
+  creditLedger: EnrichedCustomerCreditEntry[];
   loyaltyPointsPer100Pkr: number;
 }
 
@@ -7903,6 +8144,7 @@ export function updateCustomerRecord(input: {
   id: string;
   name?: string;
   phone?: string;
+  creditLimit?: number;
   regularMedsNotes?: string | null;
 }): { previous: CustomerRecord; updated: CustomerRecord } {
   return withTx((tx) => {
@@ -7940,6 +8182,10 @@ export function updateCustomerRecord(input: {
       ...existing,
       name: nextName.slice(0, 120),
       phone: nextPhone.slice(0, 32),
+      creditLimit:
+        input.creditLimit !== undefined && Number.isFinite(input.creditLimit)
+          ? Math.max(0, round2(input.creditLimit))
+          : existing.creditLimit,
       regularMedsNotes:
         input.regularMedsNotes !== undefined
           ? input.regularMedsNotes?.trim() || null
@@ -7951,6 +8197,7 @@ export function updateCustomerRecord(input: {
       .set({
         name: updated.name,
         phone: updated.phone,
+        creditLimit: updated.creditLimit,
         regularMedsNotes: updated.regularMedsNotes,
         updatedAt: updated.updatedAt,
       })
@@ -7958,6 +8205,321 @@ export function updateCustomerRecord(input: {
       .run();
 
     return { previous: existing, updated };
+  });
+}
+
+export function recordCustomerCreditPayment(input: {
+  customerId: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  notes?: string | null;
+  actorUserId: string;
+}): {
+  customer: CustomerRecord;
+  entry: CustomerCreditLedgerRecord;
+  shiftId: string | null;
+} {
+  return withTx((tx) => {
+    const settingsRow = tx.select().from(schema.settings).limit(1).get();
+    if (!settingsRow?.moduleCreditEnabled) {
+      throw new Error("CREDIT_MODULE_DISABLED");
+    }
+    if (input.customerId === WALKIN_CUSTOMER_ID) {
+      throw new Error("CREDIT_CUSTOMER_REQUIRED");
+    }
+    const customer = tx
+      .select()
+      .from(schema.customers)
+      .where(eq(schema.customers.id, input.customerId))
+      .get();
+    if (!customer) throw new Error("CUSTOMER_NOT_FOUND");
+
+    const amount = round2(input.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("INVALID_PAYMENT_AMOUNT");
+    }
+
+    const openShift = tx
+      .select()
+      .from(schema.shifts)
+      .where(eq(schema.shifts.status, "open"))
+      .limit(1)
+      .get();
+    const createdAt = nowIso();
+    const nextBalance = Math.max(0, round2((customer.creditBalance || 0) - amount));
+
+    const entry: CustomerCreditLedgerRecord = {
+      id: `ccl-${crypto.randomUUID().slice(0, 8)}`,
+      customerId: customer.id,
+      entryDate: createdAt.slice(0, 10),
+      entryType: "payment",
+      refId: `PAY-${Date.now().toString().slice(-6)}`,
+      debit: 0,
+      credit: amount,
+      paymentMethod: input.paymentMethod,
+      shiftId: openShift?.id ?? null,
+      notes: input.notes?.trim() || `Udhaar repayment via ${input.paymentMethod}`,
+      createdBy: input.actorUserId,
+      createdAt,
+    };
+
+    tx.insert(schema.customerCreditLedger).values(entry).run();
+    tx.update(schema.customers)
+      .set({ creditBalance: nextBalance, updatedAt: createdAt })
+      .where(eq(schema.customers.id, customer.id))
+      .run();
+
+    return {
+      customer: { ...customer, creditBalance: nextBalance, updatedAt: createdAt },
+      entry,
+      shiftId: openShift?.id ?? null,
+    };
+  });
+}
+
+// ============================================================================
+// SECTION 11: DATA MIGRATION ATOMIC IMPORTS (SUPPLIERS, CONTROLLED, CUSTOMERS)
+// ============================================================================
+
+export function importSuppliersMigration(
+  rows: Array<{
+    name: string;
+    phone: string;
+    address?: string | null;
+    creditDays: number;
+    expiryReturnDays: number;
+    openingBalance: number;
+  }>,
+  actorUserId: string
+): { importedCount: number; createdCount: number; updatedCount: number } {
+  return withTx((tx) => {
+    let createdCount = 0;
+    let updatedCount = 0;
+    const ts = nowIso();
+    const today = ts.slice(0, 10);
+
+    for (const row of rows) {
+      const existing = tx
+        .select()
+        .from(schema.suppliers)
+        .where(sql`lower(${schema.suppliers.name}) = ${row.name.trim().toLowerCase()}`)
+        .get();
+
+      if (existing) {
+        const nextBalance = round2(Math.max(0, existing.currentBalance + row.openingBalance));
+        tx.update(schema.suppliers)
+          .set({
+            phone: row.phone.trim(),
+            address: row.address?.trim() || existing.address,
+            creditDays: row.creditDays,
+            expiryReturnDays: row.expiryReturnDays,
+            openingBalance: existing.openingBalance + row.openingBalance,
+            currentBalance: nextBalance,
+          })
+          .where(eq(schema.suppliers.id, existing.id))
+          .run();
+
+        if (row.openingBalance > 0) {
+          tx.insert(schema.supplierLedger)
+            .values({
+              id: `sled-${crypto.randomUUID().slice(0, 8)}`,
+              supplierId: existing.id,
+              entryDate: today,
+              entryType: "opening",
+              refId: `MIG-${actorUserId.slice(-4)}`,
+              referenceNo: "OPEN-MIG",
+              debit: 0,
+              credit: round2(row.openingBalance),
+              paymentMethod: null,
+              notes: "Section 11 Go-Live Opening Balance Import",
+              createdAt: ts,
+            })
+            .run();
+        }
+        updatedCount++;
+      } else {
+        const id = `sup-${crypto.randomUUID().slice(0, 8)}`;
+        tx.insert(schema.suppliers)
+          .values({
+            id,
+            name: row.name.trim(),
+            phone: row.phone.trim(),
+            address: row.address?.trim() || null,
+            creditDays: row.creditDays,
+            expiryReturnDays: row.expiryReturnDays,
+            openingBalance: round2(row.openingBalance),
+            currentBalance: round2(row.openingBalance),
+            createdAt: ts,
+          })
+          .run();
+
+        if (row.openingBalance > 0) {
+          tx.insert(schema.supplierLedger)
+            .values({
+              id: `sled-${crypto.randomUUID().slice(0, 8)}`,
+              supplierId: id,
+              entryDate: today,
+              entryType: "opening",
+              refId: `MIG-${actorUserId.slice(-4)}`,
+              referenceNo: "OPEN-MIG",
+              debit: 0,
+              credit: round2(row.openingBalance),
+              paymentMethod: null,
+              notes: "Section 11 Go-Live Opening Balance Import",
+              createdAt: ts,
+            })
+            .run();
+        }
+        createdCount++;
+      }
+    }
+
+    return {
+      importedCount: createdCount + updatedCount,
+      createdCount,
+      updatedCount,
+    };
+  });
+}
+
+export function importControlledOpeningMigration(
+  rows: Array<{
+    productId: string;
+    batchNo: string;
+    expiryDate: string;
+    openingQtySmallest: number;
+    purchaseRate: number;
+    mrp?: number;
+    notes?: string | null;
+  }>,
+  actor: { id: string; pharmacistLicenseNo: string | null }
+): { importedCount: number } {
+  return withTx((tx) => {
+    const ts = nowIso();
+    const today = ts.slice(0, 10);
+    let importedCount = 0;
+
+    for (const row of rows) {
+      const product = tx
+        .select()
+        .from(schema.products)
+        .where(eq(schema.products.id, row.productId))
+        .get();
+      if (!product || !product.isControlled) {
+        throw new Error(`NOT_CONTROLLED_PRODUCT:${row.productId}`);
+      }
+
+      const existingBatches = tx
+        .select()
+        .from(schema.batches)
+        .where(eq(schema.batches.productId, product.id))
+        .all();
+      const openingQty = existingBatches.reduce((sum, b) => sum + b.qtySmallestUnit, 0);
+      const matchingBatch = existingBatches.find(
+        (b) => b.batchNo.trim().toLowerCase() === row.batchNo.trim().toLowerCase()
+      );
+
+      if (matchingBatch) {
+        tx.update(schema.batches)
+          .set({
+            qtySmallestUnit: matchingBatch.qtySmallestUnit + row.openingQtySmallest,
+            expiryDate: row.expiryDate,
+            purchaseRate: row.purchaseRate,
+            bonusAdjustedCost: row.purchaseRate,
+          })
+          .where(eq(schema.batches.id, matchingBatch.id))
+          .run();
+      } else {
+        tx.insert(schema.batches)
+          .values({
+            id: `bat-${crypto.randomUUID().slice(0, 8)}`,
+            productId: product.id,
+            batchNo: row.batchNo.trim(),
+            expiryDate: row.expiryDate,
+            purchaseRate: row.purchaseRate,
+            bonusAdjustedCost: row.purchaseRate,
+            mrp: row.mrp && row.mrp > 0 ? row.mrp : product.mrp,
+            qtySmallestUnit: row.openingQtySmallest,
+            nonSellableQty: 0,
+            supplierId: null,
+            expiryPlanAction: null,
+            expiryPlanUpdatedAt: null,
+            createdAt: ts,
+          })
+          .run();
+      }
+
+      tx.insert(schema.controlledDrugRegister)
+        .values({
+          id: `cdr-${crypto.randomUUID().slice(0, 8)}`,
+          entryDate: today,
+          entryType: "opening",
+          refNo: `OPEN-${row.batchNo.trim().slice(0, 16).toUpperCase()}`,
+          productId: product.id,
+          batchNo: row.batchNo.trim(),
+          patientName: null,
+          patientCnicOrPhone: null,
+          doctorName: null,
+          prescriptionRef: null,
+          pharmacistLicenseNo: actor.pharmacistLicenseNo,
+          openingQty,
+          inQty: row.openingQtySmallest,
+          outQty: 0,
+          closingQty: openingQty + row.openingQtySmallest,
+          parentEntryId: null,
+          correctionReason: row.notes?.trim() || "Section 11 Go-Live Opening Balance",
+          createdBy: actor.id,
+          createdAt: ts,
+        })
+        .run();
+
+      importedCount++;
+    }
+
+    return { importedCount };
+  });
+}
+
+export function importCustomersMigration(
+  rows: Array<{
+    name: string;
+    phone: string;
+    creditLimit: number;
+    regularMedsNotes?: string | null;
+  }>
+): { importedCount: number } {
+  return withTx((tx) => {
+    const existing = tx.select().from(schema.customers).all();
+    const seenPhones = new Set(
+      existing
+        .filter((c) => c.id !== WALKIN_CUSTOMER_ID)
+        .map((c) => normalizePhoneNumber(c.phone))
+    );
+    const ts = nowIso();
+    let importedCount = 0;
+
+    for (const row of rows) {
+      const normalized = normalizePhoneNumber(row.phone);
+      if (seenPhones.has(normalized)) continue;
+      seenPhones.add(normalized);
+
+      tx.insert(schema.customers)
+        .values({
+          id: `cus-${crypto.randomUUID().slice(0, 8)}`,
+          name: row.name.trim().slice(0, 120),
+          phone: row.phone.trim().slice(0, 32),
+          creditLimit: Math.max(0, round2(row.creditLimit || 0)),
+          creditBalance: 0,
+          loyaltyPoints: 0,
+          regularMedsNotes: row.regularMedsNotes?.trim() || null,
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .run();
+      importedCount++;
+    }
+
+    return { importedCount };
   });
 }
 
@@ -8094,10 +8656,20 @@ export function getCustomerDetail(customerId: string): CustomerDetailPayload {
     return b.lastPurchasedAt.localeCompare(a.lastPurchasedAt);
   });
 
+  const usersById = new Map(store.users.map((u) => [u.id, u]));
+  const creditLedger: EnrichedCustomerCreditEntry[] = (store.customerCreditLedger ?? [])
+    .filter((entry) => entry.customerId === customer.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map((entry) => ({
+      ...entry,
+      createdByName: usersById.get(entry.createdBy)?.name || entry.createdBy,
+    }));
+
   return {
     customer: summary,
     regularMeds: regularMeds.slice(0, 20),
     purchaseHistory,
+    creditLedger,
     loyaltyPointsPer100Pkr: store.settings.loyaltyPointsPer100Pkr ?? 1,
   };
 }
@@ -8362,6 +8934,31 @@ export async function dispatchOwnerDailyWhatsappReport(options?: {
     summary,
     error: sendResult.error,
   };
+}
+
+export function appendWhatsAppReportLog(input: {
+  reportDate: string;
+  recipientNumber: string;
+  status: "sent" | "failed" | "pending";
+  payloadSummary: string;
+  providerMessageId?: string | null;
+  errorMessage?: string | null;
+}): WhatsappReportLogRecord {
+  const ts = nowIso();
+  const record: WhatsappReportLogRecord = {
+    id: `walog-${crypto.randomUUID().slice(0, 8)}`,
+    reportDate: input.reportDate,
+    recipientNumber: input.recipientNumber,
+    status: input.status,
+    payloadSummary: input.payloadSummary.slice(0, 1000),
+    providerMessageId: input.providerMessageId ?? null,
+    errorMessage: input.errorMessage ?? null,
+    attempts: 1,
+    createdAt: ts,
+    sentAt: input.status === "sent" ? ts : null,
+  };
+  getDb().insert(schema.whatsappReportLogs).values(record).run();
+  return record;
 }
 
 const globalForWhatsappScheduler = globalThis as unknown as {

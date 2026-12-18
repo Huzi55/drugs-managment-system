@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Lock, MessageSquare, Printer, Save, Send } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
+import { DataMigrationPanel } from "@/components/DataMigrationPanel";
 import type { SettingsRecord } from "@/db/schema";
 
 export function SettingsView() {
@@ -84,6 +85,8 @@ export function SettingsView() {
           moduleFbrEnabled: form.moduleFbrEnabled,
           modulePrescriptionEnabled: form.modulePrescriptionEnabled,
           moduleCreditEnabled: form.moduleCreditEnabled,
+          fbrPosId: form.fbrPosId?.trim() || null,
+          fbrGstRatePct: Number(form.fbrGstRatePct ?? 0),
         }),
       });
       const data = await res.json();
@@ -104,6 +107,7 @@ export function SettingsView() {
   }
 
   return (
+    <div className="space-y-6">
     <form onSubmit={handleSave} className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -644,8 +648,45 @@ export function SettingsView() {
               />
             </label>
           </div>
+
+          {form.moduleFbrEnabled && (
+            <div className="mt-4 grid grid-cols-1 gap-4 rounded-md border border-teal-200 bg-teal-50/40 p-4 md:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  FBR POS Registration ID
+                </label>
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={form.fbrPosId || ""}
+                  onChange={(e) => setForm({ ...form, fbrPosId: e.target.value })}
+                  placeholder="e.g. POS001"
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  GST Rate (%) — 0 to 25
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={25}
+                  step={0.5}
+                  value={form.fbrGstRatePct ?? 0}
+                  onChange={(e) =>
+                    setForm({ ...form, fbrGstRatePct: Number(e.target.value || 0) })
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </form>
+
+    <DataMigrationPanel />
+    </div>
   );
 }

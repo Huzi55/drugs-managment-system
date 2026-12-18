@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Printer, X } from "lucide-react";
+import { FileImage, MessageCircle, Printer, X } from "lucide-react";
+import QRCode from "qrcode";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { formatPKR } from "@/lib/currency";
+import { isSafePrescriptionImageUrl } from "@/lib/p2-helpers";
 import type { PaymentMethod } from "@/db/schema";
 
 export interface SaleItemClient {
@@ -62,6 +64,12 @@ export interface EnrichedSaleClient {
   patientCnicOrPhone: string | null;
   doctorName: string | null;
   prescriptionRef: string | null;
+  prescriptionImageUrl?: string | null;
+  customerId?: string | null;
+  fbrInvoiceNo?: string | null;
+  fbrQr?: string | null;
+  gstAmount?: number;
+  isCredit?: boolean;
   createdAt: string;
   items: SaleItemClient[];
   payments: PaymentClient[];
@@ -89,12 +97,34 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
   );
   const [printingDirect, setPrintingDirect] = useState(false);
   const [printStatus, setPrintStatus] = useState<string | null>(null);
+  const [fbrQrDataUrl, setFbrQrDataUrl] = useState<string | null>(null);
+  const [sendingWa, setSendingWa] = useState(false);
+  const [waPreviewUrl, setWaPreviewUrl] = useState<string | null>(null);
+  const [rxPreviewOpen, setRxPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (settings?.receiptSize) {
       setPaperSize(settings.receiptSize);
     }
   }, [settings?.receiptSize]);
+
+  useEffect(() => {
+    let active = true;
+    if (sale?.fbrQr && settings?.moduleFbrEnabled) {
+      QRCode.toDataURL(sale.fbrQr, { width: 120, margin: 1 })
+        .then((url) => {
+          if (active) setFbrQrDataUrl(url);
+        })
+        .catch(() => {
+          if (active) setFbrQrDataUrl(null);
+        });
+    } else {
+      setFbrQrDataUrl(null);
+    }
+    return () => {
+      active = false;
+    };
+  }, [sale?.fbrQr, settings?.moduleFbrEnabled]);
 
   const handlePrint = React.useCallback(async () => {
     if (!sale || !settings) return;
@@ -216,6 +246,59 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
               <Printer className="h-3.5 w-3.5" />
               <span>{printingDirect ? "Printing..." : t.pos.printReceipt}</span>
             </button>
+            {(settings.modulePrescriptionEnabled || settings.whatsappEnabled) && (
+              <button
+                type="button"
+                disabled={sendingWa}
+                onClick={async () => {
+                  setSendingWa(true);
+                  setPrintStatus(null);
+                  setWaPreviewUrl(null);
+                  try {
+                    const res = await apiFetch("/api/customers/whatsapp", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        kind: "receipt",
+                        saleId: sale.id,
+                        phone: sale.patientCnicOrPhone || undefined,
+                      }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      setPrintStatus(data.error || "Could not send WhatsApp receipt.");
+                      if (data.waMeUrl) setWaPreviewUrl(data.waMeUrl);
+                      return;
+                    }
+                    if (data.mode === "cloud_api") {
+                      setPrintStatus("WhatsApp receipt sent via Cloud API.");
+                    } else if (data.waMeUrl) {
+                      setWaPreviewUrl(data.waMeUrl);
+                      setPrintStatus("Cloud API not configured — copy/open safe WhatsApp link below.");
+                    }
+                  } catch {
+                    setPrintStatus("Network error sending WhatsApp receipt.");
+                  } finally {
+                    setSendingWa(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-600 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 whitespace-nowrap"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>{sendingWa ? "Sending..." : "WhatsApp"}</span>
+              </button>
+            )}
+            {settings.modulePrescriptionEnabled &&
+              sale.prescriptionImageUrl &&
+              isSafePrescriptionImageUrl(sale.prescriptionImageUrl) && (
+                <button
+                  type="button"
+                  onClick={() => setRxPreviewOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  <FileImage className="h-3.5 w-3.5 text-teal-700" />
+                  <span>View Rx</span>
+                </button>
+              )}
             <button
               type="button"
               onClick={onClose}
@@ -226,9 +309,19 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
             </button>
           </div>
         </div>
-        {printStatus && (
-          <div className="no-print border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs font-medium text-slate-700">
-            {printStatus}
+        {(printStatus || waPreviewUrl) && (
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs font-medium text-slate-700">
+            <span>{printStatus}</span>
+            {waPreviewUrl && waPreviewUrl.startsWith("https://wa.me/") && (
+              <a
+                href={waPreviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-800"
+              >
+                Open WhatsApp Link
+              </a>
+            )}
           </div>
         )}
 
@@ -348,10 +441,23 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
                   </span>
                 </div>
               )}
+              {Boolean(sale.gstAmount && sale.gstAmount > 0) && (
+                <div className="flex justify-between">
+                  <span>GST / Sales Tax:</span>
+                  <span className="tabular-nums">
+                    +{formatPKR(sale.gstAmount ?? 0, { locale: "en" })}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between pt-1 text-xs font-bold">
                 <span>NET TOTAL:</span>
                 <span className="tabular-nums">{formatPKR(sale.netTotal, { locale: "en" })}</span>
               </div>
+              {sale.isCredit && (
+                <div className="mt-1 border border-slate-900 px-1.5 py-0.5 text-center text-[10px] font-bold uppercase">
+                  *** CREDIT / UDHAAR BILL ***
+                </div>
+              )}
             </div>
 
             {/* Payments */}
@@ -376,6 +482,22 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
               )}
             </div>
 
+            {settings.moduleFbrEnabled && sale.fbrInvoiceNo && (
+              <div className="border-b border-dashed border-slate-400 py-2 text-center text-[10px]">
+                <div className="font-bold">FBR Invoice #: {sale.fbrInvoiceNo}</div>
+                {fbrQrDataUrl && (
+                  <img
+                    src={fbrQrDataUrl}
+                    alt="FBR Verification QR Code"
+                    className="mx-auto mt-1.5 h-24 w-24 border border-slate-200 p-0.5"
+                  />
+                )}
+                <div className="mt-0.5 text-[9px] text-slate-600">
+                  Scan QR to verify FBR invoice record
+                </div>
+              </div>
+            )}
+
             {/* Bilingual Footer */}
             <div className="pt-2 text-center text-[10px]">
               <p className="font-semibold">
@@ -393,6 +515,38 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
           </div>
         </div>
       </div>
+
+      {rxPreviewOpen &&
+        sale.prescriptionImageUrl &&
+        isSafePrescriptionImageUrl(sale.prescriptionImageUrl) && (
+          <div
+            className="no-print fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="max-h-[90vh] max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+                <span className="text-xs font-semibold text-slate-900">
+                  Attached Prescription — {sale.billNo}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRxPreviewOpen(false)}
+                  className="rounded p-1 text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="max-h-[80vh] overflow-auto bg-slate-100 p-4">
+                <img
+                  src={sale.prescriptionImageUrl}
+                  alt={`Prescription for ${sale.billNo}`}
+                  className="mx-auto max-h-[72vh] rounded border border-slate-300 bg-white object-contain"
+                />
+              </div>
+            </div>
+          </div>
+        )}
     </div>
   );
 }

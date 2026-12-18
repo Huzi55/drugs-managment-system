@@ -122,6 +122,28 @@ export async function PATCH(req: NextRequest) {
     patch.moduleCreditEnabled = body.moduleCreditEnabled;
   }
 
+  if (typeof body.fbrPosId === "string" || body.fbrPosId === null) {
+    const rawPosId = typeof body.fbrPosId === "string" ? body.fbrPosId.trim() : "";
+    if (rawPosId.length > 32) {
+      return NextResponse.json(
+        { error: "FBR POS ID must be 32 characters or fewer." },
+        { status: 400 }
+      );
+    }
+    patch.fbrPosId = rawPosId || null;
+  }
+
+  if (body.fbrGstRatePct !== undefined) {
+    const n = Number(body.fbrGstRatePct);
+    if (!Number.isFinite(n) || n < 0 || n > 25) {
+      return NextResponse.json(
+        { error: "FBR GST rate must be between 0% and 25%." },
+        { status: 400 }
+      );
+    }
+    patch.fbrGstRatePct = Math.round(n * 100) / 100;
+  }
+
   if (body.reorderSalesPeriodDays !== undefined) {
     const n = Number(body.reorderSalesPeriodDays);
     if (n !== 30 && n !== 60) {

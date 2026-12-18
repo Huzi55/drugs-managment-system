@@ -57,6 +57,8 @@ export const REPORT_TITLES_EN: Record<ReportTypeKey, string> = {
   top_slow_moving: "Top Selling & Slow/Zero Moving Products",
   supplier_purchases: "Supplier-Wise Purchases Summary",
   stock_variance: "Stocktake & Manual Variance Audit",
+  gst_fbr_tax: "GST / FBR Sales Tax Report",
+  customer_credit: "Customer-Wise Sales & Credit Report",
 };
 
 /**
@@ -428,6 +430,27 @@ function getColumnsForReport(
         rows,
         isOwner
       );
+    case "gst_fbr_tax":
+      return [
+        { key: "date", label: "Date", width: 58 },
+        { key: "billNo", label: "Bill No", width: 70 },
+        { key: "fbrInvoiceNo", label: "FBR Invoice", width: 88 },
+        { key: "customerName", label: "Customer" },
+        { key: "taxableAmount", label: "Taxable", align: "right", format: fmtPkrAscii },
+        { key: "gstAmount", label: "GST", align: "right", format: fmtPkrAscii },
+        { key: "netTotal", label: "Net Total", align: "right", format: fmtPkrAscii },
+      ];
+    case "customer_credit":
+      return [
+        { key: "name", label: "Customer" },
+        { key: "phone", label: "Phone", width: 68 },
+        { key: "visitsCount", label: "Visits", align: "right", width: 32, format: fmtNumAscii },
+        { key: "totalSales", label: "Sales", align: "right", format: fmtPkrAscii },
+        { key: "creditBilled", label: "Credit", align: "right", format: fmtPkrAscii },
+        { key: "paymentsReceived", label: "Repaid", align: "right", format: fmtPkrAscii },
+        { key: "creditLimit", label: "Limit", align: "right", format: fmtPkrAscii },
+        { key: "creditBalance", label: "Udhaar Bal", align: "right", format: fmtPkrAscii },
+      ];
     default: {
       if (rows.length === 0) return [];
       const keys = Object.keys(rows[0]).filter((k) =>
@@ -542,6 +565,21 @@ function buildSummaryPairs(
           : []),
       ];
     }
+    case "gst_fbr_tax":
+      return [
+        { label: "Taxed Invoices", value: fmtNumAscii(s.invoicesCount) },
+        { label: "Taxable Sales", value: fmtPkrAscii(s.taxableTotal) },
+        { label: "Total GST", value: fmtPkrAscii(s.gstTotal) },
+        { label: "Gross w/ Tax", value: fmtPkrAscii(s.grossWithTaxTotal) },
+      ];
+    case "customer_credit":
+      return [
+        { label: "Customers", value: fmtNumAscii(s.customersCount) },
+        { label: "Total Sales", value: fmtPkrAscii(s.totalSales) },
+        { label: "Credit Billed", value: fmtPkrAscii(s.totalCreditBilled) },
+        { label: "Payments Recv", value: fmtPkrAscii(s.totalPaymentsReceived) },
+        { label: "Receivable Bal", value: fmtPkrAscii(s.totalReceivableBalance) },
+      ];
     default:
       return [];
   }

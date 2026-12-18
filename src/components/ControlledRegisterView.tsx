@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Download,
+  FileImage,
   FileText,
   Lock,
   Plus,
@@ -11,14 +12,16 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import { OwnerPinModal } from "@/components/OwnerPinModal";
+import { isSafePrescriptionImageUrl } from "@/lib/p2-helpers";
 
 interface ControlledEntryRow {
   id: string;
   entryDate: string;
-  entryType: "sale" | "purchase" | "correction";
+  entryType: "sale" | "purchase" | "correction" | "opening";
   refNo: string;
   productId: string;
   productBrandName: string;
@@ -41,6 +44,7 @@ interface ControlledEntryRow {
   createdByName: string;
   createdAt: string;
   balanceValid: boolean;
+  prescriptionImageUrl?: string | null;
 }
 
 interface ControlledProductSummary {
@@ -71,7 +75,7 @@ interface RegisterResponse {
 }
 
 export function ControlledRegisterView() {
-  const { user, apiFetch, t, can } = useAppSession();
+  const { user, settings, apiFetch, t, can } = useAppSession();
   const [data, setData] = useState<RegisterResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +93,7 @@ export function ControlledRegisterView() {
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionPinModalOpen, setCorrectionPinModalOpen] = useState(false);
   const [submittingCorrection, setSubmittingCorrection] = useState(false);
+  const [rxPreview, setRxPreview] = useState<{ url: string; refNo: string } | null>(null);
 
   const hasAccess = Boolean(user && can("pos.controlled_drug_sale"));
 
@@ -441,10 +446,29 @@ export function ControlledRegisterView() {
                             {entry.patientName}
                             {entry.patientCnicOrPhone ? ` (${entry.patientCnicOrPhone})` : ""}
                           </div>
-                          <div className="text-slate-600">
+                        <div className="text-slate-600">
                             Dr. {entry.doctorName || "—"} · Rx: {entry.prescriptionRef || "—"}
                           </div>
+                          {settings?.modulePrescriptionEnabled &&
+                            entry.prescriptionImageUrl &&
+                            isSafePrescriptionImageUrl(entry.prescriptionImageUrl) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRxPreview({
+                                    url: entry.prescriptionImageUrl!,
+                                    refNo: entry.refNo,
+                                  })
+                                }
+                                className="no-print mt-1 inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-100"
+                              >
+                                <FileImage className="h-3 w-3" />
+                                <span>View Rx</span>
+                              </button>
+                            )}
                         </>
+                      ) : entry.entryType === "opening" ? (
+                        <span className="text-teal-700 font-medium">Opening Balance Import</span>
                       ) : (
                         <span className="text-slate-400">Stock Receipt (GRN)</span>
                       )}
@@ -578,6 +602,36 @@ export function ControlledRegisterView() {
           return submitCorrection(pin, combined);
         }}
       />
+
+      {rxPreview && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="max-h-[90vh] max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+              <span className="text-xs font-semibold text-slate-900">
+                Prescription Image — {rxPreview.refNo}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRxPreview(null)}
+                className="rounded p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-[80vh] overflow-auto bg-slate-100 p-4">
+              <img
+                src={rxPreview.url}
+                alt={`Prescription ${rxPreview.refNo}`}
+                className="mx-auto max-h-[72vh] rounded border border-slate-300 bg-white object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

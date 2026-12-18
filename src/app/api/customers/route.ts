@@ -96,11 +96,30 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
   }
 
+  let creditLimit: number | undefined;
+  if (body.creditLimit !== undefined) {
+    if (guard.ctx.user.role !== "owner") {
+      return NextResponse.json(
+        { error: "Only the Owner can modify customer credit limits." },
+        { status: 403 }
+      );
+    }
+    const parsedLimit = Number(body.creditLimit);
+    if (!Number.isFinite(parsedLimit) || parsedLimit < 0) {
+      return NextResponse.json(
+        { error: "Credit limit must be a non-negative number." },
+        { status: 400 }
+      );
+    }
+    creditLimit = parsedLimit;
+  }
+
   try {
     const { previous, updated } = updateCustomerRecord({
       id,
       name: typeof body.name === "string" ? body.name : undefined,
       phone: typeof body.phone === "string" ? body.phone : undefined,
+      creditLimit,
       regularMedsNotes:
         typeof body.regularMedsNotes === "string" || body.regularMedsNotes === null
           ? body.regularMedsNotes
@@ -117,11 +136,13 @@ export async function PATCH(req: NextRequest) {
       oldValue: {
         name: previous.name,
         phone: previous.phone,
+        creditLimit: previous.creditLimit,
         regularMedsNotes: previous.regularMedsNotes,
       },
       newValue: {
         name: updated.name,
         phone: updated.phone,
+        creditLimit: updated.creditLimit,
         regularMedsNotes: updated.regularMedsNotes,
       },
       reason: `Updated customer ${updated.name}`,
