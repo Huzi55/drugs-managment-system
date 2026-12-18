@@ -1,12 +1,50 @@
 services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: medcore-pharmacy-pos
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      APP_ENV: production
+      NODE_ENV: production
+      PORT: 3000
+      DATA_DIR: /app/data
+      DATABASE_URL: /app/data/pharmacy.db
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
+      PHARMACY_TIMEZONE: ${PHARMACY_TIMEZONE:-Asia/Karachi}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      BACKUP_CLOUD_ENDPOINT: ${BACKUP_CLOUD_ENDPOINT:-}
+      BACKUP_CLOUD_TOKEN: ${BACKUP_CLOUD_TOKEN:-}
+      WHATSAPP_CLOUD_TOKEN: ${WHATSAPP_CLOUD_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      SHOW_DEMO_CREDENTIALS: ${SHOW_DEMO_CREDENTIALS:-false}
+      CLOUD_DATABASE_URL: ${CLOUD_DATABASE_URL:-}
+    volumes:
+      - pharmacy_local_data:/app/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:3000/api/auth/session').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
   postgres:
+    profiles: ["companion"]
     image: postgres:16-alpine
     container_name: pharmacy-companion-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-pharmacy_companion}
       POSTGRES_USER: ${POSTGRES_USER:-pharmacy_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - pharmacy_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -14,26 +52,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: pharmacy-companion-web
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    ports:
-      - "3000:3000"
-    environment:
-      APP_ENV: production
-      PORT: 3000
-      DATA_DIR: /app/data
-      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
-      CLOUD_DATABASE_URL: postgresql://${POSTGRES_USER:-pharmacy_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-pharmacy_companion}
-    volumes:
-      - pharmacy_local_data:/app/data
 
 volumes:
   pharmacy_pg_data:

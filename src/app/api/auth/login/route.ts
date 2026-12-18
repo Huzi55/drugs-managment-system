@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import {
   appendAuditLog,
+  detectDefaultCredentials,
   findUserByUsername,
   getRolePermissionsMap,
   getSettings,
@@ -12,6 +13,7 @@ import {
   signSessionToken,
   verifyCsrfProtection,
 } from "@/lib/auth";
+import { getDemoAccountsForClient, isDemoModeEnabled } from "@/lib/security-config";
 
 export async function POST(req: NextRequest) {
   if (!verifyCsrfProtection(req)) {
@@ -45,6 +47,9 @@ export async function POST(req: NextRequest) {
   const permissions = getRolePermissionsMap(publicUser.role);
   const { token, expiresAt } = signSessionToken(publicUser);
   const settings = getSettings();
+  const demoMode = isDemoModeEnabled();
+  const demoAccounts = getDemoAccountsForClient();
+  const canSeeSecurityWarning = publicUser.role === "owner" || publicUser.role === "admin";
 
   appendAuditLog({
     userId: publicUser.id,
@@ -63,6 +68,9 @@ export async function POST(req: NextRequest) {
     expiresAt,
     token,
     settings,
+    demoMode,
+    demoAccounts,
+    securityWarning: canSeeSecurityWarning ? detectDefaultCredentials() : null,
   });
   attachSessionCookie(res, req, token, expiresAt);
   return res;

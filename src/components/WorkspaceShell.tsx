@@ -61,12 +61,14 @@ export type NavSectionKey =
   | "auditLog";
 
 export function WorkspaceShell() {
-  const { user, settings, can, t, toggleLanguage, logout, expiresAt } = useAppSession();
+  const { user, settings, can, t, language, toggleLanguage, logout, expiresAt, securityWarning } =
+    useAppSession();
   const [activeNav, setActiveNav] = useState<NavSectionKey>("overview");
   const [inventoryTab, setInventoryTab] = useState<InventoryTab>("all");
   const [pendingReorder, setPendingReorder] = useState<PosQuickReorderPayload | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
+  const [securityBannerDismissed, setSecurityBannerDismissed] = useState(false);
 
   useEffect(() => {
     if (!expiresAt) {
@@ -290,7 +292,70 @@ export function WorkspaceShell() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">{renderContent()}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
+          {(user.role === "owner" || user.role === "admin") &&
+            securityWarning?.hasAnyWarning &&
+            !securityBannerDismissed && (
+              <div
+                role="alert"
+                className="no-print mb-6 flex flex-col gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-2.5">
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <div className="space-y-0.5 leading-relaxed">
+                    <p className="font-semibold">
+                      {language === "ur"
+                        ? "سیکیورٹی تنبیہ: لائیو استعمال سے پہلے ڈیفالٹ پاس ورڈ / پن تبدیل کریں"
+                        : "Security Notice: Update default credentials before Go-Live"}
+                    </p>
+                    <p className="text-amber-800">
+                      {language === "ur"
+                        ? [
+                            securityWarning.hasDefaultPassword
+                              ? `ڈیفالٹ پاس ورڈ استعمال کرنے والے اکاؤنٹس: ${securityWarning.flaggedUsernames.join("، ")}`
+                              : "",
+                            securityWarning.hasDefaultOwnerPin
+                              ? "ڈیفالٹ اونر اوور رائیڈ پن ابھی فعال ہے۔"
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : [
+                            securityWarning.hasDefaultPassword
+                              ? `Active accounts still using default passwords: ${securityWarning.flaggedUsernames.join(", ")}.`
+                              : "",
+                            securityWarning.hasDefaultOwnerPin
+                              ? "Default Owner override PIN is still active."
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("users")}
+                      className="rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap"
+                    >
+                      {language === "ur" ? "صارفین اور اجازتیں" : "Users & Permissions"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSecurityBannerDismissed(true)}
+                    className="rounded-md p-1 text-amber-700 transition-colors hover:bg-amber-100"
+                    aria-label={language === "ur" ? "تنبیہ بند کریں" : "Dismiss security notice"}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          {renderContent()}
+        </main>
       </div>
     </div>
   );

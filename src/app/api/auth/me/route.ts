@@ -1,17 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSettings } from "@/db/store";
+import { detectDefaultCredentials, getSettings } from "@/db/store";
 import { getAuthenticatedContext } from "@/lib/auth";
+import { getDemoAccountsForClient, isDemoModeEnabled } from "@/lib/security-config";
 
 export async function GET(req: NextRequest) {
+  const demoMode = isDemoModeEnabled();
+  const demoAccounts = getDemoAccountsForClient();
   const ctx = getAuthenticatedContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+    return NextResponse.json(
+      { error: "UNAUTHENTICATED", demoMode, demoAccounts },
+      { status: 401 }
+    );
   }
+
+  const canSeeSecurityWarning = ctx.user.role === "owner" || ctx.user.role === "admin";
 
   return NextResponse.json({
     user: ctx.user,
     permissions: ctx.permissions,
     expiresAt: ctx.expiresAt,
     settings: getSettings(),
+    demoMode,
+    demoAccounts,
+    securityWarning: canSeeSecurityWarning ? detectDefaultCredentials() : null,
   });
 }

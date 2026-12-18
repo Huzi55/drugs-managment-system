@@ -4,6 +4,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
+import { DEFAULT_OWNER_PIN, SEEDED_DEFAULT_ACCOUNTS } from "@/lib/security-config";
 import type {
   AuditLogRecord,
   BackupRecord,
@@ -699,6 +700,48 @@ export function verifyAnyOwnerPin(pin: string): UserRecord | null {
     }
   }
   return null;
+}
+
+export function detectDefaultCredentials(): {
+  hasDefaultPassword: boolean;
+  hasDefaultOwnerPin: boolean;
+  flaggedUsernames: string[];
+  hasAnyWarning: boolean;
+} {
+  const activeUsers = getDb()
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.isActive, true))
+    .all();
+
+  const defaultPassByUsername = new Map(
+    SEEDED_DEFAULT_ACCOUNTS.map((acc) => [acc.username, acc.password])
+  );
+
+  const flaggedUsernames: string[] = [];
+  let hasDefaultOwnerPin = false;
+
+  for (const user of activeUsers) {
+    const defaultPassword = defaultPassByUsername.get(user.username);
+    if (defaultPassword && bcrypt.compareSync(defaultPassword, user.passwordHash)) {
+      flaggedUsernames.push(user.username);
+    }
+    if (
+      user.role === "owner" &&
+      user.pinHash &&
+      bcrypt.compareSync(DEFAULT_OWNER_PIN, user.pinHash)
+    ) {
+      hasDefaultOwnerPin = true;
+    }
+  }
+
+  const hasDefaultPassword = flaggedUsernames.length > 0;
+  return {
+    hasDefaultPassword,
+    hasDefaultOwnerPin,
+    flaggedUsernames,
+    hasAnyWarning: hasDefaultPassword || hasDefaultOwnerPin,
+  };
 }
 
 export function getRolePermissionsMap(role: UserRole): Record<string, boolean> {

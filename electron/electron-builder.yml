@@ -33,3 +33,9 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: MedCore Pharmacy POS
+# Auto-updater feed configuration (optional):
+# Uncomment and replace with your signed HTTPS release feed before publishing,
+# or pass MEDCORE_UPDATE_FEED_URL at runtime in packaged builds.
+# publish:
+#   - provider: generic
+#     url: https://updates.example.com/medcore-pharmacy/win-x64

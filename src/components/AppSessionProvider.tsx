@@ -5,6 +5,7 @@ import type { SettingsRecord, UserRole } from "@/db/schema";
 import type { PublicUser } from "@/db/store";
 import { getDirection, translations, type AppLanguage, type TranslationDictionary } from "@/lib/i18n";
 import { hasPermission, type PermissionKey } from "@/lib/permissions";
+import type { DefaultCredentialsWarning, DemoAccountDescriptor } from "@/lib/security-config";
 
 interface SessionState {
   user: PublicUser | null;
@@ -14,6 +15,9 @@ interface SessionState {
   token: string | null;
   loading: boolean;
   sessionExpiredNotice: boolean;
+  demoMode: boolean;
+  demoAccounts: DemoAccountDescriptor[];
+  securityWarning: DefaultCredentialsWarning | null;
 }
 
 interface AppContextValue extends SessionState {
@@ -41,6 +45,9 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     token: null,
     loading: true,
     sessionExpiredNotice: false,
+    demoMode: false,
+    demoAccounts: [],
+    securityWarning: null,
   });
 
   const [language, setLanguageState] = useState<AppLanguage>("en");
@@ -85,6 +92,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
           expiresAt: null,
           token: null,
           sessionExpiredNotice: true,
+          securityWarning: null,
         }));
       }
       return res;
@@ -98,7 +106,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       if (state.token) {
         headers.set("Authorization", `Bearer ${state.token}`);
       }
-      const res = await fetch("/api/auth/me", {
+      const res = await fetch("/api/auth/session", {
         method: "GET",
         headers,
         credentials: "include",
@@ -111,10 +119,27 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
           expiresAt: null,
           token: null,
           loading: false,
+          securityWarning: null,
         }));
         return;
       }
       const data = await res.json();
+      const nextDemoMode = Boolean(data.demoMode);
+      const nextDemoAccounts = Array.isArray(data.demoAccounts) ? data.demoAccounts : [];
+      if (!data.authenticated || !data.user) {
+        setState((prev) => ({
+          ...prev,
+          user: null,
+          permissions: {},
+          expiresAt: null,
+          token: null,
+          loading: false,
+          demoMode: nextDemoMode,
+          demoAccounts: nextDemoAccounts,
+          securityWarning: null,
+        }));
+        return;
+      }
       setState((prev) => ({
         ...prev,
         user: data.user,
@@ -123,6 +148,9 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
         expiresAt: data.expiresAt || null,
         loading: false,
         sessionExpiredNotice: false,
+        demoMode: nextDemoMode,
+        demoAccounts: nextDemoAccounts,
+        securityWarning: data.securityWarning || null,
       }));
       if (data.settings?.defaultLanguage && !state.user) {
         setLanguageState(data.settings.defaultLanguage);
@@ -150,6 +178,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
         expiresAt: null,
         token: null,
         sessionExpiredNotice: true,
+        securityWarning: null,
       }));
       return;
     }
@@ -161,6 +190,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
         expiresAt: null,
         token: null,
         sessionExpiredNotice: true,
+        securityWarning: null,
       }));
     }, msRemaining);
     return () => window.clearTimeout(timer);
@@ -182,7 +212,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
         if (!res.ok) {
           return { ok: false, error: data.error || "LOGIN_FAILED" };
         }
-        setState({
+        setState((prev) => ({
           user: data.user,
           permissions: data.permissions || {},
           settings: data.settings || null,
@@ -190,7 +220,10 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
           token: data.token || null,
           loading: false,
           sessionExpiredNotice: false,
-        });
+          demoMode: typeof data.demoMode === "boolean" ? data.demoMode : prev.demoMode,
+          demoAccounts: Array.isArray(data.demoAccounts) ? data.demoAccounts : prev.demoAccounts,
+          securityWarning: data.securityWarning || null,
+        }));
         if (data.settings?.defaultLanguage) {
           setLanguageState(data.settings.defaultLanguage);
         }
@@ -215,6 +248,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       expiresAt: null,
       token: null,
       sessionExpiredNotice: false,
+      securityWarning: null,
     }));
   }, [apiFetch]);
 

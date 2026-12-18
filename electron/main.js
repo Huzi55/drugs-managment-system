@@ -14,6 +14,85 @@ const RJ11_DRAWER_KICK_PULSE = Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 
 let serverProcess = null;
 let mainWindow = null;
 
+function isSafeUpdateFeedUrl(rawUrl) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return false;
+  if (value.includes("example.com") || value.includes("YOUR_")) return false;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === "https:") return true;
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function initAutoUpdater() {
+  if (!app.isPackaged) return;
+
+  const feedUrl = process.env.MEDCORE_UPDATE_FEED_URL || "";
+  if (!isSafeUpdateFeedUrl(feedUrl)) {
+    return;
+  }
+
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require("electron-updater"));
+  } catch {
+    return;
+  }
+
+  if (!autoUpdater || typeof autoUpdater.checkForUpdates !== "function") {
+    return;
+  }
+
+  try {
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+    autoUpdater.setFeedURL({ provider: "generic", url: feedUrl.trim() });
+
+    autoUpdater.on("error", (err) => {
+      console.warn(
+        "[MedCore Electron] Auto-update check skipped (offline or unreachable):",
+        err && err.message ? err.message : String(err)
+      );
+    });
+
+    autoUpdater.on("update-available", (info) => {
+      const version = info && info.version ? info.version : "latest";
+      console.info(`[MedCore Electron] Update available: ${version}`);
+    });
+
+    // Defer and never block offline startup (NFR-1)
+    setTimeout(() => {
+      try {
+        Promise.resolve(autoUpdater.checkForUpdates()).catch((err) => {
+          console.warn(
+            "[MedCore Electron] Auto-update check failed (continuing offline):",
+            err && err.message ? err.message : String(err)
+          );
+        });
+      } catch (err) {
+        console.warn(
+          "[MedCore Electron] Auto-update invocation skipped:",
+          err && err.message ? err.message : String(err)
+        );
+      }
+    }, 3000);
+  } catch (err) {
+    console.warn(
+      "[MedCore Electron] Auto-updater initialization skipped:",
+      err && err.message ? err.message : String(err)
+    );
+  }
+}
+
 function isValidPrinterHost(host) {
   const clean = String(host || "").trim();
   return Boolean(clean) && !clean.includes("..") && NETWORK_HOST_REGEX.test(clean);
@@ -262,6 +341,7 @@ async function createMainWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
   await mainWindow.loadURL(appUrl);
+  initAutoUpdater();
   mainWindow.on("closed", () => {
     mainWindow = null;
   });

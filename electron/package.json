@@ -8,6 +8,9 @@
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --config electron-builder.yml"
   },
+  "optionalDependencies": {
+    "electron-updater": "^6.3.9"
+  },
   "devDependencies": {
     "electron": "^35.0.0",
     "electron-builder": "^25.1.8"
