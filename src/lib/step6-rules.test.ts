@@ -8,7 +8,13 @@ import { formatMedicineLabel } from "./utils";
 const tempDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "medcore-step6-test-"));
 process.env.DATA_DIR = tempDataDir;
 
-after(() => {
+after(async () => {
+  try {
+    const { closeSqliteConnection } = await import("../db/sqlite");
+    closeSqliteConnection();
+  } catch {
+    // Ignore if connection not opened
+  }
   fs.rmSync(tempDataDir, { recursive: true, force: true });
 });
 
@@ -381,78 +387,94 @@ test("voidSaleBill blocks voiding a bill that already has processed sale returns
 
 test("Smart Reorder 60-day mode divides by actual salesHistorySpanDays when between 30 and 59 days", async () => {
   const {
+    getShiftsState,
     getSmartReorderSuggestions,
+    listBatches,
     listProducts,
+    openShiftRecord,
     updateSettingsRecord,
   } = await loadTestStore();
+  const { getSqliteConnection } = await import("../db/sqlite");
+  const schema = await import("../db/schema");
 
   updateSettingsRecord({ reorderSalesPeriodDays: 60, reorderTargetStockDays: 15 });
 
-  // Inject a completed sale dated 35 days ago directly in the test store JSON and verify reload in subprocess or via store
-  const storePath = path.join(tempDataDir, "pharmacy-store.json");
-  const raw = JSON.parse(fs.readFileSync(storePath, "utf8")) as {
-    sales: Array<Record<string, unknown>>;
-    saleItems: Array<Record<string, unknown>>;
-  };
+  try {
+    const panadol = listProducts().find((p) => p.id === "prd-panadol-500");
+    assert.ok(panadol);
+    const panBatch = listBatches({ productId: panadol.id }).batches[0];
+    assert.ok(panBatch, "Seeded Panadol batch must exist");
+    const shiftId =
+      getShiftsState().activeShift?.id ||
+      getShiftsState().history[0]?.id ||
+      openShiftRecord({ userId: "usr-owner-01", openingCash: 5000 }).id;
 
-  const panadol = listProducts().find((p) => p.id === "prd-panadol-500");
-  assert.ok(panadol);
+    const { db } = getSqliteConnection();
+    const sale35dAgo = new Date(Date.now() - 35 * 86400000 - 3600000).toISOString();
+    const saleId = "sal-hist-35d";
 
-  const sale35dAgo = new Date(Date.now() - 35 * 86400000 - 3600000).toISOString();
-  const saleId = "sal-hist-35d";
-  raw.sales.push({
-    id: saleId,
-    billNo: "BILL-HIST-35D",
-    shiftId: "shf-seed-001",
-    cashierId: "usr-owner-01",
-    subtotal: 3500,
-    itemDiscountTotal: 0,
-    billDiscount: 0,
-    netTotal: 3500,
-    patientName: null,
-    patientCnicOrPhone: null,
-    doctorName: null,
-    prescriptionRef: null,
-    status: "completed",
-    voidReason: null,
-    voidedBy: null,
-    voidApprovedBy: null,
-    createdAt: sale35dAgo,
-  });
-  raw.saleItems.push({
-    id: "si-hist-35d",
-    saleId,
-    productId: "prd-panadol-500",
-    batchId: "bat-pan-001",
-    unitLevel: "tablet",
-    qtySold: 7000,
-    qtySmallestUnit: 7000,
-    returnedSmallestQty: 0,
-    unitPrice: 5,
-    itemDiscount: 0,
-    lineTotal: 35000,
-    costSnapshot: 3,
-  });
-  fs.writeFileSync(storePath, JSON.stringify(raw, null, 2));
+    db.insert(schema.sales)
+      .values({
+        id: saleId,
+        billNo: "BILL-HIST-35D",
+        shiftId,
+        cashierId: "usr-owner-01",
+        subtotal: 35000,
+        itemDiscountTotal: 0,
+        billDiscountTotal: 0,
+        discountTotal: 0,
+        netTotal: 35000,
+        patientName: null,
+        patientCnicOrPhone: null,
+        doctorName: null,
+        prescriptionRef: null,
+        customerId: null,
+        fbrInvoiceNo: null,
+        fbrQr: null,
+        gstAmount: 0,
+        isCredit: false,
+        prescriptionImageUrl: null,
+        status: "completed",
+        voidReason: null,
+        voidedBy: null,
+        voidApprovedBy: null,
+        createdAt: sale35dAgo,
+      })
+      .run();
 
-  // Run in fresh tsx import cache query so loadStore reads updated JSON from disk
-  const freshStore = await import(`../db/store?v=${Date.now()}`);
-  const reorder = freshStore.getSmartReorderSuggestions();
-  assert.equal(reorder.meta.periodDays, 60);
-  assert.equal(reorder.meta.salesHistorySpanDays, 35);
-  assert.equal(reorder.meta.hasSufficientHistory, true);
-  assert.equal(reorder.meta.effectiveVelocityDays, 35);
+    db.insert(schema.saleItems)
+      .values({
+        id: "si-hist-35d",
+        saleId,
+        productId: panadol.id,
+        batchId: panBatch.id,
+        unitLevel: "tablet",
+        qtySold: 7000,
+        qtySmallestUnit: 7000,
+        returnedSmallestQty: 0,
+        unitPrice: 5,
+        itemDiscount: 0,
+        costSnapshot: 3,
+      })
+      .run();
 
-  const panRow = reorder.allItems.find((i: { productId: string }) => i.productId === "prd-panadol-500");
-  assert.ok(panRow, "Panadol should appear in 60d partial-history velocity suggestions");
-  assert.equal(panRow.calculationSource, "Sales Velocity");
-  assert.equal(
-    panRow.avgDailySale,
-    Math.round((panRow.soldInPeriod / 35) * 1000) / 1000,
-    "60d period with 35d history must divide by 35, not 60"
-  );
-  // Restore 30d setting cleanly
-  void getSmartReorderSuggestions;
+    const reorder = getSmartReorderSuggestions();
+    assert.equal(reorder.meta.periodDays, 60);
+    assert.equal(reorder.meta.salesHistorySpanDays, 35);
+    assert.equal(reorder.meta.hasSufficientHistory, true);
+    assert.equal(reorder.meta.effectiveVelocityDays, 35);
+
+    const panRow = reorder.allItems.find((i: { productId: string }) => i.productId === "prd-panadol-500");
+    assert.ok(panRow, "Panadol should appear in 60d partial-history velocity suggestions");
+    assert.equal(panRow.calculationSource, "Sales Velocity");
+    assert.equal(
+      panRow.avgDailySale,
+      Math.round((panRow.soldInPeriod / 35) * 1000) / 1000,
+      "60d period with 35d history must divide by 35, not 60"
+    );
+  } finally {
+    updateSettingsRecord({ reorderSalesPeriodDays: 30, reorderTargetStockDays: 15 });
+  }
 });
 
 test("Offline PDF (pdfmake) renders %PDF- buffers with ASCII font safety & Owner-only isolation", async () => {
@@ -561,9 +583,10 @@ test("ensureDailyAutoBackup persists .enc.json once per day and throttles same-d
 
   const stateAfterLocal = listBackupsState();
   const autoLocal = stateAfterLocal.backups.find(
-    (b) => b.createdBy === "system-auto" && b.backupType === "local" && b.status === "success"
+    (b) => (!b.createdBy || b.createdBy === "system-auto") && b.backupType === "local" && b.status === "success"
   );
   assert.ok(autoLocal, "Auto local backup log entry should exist");
+  assert.equal(autoLocal.createdByName, "Auto Scheduler");
   assert.equal(autoLocal.fileAvailable, true);
   assert.ok(fs.existsSync(path.join(getBackupsDir(), autoLocal.fileName)));
   const download = readLocalBackupFileById(autoLocal.id);
@@ -583,7 +606,7 @@ test("ensureDailyAutoBackup persists .enc.json once per day and throttles same-d
     assert.equal(cloudFail2.cloudStatus, "failed");
 
     const cloudFailures = listBackupsState().backups.filter(
-      (b) => b.createdBy === "system-auto" && b.backupType === "cloud" && b.status === "failed"
+      (b) => (!b.createdBy || b.createdBy === "system-auto") && b.backupType === "cloud" && b.status === "failed"
     );
     assert.equal(
       cloudFailures.length,
@@ -597,6 +620,273 @@ test("ensureDailyAutoBackup persists .enc.json once per day and throttles same-d
       process.env.BACKUP_CLOUD_ENDPOINT = prevEndpoint;
     }
   }
+});
+
+test("SQLite WAL mode, foreign keys, and persistence survive connection close & reopen", async () => {
+  const {
+    closeSqliteConnection,
+    createBatchRecord,
+    createProductRecord,
+    findProductById,
+    listBatches,
+  } = await loadTestStore();
+  const { getSqliteConnection } = await import("../db/sqlite");
+
+  const dbPath = path.join(tempDataDir, "pharmacy.db");
+  assert.ok(fs.existsSync(dbPath), "pharmacy.db should be created in DATA_DIR");
+
+  const { sqlite } = getSqliteConnection();
+  const journalMode = sqlite.pragma("journal_mode", { simple: true });
+  const fkMode = sqlite.pragma("foreign_keys", { simple: true });
+  assert.equal(String(journalMode).toLowerCase(), "wal");
+  assert.equal(fkMode, 1);
+
+  const prod = createProductRecord({
+    brandName: "SQLite Persisted Tab",
+    genericFormula: "TestFormula",
+    strength: "100mg",
+    dosageForm: "Tablet",
+    manufacturer: "MedCore Labs",
+    category: "Analgesic & Antipyretic",
+    baseUnit: "tablet",
+    stripSize: 10,
+    boxSize: 100,
+    mrp: 500,
+    boxPrice: 500,
+    stripPrice: 50,
+    looseAllowed: true,
+    isControlled: false,
+    rxRequired: false,
+    reorderLevel: 10,
+    reorderQty: 50,
+    barcodes: ["8969999000012"],
+  });
+
+  const batch = createBatchRecord({
+    productId: prod.id,
+    batchNo: "SQL-B01",
+    expiryDate: new Date(Date.now() + 240 * 86400000).toISOString().slice(0, 10),
+    purchaseRate: 4,
+    mrp: 500,
+    qtySmallestUnit: 120,
+    supplierId: "sup-mp-01",
+  });
+
+  // Close connection completely and reopen from disk
+  closeSqliteConnection();
+
+  const reloadedProd = findProductById(prod.id);
+  assert.ok(reloadedProd, "Product must persist in SQLite across connection close/reopen");
+  assert.equal(reloadedProd.brandName, "SQLite Persisted Tab");
+  const reloadedBatch = listBatches({ productId: prod.id }).batches.find((b) => b.id === batch.id);
+  assert.ok(reloadedBatch, "Batch must persist in SQLite across connection close/reopen");
+  assert.equal(reloadedBatch.qtySmallestUnit, 120);
+});
+
+test("SQLite atomic transactions roll back all partial writes on mid-operation failure", async () => {
+  const {
+    adjustBatchStock,
+    createSaleBill,
+    getShiftsState,
+    listBatches,
+    listProducts,
+    listSales,
+    openShiftRecord,
+  } = await loadTestStore();
+  const { getSqliteConnection } = await import("../db/sqlite");
+
+  if (!getShiftsState().activeShift) {
+    openShiftRecord({ userId: "usr-owner-01", openingCash: 5000 });
+  }
+
+  const panBatchBefore = listBatches({ productId: "prd-panadol-500" }).batches.find(
+    (b) => b.qtySmallestUnit >= 10
+  );
+  assert.ok(panBatchBefore);
+  const secondProduct = listProducts().find((p) => p.id !== "prd-panadol-500" && p.isActive);
+  assert.ok(secondProduct);
+  const { sqlite } = getSqliteConnection();
+  const countTable = (tbl: string) =>
+    (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM ${tbl}`).get() as { cnt: number }).cnt;
+
+  const salesCountBefore = countTable("sales");
+  const saleItemsCountBefore = countTable("sale_items");
+  const paymentsCountBefore = countTable("payments");
+
+  // Multi-item sale where line 1 mutates stock and line 2 asks for an impossible quantity -> must roll back completely
+  assert.throws(
+    () =>
+      createSaleBill({
+        cashierId: "usr-owner-01",
+        cashierRole: "owner",
+        items: [
+          { productId: "prd-panadol-500", unitLevel: "strip", qtySold: 1, itemDiscount: 0 },
+          { productId: secondProduct.id, unitLevel: "box", qtySold: 999999, itemDiscount: 0 },
+        ],
+        billDiscount: 0,
+        payments: [{ method: "cash", amount: 1000, tenderedAmount: 1000 }],
+        hasDiscountPinOverride: false,
+      }),
+    /INSUFFICIENT_STOCK/
+  );
+
+  const panBatchAfter = listBatches({ productId: "prd-panadol-500" }).batches.find(
+    (b) => b.id === panBatchBefore.id
+  );
+  assert.equal(panBatchAfter?.qtySmallestUnit, panBatchBefore.qtySmallestUnit);
+  assert.equal(countTable("sales"), salesCountBefore);
+  assert.equal(countTable("sale_items"), saleItemsCountBefore);
+  assert.equal(countTable("payments"), paymentsCountBefore);
+
+  assert.throws(
+    () =>
+      adjustBatchStock({
+        batchId: panBatchBefore.id,
+        deltaSellable: -999999,
+        moveToNonSellable: false,
+      }),
+    /NEGATIVE_STOCK_BLOCKED/
+  );
+  assert.equal(
+    listBatches({ productId: "prd-panadol-500" }).batches.find((b) => b.id === panBatchBefore.id)
+      ?.qtySmallestUnit,
+    panBatchBefore.qtySmallestUnit
+  );
+  void listSales;
+});
+
+test("Cold-start auto-imports legacy pharmacy-store.json into SQLite cleanly", async () => {
+  const {
+    closeSqliteConnection,
+    findProductById,
+    getFullStoreSnapshot,
+    getSettings,
+    listBackupsState,
+  } = await loadTestStore();
+  const { getSqliteConnection } = await import("../db/sqlite");
+
+  const snapshot = getFullStoreSnapshot();
+  const legacySnapshot = {
+    ...snapshot,
+    settings: {
+      ...snapshot.settings,
+      primaryExpiryAlertDays: 15,
+      followupExpiryAlertDays: 7,
+    },
+    products: [
+      ...snapshot.products,
+      {
+        ...snapshot.products[0],
+        id: "prd-legacy-import",
+        brandName: "Legacy Migrated Syrup",
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    backups: [
+      {
+        id: "bak-legacy-sys-01",
+        backupType: "local" as const,
+        fileName: "medcore-auto-local-legacy.enc.json",
+        sizeBytes: 1024,
+        checksum: "abc123",
+        encrypted: true,
+        status: "success" as const,
+        errorMessage: null,
+        createdBy: "system",
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  };
+
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), "medcore-legacy-import-"));
+  const prevDataDir = process.env.DATA_DIR;
+  try {
+    fs.writeFileSync(
+      path.join(legacyDir, "pharmacy-store.json"),
+      JSON.stringify(legacySnapshot, null, 2),
+      "utf8"
+    );
+    closeSqliteConnection();
+    process.env.DATA_DIR = legacyDir;
+
+    const importedProd = findProductById("prd-legacy-import");
+    assert.ok(importedProd, "Legacy product should auto-import into SQLite on cold start");
+    assert.equal(importedProd.brandName, "Legacy Migrated Syrup");
+
+    const importedSettings = getSettings();
+    assert.equal(importedSettings.primaryExpiryAlertDays, 90);
+    assert.equal(importedSettings.followupExpiryAlertDays, 30);
+
+    const backupsState = listBackupsState();
+    const migratedBackup = backupsState.backups.find((b) => b.id === "bak-legacy-sys-01");
+    assert.ok(migratedBackup);
+    assert.equal(migratedBackup.createdBy, null);
+    assert.equal(migratedBackup.createdByName, "Auto Scheduler");
+
+    const fkIssues = getSqliteConnection().sqlite.pragma("foreign_key_check") as unknown[];
+    assert.equal(fkIssues.length, 0, "Imported SQLite DB must pass PRAGMA foreign_key_check");
+  } finally {
+    closeSqliteConnection();
+    process.env.DATA_DIR = prevDataDir ?? tempDataDir;
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+  }
+});
+
+test("Encrypted snapshot backup & restore replaces all SQLite tables atomically", async () => {
+  const {
+    createSaleBill,
+    getFullStoreSnapshot,
+    getShiftsState,
+    listBatches,
+    listSales,
+    openShiftRecord,
+    restoreFullStoreSnapshot,
+  } = await loadTestStore();
+  const { encryptStoreBackup, decryptAndVerifyBackup } = await import("./backup-crypto");
+  const { getSqliteConnection } = await import("../db/sqlite");
+
+  if (!getShiftsState().activeShift) {
+    openShiftRecord({ userId: "usr-owner-01", openingCash: 5000 });
+  }
+
+  const preSnapshot = getFullStoreSnapshot();
+  const preSaleCount = listSales().length;
+  const panBatch = listBatches({ productId: "prd-panadol-500" }).batches.find(
+    (b) => b.qtySmallestUnit >= 10
+  )!;
+  assert.ok(panBatch);
+  const prePanQty = panBatch.qtySmallestUnit;
+
+  const { serialized } = encryptStoreBackup(preSnapshot);
+
+  // Mutate live SQLite database with a new sale
+  createSaleBill({
+    cashierId: "usr-owner-01",
+    cashierRole: "owner",
+    items: [{ productId: "prd-panadol-500", unitLevel: "strip", qtySold: 1, itemDiscount: 0 }],
+    billDiscount: 0,
+    payments: [{ method: "cash", amount: 35, tenderedAmount: 35 }],
+    hasDiscountPinOverride: false,
+  });
+  assert.equal(listSales().length, preSaleCount + 1);
+  assert.ok(
+    listBatches({ productId: "prd-panadol-500" }).batches.find((b) => b.id === panBatch.id)!
+      .qtySmallestUnit < prePanQty
+  );
+
+  // Decrypt and restore snapshot back to pre-sale state
+  const verified = decryptAndVerifyBackup(serialized);
+  const counts = restoreFullStoreSnapshot(verified.state as typeof preSnapshot);
+  assert.equal(counts.sales, preSaleCount);
+  assert.equal(listSales().length, preSaleCount);
+  assert.equal(
+    listBatches({ productId: "prd-panadol-500" }).batches.find((b) => b.id === panBatch.id)!
+      .qtySmallestUnit,
+    prePanQty
+  );
+
+  const fkIssues = getSqliteConnection().sqlite.pragma("foreign_key_check") as unknown[];
+  assert.equal(fkIssues.length, 0, "Restored SQLite DB must pass PRAGMA foreign_key_check");
 });
 
 

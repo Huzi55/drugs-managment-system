@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["exceljs", "pdfmake"],
+  serverExternalPackages: ["exceljs", "pdfmake", "better-sqlite3"],
 };
 
 export default nextConfig;

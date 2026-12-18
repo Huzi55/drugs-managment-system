@@ -437,9 +437,7 @@ export const backups = sqliteTable("backups", {
   encrypted: integer("encrypted", { mode: "boolean" }).notNull().default(true),
   status: text("status").$type<"success" | "failed">().notNull().default("success"),
   errorMessage: text("error_message"),
-  createdBy: text("created_by")
-    .notNull()
-    .references(() => users.id),
+  createdBy: text("created_by").references(() => users.id),
   createdAt: text("created_at").notNull(),
 });
 
