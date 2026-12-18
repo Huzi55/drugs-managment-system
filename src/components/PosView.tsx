@@ -968,6 +968,36 @@ export function PosView({
         );
         setReceiptSale(completedSale);
         clearCart();
+        if (settings?.printerMode && settings.printerMode !== "browser") {
+          void apiFetch("/api/pos/print", {
+            method: "POST",
+            body: JSON.stringify({
+              action: "print_receipt",
+              saleId: completedSale.id,
+              paperSize: settings.receiptSize === "58mm" ? "58mm" : "80mm",
+              openDrawer: usedCash && Boolean(settings.autoOpenCashDrawer),
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((printData) => {
+              if (
+                printData?.mode === "electron_ipc" &&
+                printData.escposBase64 &&
+                typeof window !== "undefined" &&
+                window.medcoreDesktop?.printEscPos
+              ) {
+                return window.medcoreDesktop.printEscPos({
+                  host: settings.printerHost || null,
+                  port: settings.printerPort || 9100,
+                  base64: printData.escposBase64,
+                });
+              }
+              return null;
+            })
+            .catch(() => {
+              // Non-blocking: ThermalReceiptModal stays open for manual fallback print
+            });
+        }
         await loadPosData();
         return { ok: true };
       } catch {

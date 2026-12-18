@@ -1,0 +1,35 @@
+appId: pk.medcore.pharmacy.pos
+productName: MedCore Pharmacy POS
+copyright: Copyright © MedCore Pharmacy
+directories:
+  output: ../dist-electron
+files:
+  - main.js
+  - preload.js
+  - package.json
+extraResources:
+  - from: ../.next/standalone
+    to: standalone
+    filter:
+      - "**/*"
+  - from: ../.next/static
+    to: standalone/.next/static
+    filter:
+      - "**/*"
+  - from: ../public
+    to: standalone/public
+    filter:
+      - "**/*"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: MedCore-Pharmacy-POS-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: MedCore Pharmacy POS

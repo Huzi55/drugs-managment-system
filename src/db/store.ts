@@ -297,6 +297,10 @@ function createInitialState(): StoreState {
     whatsappOwnerNumber: null,
     whatsappReportTime: "23:00",
     loyaltyPointsPer100Pkr: 1,
+    printerMode: "browser",
+    printerHost: null,
+    printerPort: 9100,
+    autoOpenCashDrawer: true,
     updatedAt: createdAt,
   };
 
@@ -388,6 +392,27 @@ function normalizeLegacyStoreState(parsed: Partial<StoreState>): StoreState {
       Number.isFinite(rawSettings.loyaltyPointsPer100Pkr)
         ? Math.max(0, Math.floor(rawSettings.loyaltyPointsPer100Pkr))
         : 1,
+    printerMode:
+      rawSettings.printerMode === "escpos_network" ||
+      rawSettings.printerMode === "escpos_windows_share" ||
+      rawSettings.printerMode === "electron_ipc"
+        ? rawSettings.printerMode
+        : "browser",
+    printerHost:
+      typeof rawSettings.printerHost === "string" && rawSettings.printerHost.trim()
+        ? rawSettings.printerHost.trim()
+        : null,
+    printerPort:
+      typeof rawSettings.printerPort === "number" &&
+      Number.isInteger(rawSettings.printerPort) &&
+      rawSettings.printerPort >= 1 &&
+      rawSettings.printerPort <= 65535
+        ? rawSettings.printerPort
+        : 9100,
+    autoOpenCashDrawer:
+      typeof rawSettings.autoOpenCashDrawer === "boolean"
+        ? rawSettings.autoOpenCashDrawer
+        : true,
   };
 
   const baseSuppliers = Array.isArray(parsed.suppliers) ? parsed.suppliers : step2Seed.suppliers;
@@ -926,48 +951,297 @@ function computeProductEnrichment(store: StoreState): EnrichedProduct[] {
   });
 }
 
+export function listProductCategories(): string[] {
+  const rows = getDb()
+    .selectDistinct({ category: schema.products.category })
+    .from(schema.products)
+    .orderBy(schema.products.category)
+    .all();
+  return rows.map((r) => r.category).filter(Boolean);
+}
+
+function enrichSelectedProducts(
+  productRows: ProductRecord[],
+  rounding: SettingsRecord["loosePriceRounding"]
+): EnrichedProduct[] {
+  if (productRows.length === 0) return [];
+  const db = getDb();
+  const now = new Date();
+  const productIds = productRows.map((p) => p.id);
+
+  // Chunk inArray parameters to stay well below SQLite's bind parameter limit (999)
+  const chunkIds = <T,>(arr: T[], size = 500): T[][] => {
+    const out: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  };
+
+  const barcodesByProduct = new Map<string, ProductBarcodeRecord[]>();
+  const batchesByProduct = new Map<string, BatchRecord[]>();
+
+  for (const idChunk of chunkIds(productIds)) {
+    const bcRows = db
+      .select()
+      .from(schema.productBarcodes)
+      .where(inArray(schema.productBarcodes.productId, idChunk))
+      .all();
+    for (const bc of bcRows) {
+      const list = barcodesByProduct.get(bc.productId);
+      if (list) list.push(bc);
+      else barcodesByProduct.set(bc.productId, [bc]);
+    }
+
+    const batchRows = db
+      .select()
+      .from(schema.batches)
+      .where(inArray(schema.batches.productId, idChunk))
+      .all();
+    for (const b of batchRows) {
+      const list = batchesByProduct.get(b.productId);
+      if (list) list.push(b);
+      else batchesByProduct.set(b.productId, [b]);
+    }
+  }
+
+  // Fetch same-generic substitute candidates only for the matched generic formulas
+  const targetGenerics = Array.from(
+    new Set(productRows.map((p) => p.genericFormula.trim().toLowerCase()).filter(Boolean))
+  );
+  const substituteCandidatesByKey = new Map<string, SubstituteSummary[]>();
+
+  if (targetGenerics.length > 0 && targetGenerics.length <= 400) {
+    const candidateRows: ProductRecord[] = [];
+    for (const gChunk of chunkIds(targetGenerics, 200)) {
+      const rows = db
+        .select()
+        .from(schema.products)
+        .where(
+          and(
+            eq(schema.products.isActive, true),
+            inArray(sql`lower(${schema.products.genericFormula})`, gChunk)
+          )
+        )
+        .all();
+      candidateRows.push(...rows);
+    }
+
+    const candidateStockMap = new Map<string, number>();
+    const missingBatchIds = candidateRows
+      .map((c) => c.id)
+      .filter((id) => !batchesByProduct.has(id));
+
+    for (const idChunk of chunkIds(missingBatchIds)) {
+      const rows = db
+        .select({
+          productId: schema.batches.productId,
+          expiryDate: schema.batches.expiryDate,
+          qtySmallestUnit: schema.batches.qtySmallestUnit,
+        })
+        .from(schema.batches)
+        .where(inArray(schema.batches.productId, idChunk))
+        .all();
+      for (const row of rows) {
+        if (getDaysUntilExpiry(row.expiryDate, now) > 0) {
+          candidateStockMap.set(
+            row.productId,
+            (candidateStockMap.get(row.productId) ?? 0) + row.qtySmallestUnit
+          );
+        }
+      }
+    }
+
+    for (const c of candidateRows) {
+      let stock = candidateStockMap.get(c.id);
+      if (stock === undefined) {
+        const existingBatches = batchesByProduct.get(c.id) ?? [];
+        stock = 0;
+        for (const b of existingBatches) {
+          if (getDaysUntilExpiry(b.expiryDate, now) > 0) {
+            stock += b.qtySmallestUnit;
+          }
+        }
+      }
+      const key = `${c.genericFormula.trim().toLowerCase()}||${c.strength.trim().toLowerCase()}`;
+      const summary: SubstituteSummary = {
+        id: c.id,
+        brandName: c.brandName,
+        genericFormula: c.genericFormula,
+        strength: c.strength,
+        manufacturer: c.manufacturer,
+        mrp: c.mrp,
+        boxPrice: c.boxPrice,
+        stripPrice: c.stripPrice,
+        looseUnitPrice: c.looseAllowed ? calculateLooseUnitPrice(c.mrp, c.boxSize, rounding) : 0,
+        sellableStock: stock,
+      };
+      const list = substituteCandidatesByKey.get(key);
+      if (list) list.push(summary);
+      else substituteCandidatesByKey.set(key, [summary]);
+    }
+  } else {
+    // Fallback O(N) grouping for large unfiltered scans
+    for (const p of productRows) {
+      if (!p.isActive) continue;
+      const productBatches = batchesByProduct.get(p.id) ?? [];
+      let stock = 0;
+      for (const b of productBatches) {
+        if (getDaysUntilExpiry(b.expiryDate, now) > 0) stock += b.qtySmallestUnit;
+      }
+      const key = `${p.genericFormula.trim().toLowerCase()}||${p.strength.trim().toLowerCase()}`;
+      const summary: SubstituteSummary = {
+        id: p.id,
+        brandName: p.brandName,
+        genericFormula: p.genericFormula,
+        strength: p.strength,
+        manufacturer: p.manufacturer,
+        mrp: p.mrp,
+        boxPrice: p.boxPrice,
+        stripPrice: p.stripPrice,
+        looseUnitPrice: p.looseAllowed ? calculateLooseUnitPrice(p.mrp, p.boxSize, rounding) : 0,
+        sellableStock: stock,
+      };
+      const list = substituteCandidatesByKey.get(key);
+      if (list) list.push(summary);
+      else substituteCandidatesByKey.set(key, [summary]);
+    }
+  }
+
+  return productRows.map((p) => {
+    const barcodes = (barcodesByProduct.get(p.id) ?? [])
+      .slice()
+      .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
+      .map((b) => b.barcode);
+    const productBatches = batchesByProduct.get(p.id) ?? [];
+
+    let sellableStock = 0;
+    let nonSellableStock = 0;
+    let expiredStock = 0;
+    for (const batch of productBatches) {
+      nonSellableStock += batch.nonSellableQty;
+      if (getDaysUntilExpiry(batch.expiryDate, now) > 0) {
+        sellableStock += batch.qtySmallestUnit;
+      } else {
+        expiredStock += batch.qtySmallestUnit;
+      }
+    }
+
+    const looseUnitPrice = p.looseAllowed
+      ? calculateLooseUnitPrice(p.mrp, p.boxSize, rounding)
+      : 0;
+    const key = `${p.genericFormula.trim().toLowerCase()}||${p.strength.trim().toLowerCase()}`;
+    const substitutes = (substituteCandidatesByKey.get(key) ?? []).filter(
+      (other) => other.id !== p.id
+    );
+
+    return {
+      ...p,
+      barcodes,
+      sellableStock,
+      nonSellableStock,
+      expiredStock,
+      looseUnitPrice,
+      isLowStock: p.isActive && sellableStock <= p.reorderLevel,
+      packBreakdown: formatPackBreakdown(sellableStock, p),
+      batchesCount: productBatches.length,
+      substitutes,
+    };
+  });
+}
+
 export function listProducts(filters?: {
   search?: string;
   category?: string;
   controlledOnly?: boolean;
   rxOnly?: boolean;
   lowStockOnly?: boolean;
+  limit?: number;
 }): EnrichedProduct[] {
-  const store = loadStore();
-  let items = computeProductEnrichment(store);
+  const db = getDb();
+  const settings = getSettings();
+  const conditions = [];
 
   if (filters?.category && filters.category !== "all") {
-    items = items.filter((p) => p.category === filters.category);
+    conditions.push(eq(schema.products.category, filters.category));
   }
   if (filters?.controlledOnly) {
-    items = items.filter((p) => p.isControlled);
+    conditions.push(eq(schema.products.isControlled, true));
   }
   if (filters?.rxOnly) {
-    items = items.filter((p) => p.rxRequired);
-  }
-  if (filters?.lowStockOnly) {
-    items = items.filter((p) => p.isLowStock);
-  }
-  if (filters?.search && filters.search.trim()) {
-    const q = filters.search.trim().toLowerCase();
-    items = items.filter((p) => {
-      const textMatch = [
-        p.brandName,
-        p.genericFormula,
-        p.strength,
-        p.manufacturer,
-        p.category,
-        p.searchAliases,
-        p.rackLocation,
-      ]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q));
-      const barcodeMatch = p.barcodes.some((bc) => bc.toLowerCase().includes(q));
-      return textMatch || barcodeMatch;
-    });
+    conditions.push(eq(schema.products.rxRequired, true));
   }
 
-  return items;
+  const rawSearch = filters?.search?.trim() || "";
+  if (rawSearch) {
+    const qLower = rawSearch.toLowerCase();
+    const pattern = `%${qLower}%`;
+
+    // Fast path: check exact barcode match first via UNIQUE index (NFR-3 < 1s)
+    const exactBarcodeRow = db
+      .select({ productId: schema.productBarcodes.productId })
+      .from(schema.productBarcodes)
+      .where(eq(schema.productBarcodes.barcode, rawSearch))
+      .get();
+
+    const matchedBarcodeIds = exactBarcodeRow
+      ? [exactBarcodeRow.productId]
+      : db
+          .select({ productId: schema.productBarcodes.productId })
+          .from(schema.productBarcodes)
+          .where(sql`lower(${schema.productBarcodes.barcode}) LIKE ${pattern}`)
+          .limit(50)
+          .all()
+          .map((r) => r.productId);
+
+    if (exactBarcodeRow && matchedBarcodeIds.length === 1 && !filters?.lowStockOnly) {
+      const exactCond =
+        conditions.length > 0
+          ? and(...conditions, eq(schema.products.id, exactBarcodeRow.productId))
+          : eq(schema.products.id, exactBarcodeRow.productId);
+      const exactRows = db.select().from(schema.products).where(exactCond).limit(1).all();
+      if (exactRows.length > 0) {
+        return enrichSelectedProducts(exactRows, settings.loosePriceRounding);
+      }
+    }
+
+    const textSearchCond = sql`(
+      lower(${schema.products.brandName}) LIKE ${pattern} OR
+      lower(${schema.products.genericFormula}) LIKE ${pattern} OR
+      lower(${schema.products.strength}) LIKE ${pattern} OR
+      lower(${schema.products.manufacturer}) LIKE ${pattern} OR
+      lower(${schema.products.category}) LIKE ${pattern} OR
+      lower(COALESCE(${schema.products.searchAliases}, '')) LIKE ${pattern} OR
+      lower(COALESCE(${schema.products.rackLocation}, '')) LIKE ${pattern}
+    )`;
+
+    if (matchedBarcodeIds.length > 0) {
+      conditions.push(
+        sql`(${textSearchCond} OR ${inArray(schema.products.id, matchedBarcodeIds)})`
+      );
+    } else {
+      conditions.push(textSearchCond);
+    }
+  }
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const safeLimit =
+    typeof filters?.limit === "number" && Number.isFinite(filters.limit) && filters.limit > 0
+      ? Math.min(Math.floor(filters.limit), 5000)
+      : undefined;
+
+  let query = db.select().from(schema.products).where(whereClause).$dynamic();
+  if (safeLimit !== undefined && !filters?.lowStockOnly) {
+    query = query.limit(safeLimit);
+  }
+  const productRows = query.all();
+
+  let enriched = enrichSelectedProducts(productRows, settings.loosePriceRounding);
+  if (filters?.lowStockOnly) {
+    enriched = enriched.filter((p) => p.isLowStock);
+    if (safeLimit !== undefined) {
+      enriched = enriched.slice(0, safeLimit);
+    }
+  }
+  return enriched;
 }
 
 export function findProductById(id: string): ProductRecord | undefined {
@@ -2974,6 +3248,121 @@ export function listSales(filters?: {
   rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const limit = Math.min(Math.max(filters?.limit ?? 100, 1), 300);
   return rows.slice(0, limit).map((s) => enrichSaleRecord(store, s));
+}
+
+export function findEnrichedSaleById(saleId: string): EnrichedSale | null {
+  const db = getDb();
+  const sale = db
+    .select()
+    .from(schema.sales)
+    .where(eq(schema.sales.id, saleId))
+    .get();
+  if (!sale) return null;
+
+  const saleItemsRows = db
+    .select()
+    .from(schema.saleItems)
+    .where(eq(schema.saleItems.saleId, sale.id))
+    .all();
+  const salePaymentRows = db
+    .select()
+    .from(schema.payments)
+    .where(eq(schema.payments.saleId, sale.id))
+    .all();
+  const saleReturnRows = db
+    .select()
+    .from(schema.saleReturns)
+    .where(eq(schema.saleReturns.originalSaleId, sale.id))
+    .all();
+
+  const userIds = Array.from(
+    new Set(
+      [sale.cashierId, sale.voidedBy, sale.voidApprovedBy].filter((v): v is string => Boolean(v))
+    )
+  );
+  const usersById = new Map<string, UserRecord>();
+  if (userIds.length > 0) {
+    for (const u of db.select().from(schema.users).where(inArray(schema.users.id, userIds)).all()) {
+      usersById.set(u.id, u);
+    }
+  }
+
+  const productIds = Array.from(new Set(saleItemsRows.map((i) => i.productId)));
+  const productsById = new Map<string, ProductRecord>();
+  if (productIds.length > 0) {
+    for (const p of db
+      .select()
+      .from(schema.products)
+      .where(inArray(schema.products.id, productIds))
+      .all()) {
+      productsById.set(p.id, p);
+    }
+  }
+
+  const batchIds = Array.from(new Set(saleItemsRows.map((i) => i.batchId)));
+  const batchesById = new Map<string, BatchRecord>();
+  if (batchIds.length > 0) {
+    for (const b of db
+      .select()
+      .from(schema.batches)
+      .where(inArray(schema.batches.id, batchIds))
+      .all()) {
+      batchesById.set(b.id, b);
+    }
+  }
+
+  const now = new Date();
+  const cashier = usersById.get(sale.cashierId);
+  const voidedByUser = sale.voidedBy ? usersById.get(sale.voidedBy) : undefined;
+  const voidApprovedUser = sale.voidApprovedBy ? usersById.get(sale.voidApprovedBy) : undefined;
+
+  const items: EnrichedSaleItem[] = saleItemsRows.map((si) => {
+    const prod = productsById.get(si.productId);
+    const batch = batchesById.get(si.batchId);
+    const expiryDate = batch?.expiryDate || "—";
+    const isExpiredBatch = batch ? getDaysUntilExpiry(batch.expiryDate, now) <= 0 : false;
+    return {
+      ...si,
+      productBrandName: prod?.brandName || "Unknown",
+      productGeneric: prod?.genericFormula || "",
+      productStrength: prod?.strength || "",
+      baseUnit: prod?.baseUnit || "tablet",
+      stripSize: prod?.stripSize || 1,
+      boxSize: prod?.boxSize || 1,
+      isControlled: Boolean(prod?.isControlled),
+      batchNo: batch?.batchNo || "—",
+      expiryDate,
+      isExpiredBatch,
+      returnableSmallestQty: Math.max(0, si.qtySmallestUnit - si.returnedSmallestQty),
+    };
+  });
+
+  const customer = sale.customerId
+    ? db
+        .select()
+        .from(schema.customers)
+        .where(eq(schema.customers.id, sale.customerId))
+        .get()
+    : undefined;
+
+  const totalReturnedAmount = round2(
+    saleReturnRows.reduce((sum, r) => sum + r.refundAmount, 0)
+  );
+
+  return {
+    ...sale,
+    cashierName: cashier?.name || "Unknown",
+    cashierLicenseNo: cashier?.pharmacistLicenseNo || null,
+    voidedByName: voidedByUser?.name || null,
+    voidApprovedByName: voidApprovedUser?.name || null,
+    customerName: customer?.name || null,
+    customerPhone: customer?.phone || null,
+    customerLoyaltyPoints: customer ? customer.loyaltyPoints : null,
+    items,
+    payments: salePaymentRows,
+    hasControlledItem: items.some((i) => i.isControlled),
+    totalReturnedAmount,
+  };
 }
 
 export function findSaleForReturn(billNoOrId: string): {

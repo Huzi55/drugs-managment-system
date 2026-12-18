@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Lock, MessageSquare, Save, Send } from "lucide-react";
+import { Lock, MessageSquare, Printer, Save, Send } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
 import type { SettingsRecord } from "@/db/schema";
 
@@ -10,6 +10,7 @@ export function SettingsView() {
   const [form, setForm] = useState<SettingsRecord | null>(settings);
   const [whatsappConfigured, setWhatsappConfigured] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
+  const [testingDrawer, setTestingDrawer] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -69,6 +70,10 @@ export function SettingsView() {
           loosePriceRounding: form.loosePriceRounding,
           receiptSize: form.receiptSize,
           defaultLanguage: form.defaultLanguage,
+          printerMode: form.printerMode || "browser",
+          printerHost: form.printerHost?.trim() || null,
+          printerPort: Number(form.printerPort || 9100),
+          autoOpenCashDrawer: Boolean(form.autoOpenCashDrawer),
           reorderSalesPeriodDays: Number(form.reorderSalesPeriodDays),
           reorderTargetStockDays: Number(form.reorderTargetStockDays),
           deadStockDays: Number(form.deadStockDays),
@@ -303,7 +308,57 @@ export function SettingsView() {
 
         {/* Hardware & Bilingual */}
         <div className="p-6">
-          <h2 className="text-sm font-semibold text-slate-900">{t.settings.sectionHardware}</h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Printer className="h-4 w-4 text-teal-700" />
+              <span>{t.settings.sectionHardware}</span>
+            </h2>
+            {can("pos.billing") && (
+              <button
+                type="button"
+                disabled={testingDrawer}
+                onClick={async () => {
+                  setError(null);
+                  setSavedNotice(null);
+                  setTestingDrawer(true);
+                  try {
+                    const res = await apiFetch("/api/pos/print", {
+                      method: "POST",
+                      body: JSON.stringify({ action: "open_drawer" }),
+                    });
+                    const data = await res.json();
+                    if (
+                      data.mode === "electron_ipc" &&
+                      typeof window !== "undefined" &&
+                      window.medcoreDesktop?.openCashDrawer
+                    ) {
+                      const ipcRes = await window.medcoreDesktop.openCashDrawer({
+                        host: form.printerHost || null,
+                        port: Number(form.printerPort || 9100),
+                      });
+                      if (ipcRes.ok) {
+                        setSavedNotice("RJ11 cash drawer pulse sent via desktop bridge.");
+                      } else {
+                        setError(ipcRes.error || "Desktop cash drawer trigger failed.");
+                      }
+                    } else if (data.ok) {
+                      setSavedNotice(data.message || "Cash drawer check completed.");
+                    } else {
+                      setError(data.error || "Cash drawer trigger failed.");
+                    }
+                  } catch {
+                    setError("Network error while testing cash drawer.");
+                  } finally {
+                    setTestingDrawer(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>{testingDrawer ? "Sending..." : t.settings.testCashDrawer}</span>
+              </button>
+            )}
+          </div>
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-slate-700">
@@ -335,6 +390,65 @@ export function SettingsView() {
                 <option value="ur">اردو (RTL)</option>
               </select>
             </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                {t.settings.printerMode}
+              </label>
+              <select
+                value={form.printerMode || "browser"}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    printerMode: e.target.value as SettingsRecord["printerMode"],
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+              >
+                <option value="browser">Browser Print (Fallback)</option>
+                <option value="escpos_network">ESC/POS LAN (TCP)</option>
+                <option value="escpos_windows_share">ESC/POS Windows Share</option>
+                <option value="electron_ipc">Electron Desktop Bridge</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                {t.settings.printerHost}
+              </label>
+              <input
+                type="text"
+                value={form.printerHost || ""}
+                onChange={(e) => setForm({ ...form, printerHost: e.target.value })}
+                placeholder={
+                  form.printerMode === "escpos_windows_share" ? "POS80_Printer" : "192.168.1.100"
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                {t.settings.printerPort}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={65535}
+                value={form.printerPort ?? 9100}
+                onChange={(e) => setForm({ ...form, printerPort: Number(e.target.value) })}
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+            <label className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3.5 py-2.5 text-xs cursor-pointer hover:bg-slate-50 md:self-end">
+              <span className="font-medium text-slate-800">{t.settings.autoOpenCashDrawer}</span>
+              <input
+                type="checkbox"
+                checked={Boolean(form.autoOpenCashDrawer)}
+                onChange={(e) => setForm({ ...form, autoOpenCashDrawer: e.target.checked })}
+                className="h-4 w-4 shrink-0 accent-teal-700"
+              />
+            </label>
           </div>
         </div>
 

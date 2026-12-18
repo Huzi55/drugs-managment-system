@@ -115,6 +115,10 @@ CREATE TABLE IF NOT EXISTS settings (
   whatsapp_owner_number TEXT,
   whatsapp_report_time TEXT NOT NULL DEFAULT '23:00',
   loyalty_points_per_100_pkr INTEGER NOT NULL DEFAULT 1,
+  printer_mode TEXT NOT NULL DEFAULT 'browser',
+  printer_host TEXT,
+  printer_port INTEGER NOT NULL DEFAULT 9100,
+  auto_open_cash_drawer INTEGER NOT NULL DEFAULT 1,
   updated_at TEXT NOT NULL
 );
 
@@ -145,6 +149,8 @@ CREATE TABLE IF NOT EXISTS products (
 );
 CREATE INDEX IF NOT EXISTS idx_products_active ON products(is_active);
 CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_name);
+CREATE INDEX IF NOT EXISTS idx_products_generic ON products(generic_formula);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
 
 CREATE TABLE IF NOT EXISTS product_barcodes (
   id TEXT PRIMARY KEY NOT NULL,
@@ -196,6 +202,7 @@ CREATE TABLE IF NOT EXISTS batches (
 CREATE INDEX IF NOT EXISTS idx_batches_product_id ON batches(product_id);
 CREATE INDEX IF NOT EXISTS idx_batches_expiry_date ON batches(expiry_date);
 CREATE INDEX IF NOT EXISTS idx_batches_supplier_id ON batches(supplier_id);
+CREATE INDEX IF NOT EXISTS idx_batches_fefo_composite ON batches(product_id, expiry_date, qty_smallest_unit);
 
 CREATE TABLE IF NOT EXISTS purchases (
   id TEXT PRIMARY KEY NOT NULL,
@@ -331,6 +338,7 @@ CREATE TABLE IF NOT EXISTS sales (
 );
 CREATE INDEX IF NOT EXISTS idx_sales_shift_id ON sales(shift_id);
 CREATE INDEX IF NOT EXISTS idx_sales_created_at ON sales(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sales_customer_id ON sales(customer_id);
 
 CREATE TABLE IF NOT EXISTS sale_items (
   id TEXT PRIMARY KEY NOT NULL,
@@ -404,6 +412,7 @@ CREATE TABLE IF NOT EXISTS controlled_drug_register (
 );
 CREATE INDEX IF NOT EXISTS idx_controlled_product_id ON controlled_drug_register(product_id);
 CREATE INDEX IF NOT EXISTS idx_controlled_created_at ON controlled_drug_register(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_controlled_entry_date_product ON controlled_drug_register(entry_date, product_id);
 
 CREATE TABLE IF NOT EXISTS backups (
   id TEXT PRIMARY KEY NOT NULL,
@@ -541,6 +550,22 @@ function ensureAdditiveColumns(sqlite: Database.Database): void {
     {
       col: "loyalty_points_per_100_pkr",
       sql: "ALTER TABLE settings ADD COLUMN loyalty_points_per_100_pkr INTEGER NOT NULL DEFAULT 1",
+    },
+    {
+      col: "printer_mode",
+      sql: "ALTER TABLE settings ADD COLUMN printer_mode TEXT NOT NULL DEFAULT 'browser'",
+    },
+    {
+      col: "printer_host",
+      sql: "ALTER TABLE settings ADD COLUMN printer_host TEXT",
+    },
+    {
+      col: "printer_port",
+      sql: "ALTER TABLE settings ADD COLUMN printer_port INTEGER NOT NULL DEFAULT 9100",
+    },
+    {
+      col: "auto_open_cash_drawer",
+      sql: "ALTER TABLE settings ADD COLUMN auto_open_cash_drawer INTEGER NOT NULL DEFAULT 1",
     },
   ];
   for (const m of settingsMigrations) {

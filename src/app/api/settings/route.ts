@@ -3,6 +3,12 @@ import type { SettingsRecord } from "@/db/schema";
 import { appendAuditLog, getSettings, updateSettingsRecord } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
 import { isValidHHMM, isValidWhatsappRecipient } from "@/lib/phase2-helpers";
+import {
+  isValidPrinterHost,
+  isValidPrinterMode,
+  isValidPrinterPort,
+  isValidWindowsPrinterName,
+} from "@/lib/escpos";
 import { isWhatsAppCloudConfigured } from "@/lib/whatsapp-cloud";
 
 export async function GET(req: NextRequest) {
@@ -182,6 +188,63 @@ export async function PATCH(req: NextRequest) {
       );
     }
     patch.loyaltyPointsPer100Pkr = n;
+  }
+
+  if (body.printerMode !== undefined) {
+    if (!isValidPrinterMode(body.printerMode)) {
+      return NextResponse.json(
+        {
+          error:
+            "Printer mode must be browser, escpos_network, escpos_windows_share, or electron_ipc.",
+        },
+        { status: 400 }
+      );
+    }
+    patch.printerMode = body.printerMode;
+  }
+  if (typeof body.printerHost === "string" || body.printerHost === null) {
+    const rawHost = typeof body.printerHost === "string" ? body.printerHost.trim() : "";
+    const effectiveMode =
+      patch.printerMode ?? (isValidPrinterMode(body.printerMode) ? body.printerMode : undefined);
+    if (rawHost) {
+      if (effectiveMode === "escpos_windows_share") {
+        if (!isValidWindowsPrinterName(rawHost)) {
+          return NextResponse.json(
+            {
+              error:
+                "Windows printer name may only contain letters, numbers, spaces, _, ., and -.",
+            },
+            { status: 400 }
+          );
+        }
+      } else if (effectiveMode === "escpos_network") {
+        if (!isValidPrinterHost(rawHost)) {
+          return NextResponse.json(
+            { error: "Printer host must be a valid IPv4 address or hostname." },
+            { status: 400 }
+          );
+        }
+      } else if (!isValidWindowsPrinterName(rawHost) && !isValidPrinterHost(rawHost)) {
+        return NextResponse.json(
+          { error: "Invalid printer host or share name." },
+          { status: 400 }
+        );
+      }
+    }
+    patch.printerHost = rawHost || null;
+  }
+  if (body.printerPort !== undefined) {
+    const p = Number(body.printerPort);
+    if (!isValidPrinterPort(p)) {
+      return NextResponse.json(
+        { error: "Printer port must be an integer between 1 and 65535." },
+        { status: 400 }
+      );
+    }
+    patch.printerPort = p;
+  }
+  if (typeof body.autoOpenCashDrawer === "boolean") {
+    patch.autoOpenCashDrawer = body.autoOpenCashDrawer;
   }
 
   const { previous, updated } = updateSettingsRecord(patch);

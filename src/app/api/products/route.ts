@@ -4,6 +4,7 @@ import {
   createBatchRecord,
   createProductRecord,
   findProductById,
+  listProductCategories,
   listProducts,
   listSuppliers,
   updateProductRecord,
@@ -22,10 +23,15 @@ export async function GET(req: NextRequest) {
   const controlledOnly = searchParams.get("controlledOnly") === "true";
   const rxOnly = searchParams.get("rxOnly") === "true";
   const lowStockOnly = searchParams.get("lowStockOnly") === "true";
+  const limitParam = searchParams.get("limit");
+  const parsedLimit = limitParam ? Number(limitParam) : undefined;
+  const limit =
+    parsedLimit !== undefined && Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), 5000)
+      : undefined;
 
-  const allProducts = listProducts();
-  const categories = Array.from(new Set(allProducts.map((p) => p.category))).sort();
-  const products = listProducts({ search, category, controlledOnly, rxOnly, lowStockOnly });
+  const categories = listProductCategories();
+  const products = listProducts({ search, category, controlledOnly, rxOnly, lowStockOnly, limit });
 
   return NextResponse.json({
     products,

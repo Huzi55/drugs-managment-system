@@ -83,16 +83,71 @@ interface ThermalReceiptModalProps {
 }
 
 export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps) {
-  const { settings, language, t } = useAppSession();
+  const { settings, apiFetch, language, t } = useAppSession();
   const [paperSize, setPaperSize] = useState<"58mm" | "80mm">(
     settings?.receiptSize === "58mm" ? "58mm" : "80mm"
   );
+  const [printingDirect, setPrintingDirect] = useState(false);
+  const [printStatus, setPrintStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (settings?.receiptSize) {
       setPaperSize(settings.receiptSize);
     }
   }, [settings?.receiptSize]);
+
+  const handlePrint = React.useCallback(async () => {
+    if (!sale || !settings) return;
+    setPrintStatus(null);
+    const mode = settings.printerMode ?? "browser";
+    if (mode === "browser") {
+      window.print();
+      return;
+    }
+
+    setPrintingDirect(true);
+    try {
+      const res = await apiFetch("/api/pos/print", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "print_receipt",
+          saleId: sale.id,
+          paperSize,
+        }),
+      });
+      const data = await res.json();
+      if (
+        data.mode === "electron_ipc" &&
+        data.escposBase64 &&
+        typeof window !== "undefined" &&
+        window.medcoreDesktop?.printEscPos
+      ) {
+        const ipcRes = await window.medcoreDesktop.printEscPos({
+          host: settings.printerHost || null,
+          port: settings.printerPort || 9100,
+          base64: data.escposBase64,
+        });
+        if (ipcRes.ok) {
+          setPrintStatus("Printed via desktop ESC/POS bridge.");
+          return;
+        }
+        setPrintStatus(`Desktop printer unavailable (${ipcRes.error || "fallback"}).`);
+        window.print();
+        return;
+      }
+      if (data.ok && !data.fallbackToBrowser) {
+        setPrintStatus("Sent to ESC/POS thermal printer.");
+        return;
+      }
+      setPrintStatus(data.error || "Direct printer unavailable — opening browser print dialog.");
+      window.print();
+    } catch {
+      setPrintStatus("Network error contacting print service — opening browser print dialog.");
+      window.print();
+    } finally {
+      setPrintingDirect(false);
+    }
+  }, [apiFetch, paperSize, sale, settings]);
 
   useEffect(() => {
     if (!sale) return;
@@ -101,12 +156,12 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
         onClose();
       } else if (e.key === "F10") {
         e.preventDefault();
-        window.print();
+        void handlePrint();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [sale, onClose]);
+  }, [sale, onClose, handlePrint]);
 
   if (!sale || !settings) return null;
 
@@ -154,11 +209,12 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
             </div>
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 whitespace-nowrap"
+              disabled={printingDirect}
+              onClick={() => void handlePrint()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>{t.pos.printReceipt}</span>
+              <span>{printingDirect ? "Printing..." : t.pos.printReceipt}</span>
             </button>
             <button
               type="button"
@@ -170,6 +226,11 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
             </button>
           </div>
         </div>
+        {printStatus && (
+          <div className="no-print border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs font-medium text-slate-700">
+            {printStatus}
+          </div>
+        )}
 
         {/* Scrollable receipt paper preview */}
         <div className="overflow-y-auto bg-slate-100 p-5 print:overflow-visible print:bg-white print:p-0">

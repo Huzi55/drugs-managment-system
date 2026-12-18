@@ -83,6 +83,13 @@ export const settings = sqliteTable("settings", {
   whatsappOwnerNumber: text("whatsapp_owner_number"),
   whatsappReportTime: text("whatsapp_report_time").notNull().default("23:00"),
   loyaltyPointsPer100Pkr: integer("loyalty_points_per_100_pkr").notNull().default(1),
+  printerMode: text("printer_mode")
+    .$type<"browser" | "escpos_network" | "escpos_windows_share" | "electron_ipc">()
+    .notNull()
+    .default("browser"),
+  printerHost: text("printer_host"),
+  printerPort: integer("printer_port").notNull().default(9100),
+  autoOpenCashDrawer: integer("auto_open_cash_drawer", { mode: "boolean" }).notNull().default(true),
   updatedAt: text("updated_at").notNull(),
 });
 

@@ -142,6 +142,11 @@ export interface TranslationDictionary {
     loosePriceRounding: string;
     receiptSize: string;
     defaultLanguage: string;
+    printerMode: string;
+    printerHost: string;
+    printerPort: string;
+    autoOpenCashDrawer: string;
+    testCashDrawer: string;
     moduleFbr: string;
     modulePrescription: string;
     moduleCredit: string;
@@ -717,6 +722,11 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       loosePriceRounding: "Loose Unit Price Rounding",
       receiptSize: "Thermal Printer Paper Size",
       defaultLanguage: "Default Interface Language",
+      printerMode: "Thermal Printer Mode",
+      printerHost: "Printer IP / Windows Share Name",
+      printerPort: "Printer TCP Port",
+      autoOpenCashDrawer: "Auto-Open RJ11 Cash Drawer on Cash Sale",
+      testCashDrawer: "Test Cash Drawer",
       moduleFbr: "FBR POS / GST Integration Hook",
       modulePrescription: "Prescription Image Attachment Hook",
       moduleCredit: "Customer Credit (Udhaar) Ledger Hook",
@@ -1291,6 +1301,11 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       loosePriceRounding: "کھلی گولی قیمت راؤنڈنگ",
       receiptSize: "تھرمل پرنٹر پیپر سائز",
       defaultLanguage: "بنیادی زبان",
+      printerMode: "تھرمل پرنٹر موڈ",
+      printerHost: "پرنٹر آئی پی / ونڈوز شیئر نام",
+      printerPort: "پرنٹر ٹی سی پی پورٹ",
+      autoOpenCashDrawer: "نقد فروخت پر کیش ڈراور خودکار کھولیں",
+      testCashDrawer: "کیش ڈراور ٹیسٹ کریں",
       moduleFbr: "ایف بی آر پوس / جی ایس ٹی ہک",
       modulePrescription: "نسخے کی تصویر منسلک کرنے کا ہک",
       moduleCredit: "گاہک ادھار کھاتہ ہک",
