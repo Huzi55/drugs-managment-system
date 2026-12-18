@@ -153,6 +153,10 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
         window.medcoreDesktop?.printEscPos
       ) {
         const ipcRes = await window.medcoreDesktop.printEscPos({
+          mode:
+            mode === "escpos_network" || mode === "escpos_windows_share"
+              ? mode
+              : undefined,
           host: settings.printerHost || null,
           port: settings.printerPort || 9100,
           base64: data.escposBase64,
@@ -246,7 +250,7 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
               <Printer className="h-3.5 w-3.5" />
               <span>{printingDirect ? "Printing..." : t.pos.printReceipt}</span>
             </button>
-            {(settings.modulePrescriptionEnabled || settings.whatsappEnabled) && (
+            {settings.modulePrescriptionEnabled && (
               <button
                 type="button"
                 disabled={sendingWa}

@@ -1,4 +1,9 @@
-const { app, BrowserWindow, ipcMain } = require("electron");
+let app = null;
+let BrowserWindow = null;
+let ipcMain = null;
+if (process.versions && process.versions.electron) {
+  ({ app, BrowserWindow, ipcMain } = require("electron"));
+}
 const { spawn, execFile } = require("child_process");
 const fs = require("fs");
 const http = require("http");
@@ -96,6 +101,16 @@ function initAutoUpdater() {
 function isValidPrinterHost(host) {
   const clean = String(host || "").trim();
   return Boolean(clean) && !clean.includes("..") && NETWORK_HOST_REGEX.test(clean);
+}
+
+function isLikelyNetworkHost(host) {
+  const clean = String(host || "").trim();
+  if (!clean || clean.includes("..")) return false;
+  if (clean.includes(":")) return /^[0-9a-fA-F:]+$/.test(clean); // IPv6 literal
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean)) return true; // IPv4 literal
+  if (clean.toLowerCase() === "localhost") return true;
+  // Require a dot so bare Windows share names like "POS80-Printer" never hit TCP 9100
+  return clean.includes(".") && NETWORK_HOST_REGEX.test(clean);
 }
 
 function isValidWindowsPrinterName(name) {
@@ -219,22 +234,30 @@ function sendRawWindowsShare(printerName, payload) {
   }
 }
 
-async function dispatchEscPosPayload(options) {
+async function dispatchEscPosPayload(options, deps = {}) {
   const mode = options && options.mode;
   const host = options && options.host;
   const port = options && options.port ? Number(options.port) : 9100;
   const base64 = options && typeof options.base64 === "string" ? options.base64 : "";
+  const networkSender = deps.sendRawNetwork || sendRawNetwork;
+  const windowsSender = deps.sendRawWindowsShare || sendRawWindowsShare;
 
   const payload = base64 ? Buffer.from(base64, "base64") : RJ11_DRAWER_KICK_PULSE;
   if (payload.length === 0 || payload.length > MAX_PAYLOAD_BYTES) {
     return { ok: false, error: "ESC/POS payload size out of allowed bounds." };
   }
 
-  if (mode === "escpos_network" || (!mode && isValidPrinterHost(host))) {
-    return sendRawNetwork(host, port, payload, 3000);
+  if (mode === "escpos_windows_share") {
+    return windowsSender(host, payload);
   }
-  if (mode === "escpos_windows_share" || isValidWindowsPrinterName(host)) {
-    return sendRawWindowsShare(host, payload);
+  if (mode === "escpos_network") {
+    return networkSender(host, port, payload, 3000);
+  }
+  if (!mode && isLikelyNetworkHost(host)) {
+    return networkSender(host, port, payload, 3000);
+  }
+  if (!mode && isValidWindowsPrinterName(host)) {
+    return windowsSender(host, payload);
   }
   return { ok: false, error: "Unsupported printer bridge mode." };
 }
@@ -347,29 +370,38 @@ async function createMainWindow() {
   });
 }
 
-app.whenReady().then(async () => {
-  registerIpcHandlers();
-  try {
-    await createMainWindow();
-  } catch (err) {
-    console.error("[MedCore Electron] Startup failed:", err);
-    app.quit();
-  }
+if (app && typeof app.whenReady === "function") {
+  app.whenReady().then(async () => {
+    registerIpcHandlers();
+    try {
+      await createMainWindow();
+    } catch (err) {
+      console.error("[MedCore Electron] Startup failed:", err);
+      app.quit();
+    }
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      void createMainWindow();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        void createMainWindow();
+      }
+    });
+  });
+
+  app.on("before-quit", () => {
+    stopEmbeddedServer();
+  });
+
+  app.on("window-all-closed", () => {
+    stopEmbeddedServer();
+    if (process.platform !== "darwin") {
+      app.quit();
     }
   });
-});
+}
 
-app.on("before-quit", () => {
-  stopEmbeddedServer();
-});
-
-app.on("window-all-closed", () => {
-  stopEmbeddedServer();
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+module.exports = {
+  dispatchEscPosPayload,
+  isLikelyNetworkHost,
+  isValidPrinterHost,
+  isValidWindowsPrinterName,
+};

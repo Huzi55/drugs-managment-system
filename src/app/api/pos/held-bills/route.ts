@@ -83,6 +83,9 @@ export async function POST(req: NextRequest) {
         typeof body.patientCnicOrPhone === "string" ? body.patientCnicOrPhone : null,
       doctorName: typeof body.doctorName === "string" ? body.doctorName : null,
       prescriptionRef: typeof body.prescriptionRef === "string" ? body.prescriptionRef : null,
+      prescriptionImageUrl:
+        typeof body.prescriptionImageUrl === "string" ? body.prescriptionImageUrl : null,
+      isCredit: Boolean(body.isCredit),
       heldByUserId: guard.ctx.user.id,
     });
 

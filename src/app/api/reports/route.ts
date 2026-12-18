@@ -100,6 +100,20 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const settingsForGate = getSettings();
+  if (reportType === "gst_fbr_tax" && !settingsForGate.moduleFbrEnabled) {
+    return NextResponse.json(
+      { error: "GST / FBR Tax report requires the FBR / GST module to be enabled in Settings." },
+      { status: 403 }
+    );
+  }
+  if (reportType === "customer_credit" && !settingsForGate.moduleCreditEnabled) {
+    return NextResponse.json(
+      { error: "Customer Credit / Udhaar report requires the Credit / Udhaar module to be enabled in Settings." },
+      { status: 403 }
+    );
+  }
+
   try {
     const data = generateReportData(reportType, { from, to, deadStockDays }, role, permissions);
     const todayStamp = new Date().toISOString().slice(0, 10);

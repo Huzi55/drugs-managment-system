@@ -816,9 +816,17 @@ export async function buildReportPdf(
 
 /**
  * Formula-injection safe RFC-4180 CSV cell encoding.
- * Signed numeric scalars (e.g. -150, +25.50) remain raw numbers;
- * strings starting with =, +, -, @, \t, or \r are neutralized with a leading apostrophe.
+ * Clean signed numeric scalars (e.g. -150, +25.50) remain raw numbers;
+ * strings starting with =, +, -, @, \t, \r (or leading whitespace/control chars
+ * followed by those characters) are neutralized with a leading apostrophe.
  */
+export function isFormulaInjectionRisk(text: string): boolean {
+  const startsDangerous = /^[\t\r=+\-@]|^[\s\u0000-\u001F]+[=+\-@\t\r]/.test(text);
+  if (!startsDangerous) return false;
+  const isPlainSignedNumber = /^[+-]?\d+(\.\d+)?$/.test(text);
+  return !isPlainSignedNumber;
+}
+
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") {
@@ -829,9 +837,7 @@ export function sanitizeCsvCell(value: unknown): string {
   }
 
   let text = String(value);
-  const startsDangerous = /^[=+\-@\t\r]/.test(text);
-  const isPlainSignedNumber = /^[+-]?\d+(\.\d+)?$/.test(text.trim());
-  if (startsDangerous && !isPlainSignedNumber) {
+  if (isFormulaInjectionRisk(text)) {
     text = `'${text}`;
   }
 

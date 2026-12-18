@@ -146,7 +146,11 @@ export function getUnitMultiplier(
 
 export function validateHeldBillCartItems(
   cartLines: HeldCartLineInput[],
-  products: Pick<ProductRecord, "id" | "brandName" | "isActive" | "stripSize" | "boxSize">[],
+  products: Array<
+    Pick<ProductRecord, "id" | "brandName" | "isActive" | "stripSize" | "boxSize"> & {
+      looseAllowed?: boolean;
+    }
+  >,
   batches: Pick<BatchRecord, "id" | "productId" | "qtySmallestUnit" | "expiryDate">[],
   todayIsoDate: string
 ): HeldBillValidationResult {
@@ -204,23 +208,43 @@ export function validateHeldBillCartItems(
     const requestedQty = Math.max(1, Math.floor(line.qty || 1));
     const requestedSmallest = requestedQty * multiplier;
 
+    const preferredSellable = line.preferredBatchId
+      ? sellableBatches.find((b) => b.id === line.preferredBatchId)
+      : undefined;
+
+    let resolvedPreferredBatchId: string | null = sellableBatches[0]?.id ?? null;
     if (line.preferredBatchId) {
-      const preferred = batches.find((b) => b.id === line.preferredBatchId);
-      if (preferred && preferred.expiryDate < todayIsoDate) {
-        warnings.push(
-          `${product.brandName}: previously selected batch expired; switched to FEFO batch.`
+      if (preferredSellable) {
+        resolvedPreferredBatchId = preferredSellable.id;
+      } else {
+        const preferredAny = batches.find(
+          (b) => b.id === line.preferredBatchId && b.productId === line.productId
         );
+        if (preferredAny && preferredAny.expiryDate < todayIsoDate) {
+          warnings.push(
+            `${product.brandName}: previously selected batch expired; switched to FEFO batch.`
+          );
+        } else {
+          warnings.push(
+            `${product.brandName}: previously selected batch is unavailable or empty; switched to FEFO batch.`
+          );
+        }
       }
     }
 
     if (requestedSmallest <= availableSmallest) {
       allocatedByProduct.set(line.productId, alreadyAllocated + requestedSmallest);
+      if (preferredSellable && preferredSellable.qtySmallestUnit < requestedSmallest) {
+        warnings.push(
+          `${product.brandName}: selected batch has ${preferredSellable.qtySmallestUnit} unit(s); remaining will split across FEFO batches.`
+        );
+      }
       validItems.push({
         ...line,
         stripSize,
         boxSize,
         qty: requestedQty,
-        preferredBatchId: sellableBatches[0]?.id ?? null,
+        preferredBatchId: resolvedPreferredBatchId,
       });
     } else {
       const maxUnitsAtLevel = Math.floor(availableSmallest / multiplier);
@@ -238,10 +262,15 @@ export function validateHeldBillCartItems(
             requestedQty > 0
               ? Number(((line.itemDiscount * maxUnitsAtLevel) / requestedQty).toFixed(2))
               : 0,
-          preferredBatchId: sellableBatches[0]?.id ?? null,
+          preferredBatchId: resolvedPreferredBatchId,
         });
+      } else if (product.looseAllowed === false) {
+        droppedCount += 1;
+        warnings.push(
+          `${product.brandName} has only ${availableSmallest} unit(s) left and loose sales are not allowed; removed from cart.`
+        );
       } else {
-        // Fallback to smallest unit (tablet) so the user does not lose the item
+        // Fallback to smallest unit (tablet) when loose sales are permitted
         allocatedByProduct.set(line.productId, alreadyAllocated + availableSmallest);
         warnings.push(
           `${product.brandName} switched to ${availableSmallest} loose unit(s) due to low live stock.`
@@ -253,7 +282,7 @@ export function validateHeldBillCartItems(
           boxSize,
           qty: availableSmallest,
           itemDiscount: 0,
-          preferredBatchId: sellableBatches[0]?.id ?? null,
+          preferredBatchId: resolvedPreferredBatchId,
         });
       }
     }

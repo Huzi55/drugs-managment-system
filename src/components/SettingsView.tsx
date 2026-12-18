@@ -337,6 +337,11 @@ export function SettingsView() {
                       window.medcoreDesktop?.openCashDrawer
                     ) {
                       const ipcRes = await window.medcoreDesktop.openCashDrawer({
+                        mode:
+                          form.printerMode === "escpos_network" ||
+                          form.printerMode === "escpos_windows_share"
+                            ? form.printerMode
+                            : undefined,
                         host: form.printerHost || null,
                         port: Number(form.printerPort || 9100),
                       });

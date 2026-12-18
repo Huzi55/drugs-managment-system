@@ -121,11 +121,9 @@ export function DataMigrationPanel() {
     try {
       const fd = new FormData();
       fd.append("file", selectedFile);
-      if (selectedType === "products") {
-        fd.append("dryRun", mode === "preview" ? "true" : "false");
-      } else {
+      fd.append("mode", mode);
+      if (selectedType !== "products") {
         fd.append("type", selectedType);
-        fd.append("mode", mode);
       }
 
       const res = await apiFetch(activeCard.importUrl, {
@@ -135,10 +133,6 @@ export function DataMigrationPanel() {
       const data = await res.json();
 
       if (selectedType === "products") {
-        if (!res.ok) {
-          setErrorMsg(data.error || "Product import failed.");
-          return;
-        }
         const errs = Array.isArray(data.errors)
           ? data.errors.map((e: { row?: number; field?: string; message?: string } | string, idx: number) =>
               typeof e === "string"
@@ -146,18 +140,38 @@ export function DataMigrationPanel() {
                 : { row: e.row ?? idx + 2, field: e.field ?? "row", message: e.message ?? "Invalid" }
             )
           : [];
+        const errorCsv = typeof data.errorCsv === "string" ? data.errorCsv : "";
+        if (!res.ok) {
+          if (errs.length > 0 || errorCsv) {
+            setResult({
+              ok: false,
+              mode,
+              totalRows: Number(data.totalRows ?? 0),
+              validCount: Number(data.validCount ?? 0),
+              importedCount: 0,
+              errorCount: errs.length,
+              errors: errs,
+              errorCsv,
+              error: data.error,
+            });
+          }
+          setErrorMsg(data.error || "Product import failed.");
+          return;
+        }
         setResult({
           ok: errs.length === 0,
           mode,
-          totalRows: Number(data.totalRows ?? data.preview?.length ?? 0),
+          totalRows: Number(data.totalRows ?? data.previewRows?.length ?? 0),
           validCount: Number(data.validCount ?? data.importedCount ?? 0),
           importedCount: Number(data.importedCount ?? 0),
           errorCount: errs.length,
           errors: errs,
-          errorCsv: "",
+          errorCsv,
         });
         if (mode === "import" && res.ok) {
           setStatusMsg(`Imported ${Number(data.importedCount ?? 0)} product row(s).`);
+        } else {
+          setStatusMsg(`Preview complete: ${Number(data.validCount ?? 0)} valid row(s).`);
         }
         return;
       }

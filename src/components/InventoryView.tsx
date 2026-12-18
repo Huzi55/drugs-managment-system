@@ -1003,7 +1003,8 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                   {expiryPlan.items.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-slate-500">
-                        No batches currently within the 15-day / 7-day expiry alert window.
+                        No batches currently within the {settings?.primaryExpiryAlertDays ?? 90}-day /{" "}
+                        {settings?.followupExpiryAlertDays ?? 30}-day expiry alert window.
                       </td>
                     </tr>
                   ) : (
@@ -1447,8 +1448,15 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                             </div>
                           )}
                           {c.purchaseReturnId && (
-                            <div className="mt-0.5 font-mono text-[10px] text-teal-700">
-                              Linked Return: {c.purchaseReturnId} (Ledger Credited)
+                            <div
+                              className={`mt-0.5 font-mono text-[10px] ${
+                                c.ledgerCredited ? "text-teal-700" : "text-amber-700"
+                              }`}
+                            >
+                              Linked Return: {c.purchaseReturnId}{" "}
+                              {c.ledgerCredited
+                                ? "(Ledger Credited)"
+                                : "(Pending Credit — Ledger Not Credited)"}
                             </div>
                           )}
                           {!c.purchaseReturnId && c.ledgerCredited && (

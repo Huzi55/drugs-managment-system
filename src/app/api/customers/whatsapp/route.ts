@@ -20,9 +20,9 @@ export async function POST(req: NextRequest) {
   if (!guard.ok) return guard.response;
 
   const settings = getSettings();
-  if (!settings.modulePrescriptionEnabled && !settings.whatsappEnabled) {
+  if (!settings.modulePrescriptionEnabled) {
     return NextResponse.json(
-      { error: "WhatsApp customer messaging requires Prescription or WhatsApp module enabled in Settings." },
+      { error: "WhatsApp customer messaging requires the Prescription / Customer Messaging module enabled in Settings." },
       { status: 403 }
     );
   }

@@ -45,9 +45,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
   const hasAccess = can("pos.billing");
   const isOwner = user?.role === "owner";
   const creditEnabled = Boolean(settings?.moduleCreditEnabled);
-  const waCustomerEnabled = Boolean(
-    settings?.modulePrescriptionEnabled || settings?.whatsappEnabled
-  );
+  const waCustomerEnabled = Boolean(settings?.modulePrescriptionEnabled);
 
   const [customers, setCustomers] = useState<EnrichedCustomerSummary[]>([]);
   const [loyaltyRate, setLoyaltyRate] = useState(1);

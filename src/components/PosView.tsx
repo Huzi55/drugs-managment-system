@@ -292,6 +292,9 @@ export function PosView({
         patientCnicOrPhone?: string;
         doctorName?: string;
         prescriptionRef?: string;
+        selectedCustomerId?: string | null;
+        isCredit?: boolean;
+        prescriptionImageUrl?: string | null;
       };
       if (Array.isArray(parsed.cart) && parsed.cart.length > 0) {
         setCart(parsed.cart);
@@ -300,6 +303,13 @@ export function PosView({
         if (parsed.patientCnicOrPhone) setPatientCnicOrPhone(parsed.patientCnicOrPhone);
         if (parsed.doctorName) setDoctorName(parsed.doctorName);
         if (parsed.prescriptionRef) setPrescriptionRef(parsed.prescriptionRef);
+        if (typeof parsed.selectedCustomerId === "string" && parsed.selectedCustomerId) {
+          setSelectedCustomerId(parsed.selectedCustomerId);
+        }
+        if (parsed.isCredit === true) setIsCredit(true);
+        if (typeof parsed.prescriptionImageUrl === "string" && parsed.prescriptionImageUrl) {
+          setPrescriptionImageUrl(parsed.prescriptionImageUrl);
+        }
         setDraftRecoveredBanner(true);
       }
     } catch {
@@ -323,6 +333,9 @@ export function PosView({
             patientCnicOrPhone,
             doctorName,
             prescriptionRef,
+            selectedCustomerId,
+            isCredit,
+            prescriptionImageUrl,
           })
         );
       }
@@ -337,6 +350,9 @@ export function PosView({
     patientCnicOrPhone,
     doctorName,
     prescriptionRef,
+    selectedCustomerId,
+    isCredit,
+    prescriptionImageUrl,
   ]);
 
   const productMap = useMemo(() => {
@@ -706,6 +722,10 @@ export function PosView({
           patientCnicOrPhone: patientCnicOrPhone.trim() || null,
           doctorName: doctorName.trim() || null,
           prescriptionRef: prescriptionRef.trim() || null,
+          prescriptionImageUrl: settings?.modulePrescriptionEnabled
+            ? prescriptionImageUrl
+            : null,
+          isCredit: Boolean(isCredit && settings?.moduleCreditEnabled),
           items: cartSummary.lines.map((l) => ({
             productId: l.product.id,
             brandName: l.product.brandName,
@@ -783,6 +803,12 @@ export function PosView({
       setPatientCnicOrPhone(hb.patientCnicOrPhone || "");
       setDoctorName(hb.doctorName || "");
       setPrescriptionRef(hb.prescriptionRef || "");
+      setIsCredit(Boolean(hb.isCredit && settings?.moduleCreditEnabled));
+      setPrescriptionImageUrl(
+        settings?.modulePrescriptionEnabled && hb.prescriptionImageUrl
+          ? hb.prescriptionImageUrl
+          : null
+      );
       setHeldBills(Array.isArray(data.heldBills) ? data.heldBills : []);
       setResumeWarnings(warnings);
       setHeldDrawerOpen(false);
@@ -1028,6 +1054,11 @@ export function PosView({
                 window.medcoreDesktop?.printEscPos
               ) {
                 return window.medcoreDesktop.printEscPos({
+                  mode:
+                    settings.printerMode === "escpos_network" ||
+                    settings.printerMode === "escpos_windows_share"
+                      ? settings.printerMode
+                      : undefined,
                   host: settings.printerHost || null,
                   port: settings.printerPort || 9100,
                   base64: printData.escposBase64,
@@ -1169,13 +1200,40 @@ export function PosView({
         window.setTimeout(() => {
           splitCheckboxRef.current?.focus();
         }, 0);
+      } else if (
+        e.key === "Delete" &&
+        !isTypingTarget &&
+        !holdModalOpen &&
+        !heldDrawerOpen
+      ) {
+        const activeLine =
+          resolvedActiveCartIndex >= 0 ? cart[resolvedActiveCartIndex] : cart[cart.length - 1];
+        if (!activeLine) return;
+        e.preventDefault();
+        setCart((prev) => {
+          const next = prev.filter((c) => c.uid !== activeLine.uid);
+          if (next.length === 0) {
+            setActiveCartIndex(0);
+          } else {
+            setActiveCartIndex((idx) => Math.min(idx, next.length - 1));
+          }
+          return next;
+        });
       } else if (e.key === "F9") {
         e.preventDefault();
         if (activeShift && cart.length > 0 && !submittingSale) {
           void executeCheckout();
         }
       } else if (e.key === "Escape") {
-        setSearchQuery("");
+        if (holdModalOpen) {
+          e.preventDefault();
+          setHoldModalOpen(false);
+        } else if (heldDrawerOpen) {
+          e.preventDefault();
+          setHeldDrawerOpen(false);
+        } else {
+          setSearchQuery("");
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);

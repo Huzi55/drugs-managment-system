@@ -566,7 +566,7 @@ export function ReportsView() {
                 {rows.length === 0 ? (
                   <tr>
                     <td colSpan={isOwner ? 8 : 7} className="py-6 text-center text-slate-500">
-                      No near-expiry batches within 15 days.
+                      No near-expiry batches within {settings?.primaryExpiryAlertDays ?? 90} days.
                     </td>
                   </tr>
                 ) : (

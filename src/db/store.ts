@@ -1757,6 +1757,195 @@ export function createBatchRecord(input: {
   });
 }
 
+export interface ProductImportRowInput {
+  brandName: string;
+  genericFormula: string;
+  strength: string;
+  dosageForm: string;
+  manufacturer: string;
+  category: string;
+  stripSize: number;
+  boxSize: number;
+  mrp: number;
+  boxPrice: number;
+  stripPrice: number;
+  looseAllowed: boolean;
+  isControlled: boolean;
+  drapSchedule: string | null;
+  rxRequired: boolean;
+  barcodes: string[];
+  reorderLevel: number;
+  batchNo: string;
+  expiryDate: string;
+  qtySmallestUnit: number;
+  purchaseRate: number;
+  supplierName: string;
+}
+
+export function importProductsMigration(
+  rows: ProductImportRowInput[],
+  audit?: {
+    userId: string;
+    username: string;
+    role: UserRole;
+    fileName: string;
+    totalRows: number;
+    errorCount: number;
+  }
+): { importedCount: number; productIds: string[] } {
+  return withTx((tx) => {
+    const productIds: string[] = [];
+    const supplierCache = new Map<string, SupplierRecord>();
+
+    for (const row of rows) {
+      const safeStripSize = Math.max(1, Math.floor(row.stripSize));
+      const safeBoxSize = Math.max(1, Math.floor(row.boxSize));
+      const priceErr = validateProductPrices({
+        mrp: row.mrp,
+        boxPrice: row.boxPrice,
+        stripPrice: row.stripPrice,
+        boxSize: safeBoxSize,
+        stripSize: safeStripSize,
+      });
+      if (priceErr) {
+        throw new Error(`PRICE_VALIDATION:${priceErr}`);
+      }
+
+      const cleanBarcodes = Array.from(
+        new Set((row.barcodes || []).map((b) => b.trim()).filter(Boolean))
+      );
+      for (const bc of cleanBarcodes) {
+        if (isBarcodeTaken(bc, undefined, tx)) {
+          throw new Error(`BARCODE_EXISTS:${bc}`);
+        }
+      }
+
+      const looseAllowed = isDosageFormLooseLocked(row.dosageForm)
+        ? false
+        : Boolean(row.looseAllowed);
+
+      const product: ProductRecord = {
+        id: `prd-${crypto.randomUUID().slice(0, 8)}`,
+        brandName: row.brandName.trim(),
+        genericFormula: row.genericFormula.trim(),
+        strength: row.strength.trim(),
+        dosageForm: row.dosageForm.trim(),
+        manufacturer: row.manufacturer.trim(),
+        category: row.category.trim(),
+        baseUnit: "tablet",
+        stripSize: safeStripSize,
+        boxSize: safeBoxSize,
+        mrp: row.mrp,
+        stripPrice: row.stripPrice,
+        boxPrice: row.boxPrice,
+        looseAllowed,
+        isControlled: Boolean(row.isControlled),
+        drapSchedule: row.isControlled ? row.drapSchedule?.trim() || "DRAP Controlled" : null,
+        rxRequired: Boolean(row.rxRequired || row.isControlled),
+        reorderLevel: Math.max(0, Math.floor(row.reorderLevel)),
+        reorderQty: Math.max(row.reorderLevel * 2, safeBoxSize, 1),
+        rackLocation: null,
+        searchAliases: null,
+        isActive: true,
+        createdAt: nowIso(),
+      };
+      tx.insert(schema.products).values(product).run();
+      productIds.push(product.id);
+
+      if (cleanBarcodes.length > 0) {
+        const barcodeRows: ProductBarcodeRecord[] = cleanBarcodes.map((barcode, index) => ({
+          id: `bc-${crypto.randomUUID().slice(0, 8)}`,
+          productId: product.id,
+          barcode,
+          isPrimary: index === 0,
+        }));
+        tx.insert(schema.productBarcodes).values(barcodeRows).run();
+      }
+
+      if (row.batchNo && row.qtySmallestUnit > 0) {
+        if (!Number.isInteger(row.qtySmallestUnit) || row.qtySmallestUnit < 0) {
+          throw new Error("INVALID_QTY");
+        }
+        let supplierId: string | null = null;
+        const cleanSupplier = row.supplierName.trim();
+        if (cleanSupplier) {
+          const key = cleanSupplier.toLowerCase();
+          let supplier = supplierCache.get(key);
+          if (!supplier) {
+            const existing = tx
+              .select()
+              .from(schema.suppliers)
+              .where(sql`lower(${schema.suppliers.name}) = ${key}`)
+              .get();
+            if (existing) {
+              supplier = existing;
+            } else {
+              supplier = {
+                id: `sup-${crypto.randomUUID().slice(0, 8)}`,
+                name: cleanSupplier,
+                phone: "—",
+                address: null,
+                creditDays: 15,
+                expiryReturnDays: 30,
+                openingBalance: 0,
+                currentBalance: 0,
+                createdAt: nowIso(),
+              };
+              tx.insert(schema.suppliers).values(supplier).run();
+            }
+            supplierCache.set(key, supplier);
+          }
+          supplierId = supplier.id;
+        }
+
+        const batch: BatchRecord = {
+          id: `bat-${crypto.randomUUID().slice(0, 8)}`,
+          productId: product.id,
+          batchNo: row.batchNo.trim(),
+          expiryDate: row.expiryDate.slice(0, 10),
+          purchaseRate: row.purchaseRate,
+          bonusAdjustedCost: row.purchaseRate,
+          mrp: row.mrp,
+          qtySmallestUnit: row.qtySmallestUnit,
+          nonSellableQty: 0,
+          supplierId,
+          expiryPlanAction: null,
+          expiryPlanUpdatedAt: null,
+          createdAt: nowIso(),
+        };
+        tx.insert(schema.batches).values(batch).run();
+      }
+    }
+
+    if (audit) {
+      tx.insert(schema.auditLogs)
+        .values({
+          id: `aud-${crypto.randomUUID().slice(0, 12)}`,
+          userId: audit.userId,
+          username: audit.username,
+          role: audit.role,
+          action: "PRODUCTS_BULK_IMPORTED",
+          entityType: "product",
+          entityId: "bulk_import",
+          oldValue: null,
+          newValue: JSON.stringify({
+            fileName: audit.fileName,
+            totalRows: audit.totalRows,
+            importedCount: productIds.length,
+            errorCount: audit.errorCount,
+          }),
+          overrideByUserId: null,
+          overrideByName: null,
+          reason: `Bulk imported ${productIds.length} products from ${audit.fileName}`,
+          createdAt: nowIso(),
+        })
+        .run();
+    }
+
+    return { importedCount: productIds.length, productIds };
+  });
+}
+
 export function adjustBatchStock(input: {
   batchId: string;
   deltaSellable: number;
@@ -8155,6 +8344,8 @@ export function ensureProductBarcodeLabel(input: {
 
 export interface EnrichedHeldBill extends Omit<HeldBillRecord, "cartJson"> {
   items: HeldCartLineInput[];
+  isCredit: boolean;
+  prescriptionImageUrl: string | null;
   itemsCount: number;
   estimatedTotal: number;
   heldByName: string;
@@ -8174,12 +8365,40 @@ function generateNextHoldNo(existing: HeldBillRecord[]): string {
   return `HOLD-${String(maxSeq + 1).padStart(4, "0")}`;
 }
 
-function parseHeldCartJson(cartJson: string): HeldCartLineInput[] {
+interface HeldCartEnvelope {
+  items: HeldCartLineInput[];
+  isCredit: boolean;
+  prescriptionImageUrl: string | null;
+}
+
+function parseHeldCartJson(cartJson: string): HeldCartEnvelope {
   try {
     const parsed = JSON.parse(cartJson);
-    return Array.isArray(parsed) ? (parsed as HeldCartLineInput[]) : [];
+    if (Array.isArray(parsed)) {
+      return {
+        items: parsed as HeldCartLineInput[],
+        isCredit: false,
+        prescriptionImageUrl: null,
+      };
+    }
+    if (parsed && typeof parsed === "object" && Array.isArray((parsed as { items?: unknown }).items)) {
+      const env = parsed as {
+        items: HeldCartLineInput[];
+        isCredit?: unknown;
+        prescriptionImageUrl?: unknown;
+      };
+      return {
+        items: env.items,
+        isCredit: Boolean(env.isCredit),
+        prescriptionImageUrl:
+          typeof env.prescriptionImageUrl === "string" && env.prescriptionImageUrl.trim()
+            ? env.prescriptionImageUrl.trim()
+            : null,
+      };
+    }
+    return { items: [], isCredit: false, prescriptionImageUrl: null };
   } catch {
-    return [];
+    return { items: [], isCredit: false, prescriptionImageUrl: null };
   }
 }
 
@@ -8188,7 +8407,7 @@ function enrichHeldBill(
   users: UserRecord[],
   customers: CustomerRecord[]
 ): EnrichedHeldBill {
-  const items = parseHeldCartJson(hb.cartJson);
+  const { items, isCredit, prescriptionImageUrl } = parseHeldCartJson(hb.cartJson);
   const subtotal = items.reduce(
     (sum, item) => sum + Math.max(0, Number(item.qty || 0) * Number(item.unitPrice || 0) - Number(item.itemDiscount || 0)),
     0
@@ -8209,6 +8428,8 @@ function enrichHeldBill(
     heldByUserId: hb.heldByUserId,
     createdAt: hb.createdAt,
     items,
+    isCredit,
+    prescriptionImageUrl,
     itemsCount: items.reduce((sum, i) => sum + Math.max(0, Number(i.qty || 0)), 0),
     estimatedTotal,
     heldByName: heldBy?.name || hb.heldByUserId,
@@ -8238,6 +8459,8 @@ export function createHeldBill(input: {
   patientCnicOrPhone?: string | null;
   doctorName?: string | null;
   prescriptionRef?: string | null;
+  prescriptionImageUrl?: string | null;
+  isCredit?: boolean;
   heldByUserId: string;
 }): EnrichedHeldBill {
   if (!Array.isArray(input.items) || input.items.length === 0) {
@@ -8278,12 +8501,26 @@ export function createHeldBill(input: {
       validCustomer?.name ||
       `Counter Hold ${holdNo}`;
 
+    const safePrescriptionUrl =
+      typeof input.prescriptionImageUrl === "string" && input.prescriptionImageUrl.trim()
+        ? input.prescriptionImageUrl.trim()
+        : null;
+    const isCredit = Boolean(input.isCredit && validCustomer && validCustomer.id !== WALKIN_CUSTOMER_ID);
+    const cartPayload =
+      isCredit || safePrescriptionUrl
+        ? JSON.stringify({
+            items: cleanItems,
+            isCredit,
+            prescriptionImageUrl: safePrescriptionUrl,
+          })
+        : JSON.stringify(cleanItems);
+
     const record: HeldBillRecord = {
       id: `hld-${crypto.randomUUID().slice(0, 8)}`,
       holdNo,
       label: label.slice(0, 120),
       customerId: validCustomer?.id || null,
-      cartJson: JSON.stringify(cleanItems),
+      cartJson: cartPayload,
       billDiscount: Math.max(0, round2(Number(input.billDiscount) || 0)),
       patientName: input.patientName?.trim() || null,
       patientCnicOrPhone: input.patientCnicOrPhone?.trim() || null,
@@ -8319,7 +8556,7 @@ export function resumeHeldBill(id: string): {
     const batches = tx.select().from(schema.batches).all();
     const { date: todayIsoDate } = getPharmacyDateParts();
 
-    const parsedItems = parseHeldCartJson(row.cartJson);
+    const { items: parsedItems } = parseHeldCartJson(row.cartJson);
     const validation = validateHeldBillCartItems(
       parsedItems,
       products,

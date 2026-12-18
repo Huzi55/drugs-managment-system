@@ -1,15 +1,13 @@
 import ExcelJS from "exceljs";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  appendAuditLog,
-  createBatchRecord,
-  createProductRecord,
-  findOrCreateSupplierByName,
+  importProductsMigration,
   isBarcodeTaken,
   validateProductPrices,
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
 import { getDaysUntilExpiry } from "@/lib/inventory";
+import { sanitizeCsvCell } from "@/lib/reports-pdf";
 
 const TEMPLATE_COLUMNS = [
   "brand_name",
@@ -185,7 +183,16 @@ export async function POST(req: NextRequest) {
 
   const formData = await req.formData();
   const file = formData.get("file");
-  const mode = formData.get("mode") === "import" ? "import" : "preview";
+  const rawMode = formData.get("mode");
+  const rawDryRun = formData.get("dryRun");
+  const mode =
+    rawMode === "import"
+      ? "import"
+      : rawMode === "preview"
+      ? "preview"
+      : rawDryRun === "false"
+      ? "import"
+      : "preview";
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "Uploaded file is required." }, { status: 400 });
@@ -375,9 +382,11 @@ export async function POST(req: NextRequest) {
 
   const errorCsvLines = [
     "row,field,error",
-    ...errors.map((e) => `${e.row},"${e.field}","${e.message.replace(/"/g, '""')}"`),
+    ...errors.map((e) =>
+      [sanitizeCsvCell(e.row), sanitizeCsvCell(e.field), sanitizeCsvCell(e.message)].join(",")
+    ),
   ];
-  const errorCsv = errors.length > 0 ? errorCsvLines.join("\n") : "";
+  const errorCsv = errors.length > 0 ? `\uFEFF${errorCsvLines.join("\r\n")}\r\n` : "";
 
   if (mode === "preview") {
     return NextResponse.json({
@@ -391,61 +400,34 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Execute import for valid rows
+  // Execute all valid product + batch + audit writes inside one atomic SQLite transaction
   let importedCount = 0;
-  for (const row of validRows) {
-    const product = createProductRecord({
-      brandName: row.brandName,
-      genericFormula: row.genericFormula,
-      strength: row.strength,
-      dosageForm: row.dosageForm,
-      manufacturer: row.manufacturer,
-      category: row.category,
-      stripSize: row.stripSize,
-      boxSize: row.boxSize,
-      mrp: row.mrp,
-      boxPrice: row.boxPrice,
-      stripPrice: row.stripPrice,
-      looseAllowed: row.looseAllowed,
-      isControlled: row.isControlled,
-      drapSchedule: row.drapSchedule,
-      rxRequired: row.rxRequired,
-      reorderLevel: row.reorderLevel,
-      reorderQty: Math.max(row.reorderLevel * 2, row.boxSize),
-      barcodes: row.barcodes,
-    });
-
-    if (row.batchNo && row.qtySmallestUnit > 0) {
-      const supplier = row.supplierName ? findOrCreateSupplierByName(row.supplierName) : null;
-      createBatchRecord({
-        productId: product.id,
-        batchNo: row.batchNo,
-        expiryDate: row.expiryDate,
-        purchaseRate: row.purchaseRate,
-        bonusAdjustedCost: row.purchaseRate,
-        mrp: row.mrp,
-        qtySmallestUnit: row.qtySmallestUnit,
-        supplierId: supplier?.id || null,
-      });
-    }
-    importedCount++;
-  }
-
-  appendAuditLog({
-    userId: guard.ctx.user.id,
-    username: guard.ctx.user.username,
-    role: guard.ctx.user.role,
-    action: "PRODUCTS_BULK_IMPORTED",
-    entityType: "product",
-    entityId: "bulk_import",
-    newValue: {
+  try {
+    const imported = importProductsMigration(validRows, {
+      userId: guard.ctx.user.id,
+      username: guard.ctx.user.username,
+      role: guard.ctx.user.role,
       fileName: file.name,
       totalRows: rawRows.length,
-      importedCount,
       errorCount: errors.length,
-    },
-    reason: `Bulk imported ${importedCount} products from ${file.name}`,
-  });
+    });
+    importedCount = imported.importedCount;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "PRODUCT_IMPORT_FAILED";
+    return NextResponse.json(
+      {
+        error: `Atomic product import rolled back: ${msg}`,
+        mode: "import",
+        totalRows: rawRows.length,
+        validCount: validRows.length,
+        importedCount: 0,
+        errorCount: errors.length,
+        errors,
+        errorCsv,
+      },
+      { status: 400 }
+    );
+  }
 
   return NextResponse.json({
     mode: "import",

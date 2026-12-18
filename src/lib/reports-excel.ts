@@ -1,5 +1,15 @@
 import ExcelJS from "exceljs";
 import type { ReportTypeKey } from "@/db/store";
+import { isFormulaInjectionRisk } from "@/lib/reports-pdf";
+
+export function sanitizeExcelCell(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return isFormulaInjectionRisk(value) ? `'${value}` : value;
+}
+
+function sanitizeExcelRow(values: unknown[]): unknown[] {
+  return values.map(sanitizeExcelCell);
+}
 
 function styleHeaderRow(row: ExcelJS.Row) {
   row.font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -81,24 +91,26 @@ export async function buildControlledRegisterWorkbook(data: {
   styleHeaderRow(headerRow);
 
   for (const e of data.entries) {
-    ws.addRow([
-      e.entryDate,
-      e.entryType.toUpperCase(),
-      e.refNo,
-      `${e.productBrandName} ${e.productStrength}`.trim(),
-      e.batchNo,
-      e.patientName || "—",
-      e.patientCnicOrPhone || "—",
-      e.doctorName || "—",
-      e.prescriptionRef || "—",
-      e.pharmacistLicenseNo || "—",
-      e.openingQty,
-      e.inQty,
-      e.outQty,
-      e.closingQty,
-      e.createdByName,
-      e.correctionReason || "",
-    ]);
+    ws.addRow(
+      sanitizeExcelRow([
+        e.entryDate,
+        e.entryType.toUpperCase(),
+        e.refNo,
+        `${e.productBrandName} ${e.productStrength}`.trim(),
+        e.batchNo,
+        e.patientName || "—",
+        e.patientCnicOrPhone || "—",
+        e.doctorName || "—",
+        e.prescriptionRef || "—",
+        e.pharmacistLicenseNo || "—",
+        e.openingQty,
+        e.inQty,
+        e.outQty,
+        e.closingQty,
+        e.createdByName,
+        e.correctionReason || "",
+      ])
+    );
   }
 
   autoFitColumns(ws);
@@ -138,16 +150,18 @@ export async function buildReportWorkbook(
     ]);
     styleHeaderRow(h1);
     for (const r of dailyRows) {
-      ws.addRow([
-        r.date,
-        r.billsCount,
-        r.voidedCount,
-        r.grossSales,
-        r.discounts,
-        r.netSales,
-        r.returnsAmount,
-        r.netAfterReturns,
-      ]);
+      ws.addRow(
+        sanitizeExcelRow([
+          r.date,
+          r.billsCount,
+          r.voidedCount,
+          r.grossSales,
+          r.discounts,
+          r.netSales,
+          r.returnsAmount,
+          r.netAfterReturns,
+        ])
+      );
     }
 
     const ws2 = wb.addWorksheet("Shift Reconciliation");
@@ -169,22 +183,24 @@ export async function buildReportWorkbook(
     ]);
     styleHeaderRow(h2);
     for (const s of shiftRows) {
-      ws2.addRow([
-        s.shiftId,
-        s.openedByName,
-        s.openedAt,
-        s.closedAt || "Open",
-        s.status,
-        s.billsCount,
-        s.openingCash,
-        s.cashSales,
-        s.cashIn,
-        s.cashOut,
-        s.cashRefunds,
-        s.expectedCash,
-        s.countedCash ?? "",
-        s.cashDifference ?? "",
-      ]);
+      ws2.addRow(
+        sanitizeExcelRow([
+          s.shiftId,
+          s.openedByName,
+          s.openedAt,
+          s.closedAt || "Open",
+          s.status,
+          s.billsCount,
+          s.openingCash,
+          s.cashSales,
+          s.cashIn,
+          s.cashOut,
+          s.cashRefunds,
+          s.expectedCash,
+          s.countedCash ?? "",
+          s.cashDifference ?? "",
+        ])
+      );
     }
     autoFitColumns(ws2);
   } else if (type === "top_slow_moving") {
@@ -198,7 +214,7 @@ export async function buildReportWorkbook(
         const header = sheet.addRow(keys);
         styleHeaderRow(header);
         for (const r of list) {
-          sheet.addRow(keys.map((k) => r[k] ?? ""));
+          sheet.addRow(sanitizeExcelRow(keys.map((k) => r[k] ?? "")));
         }
       } else {
         sheet.addRow(["No records matched the selected period."]);
@@ -222,16 +238,18 @@ export async function buildReportWorkbook(
     ]);
     styleHeaderRow(header);
     for (const r of rows) {
-      ws.addRow([
-        r.date,
-        r.billNo,
-        r.fbrInvoiceNo || "-",
-        r.customerName || "Walk-in",
-        r.taxableAmount,
-        r.gstAmount,
-        r.netTotal,
-        r.isCredit ? "Yes" : "No",
-      ]);
+      ws.addRow(
+        sanitizeExcelRow([
+          r.date,
+          r.billNo,
+          r.fbrInvoiceNo || "-",
+          r.customerName || "Walk-in",
+          r.taxableAmount,
+          r.gstAmount,
+          r.netTotal,
+          r.isCredit ? "Yes" : "No",
+        ])
+      );
     }
   } else if (type === "customer_credit") {
     const rows = (reportData.rows as Array<Record<string, unknown>>) || [];
@@ -248,17 +266,19 @@ export async function buildReportWorkbook(
     ]);
     styleHeaderRow(header);
     for (const r of rows) {
-      ws.addRow([
-        r.name,
-        r.phone,
-        r.visitsCount,
-        r.totalSales,
-        r.creditBilled,
-        r.paymentsReceived,
-        r.creditLimit,
-        r.creditBalance,
-        r.loyaltyPoints,
-      ]);
+      ws.addRow(
+        sanitizeExcelRow([
+          r.name,
+          r.phone,
+          r.visitsCount,
+          r.totalSales,
+          r.creditBilled,
+          r.paymentsReceived,
+          r.creditLimit,
+          r.creditBalance,
+          r.loyaltyPoints,
+        ])
+      );
     }
   } else {
     const rows = (reportData.rows as Array<Record<string, unknown>>) || [];
@@ -267,7 +287,7 @@ export async function buildReportWorkbook(
       const header = ws.addRow(keys);
       styleHeaderRow(header);
       for (const r of rows) {
-        ws.addRow(keys.map((k) => r[k] ?? ""));
+        ws.addRow(sanitizeExcelRow(keys.map((k) => r[k] ?? "")));
       }
     } else {
       ws.addRow(["No records matched the selected period."]);
@@ -306,7 +326,7 @@ export async function buildFullDataExportWorkbook(sheets: {
       const header = ws.addRow(keys);
       styleHeaderRow(header);
       for (const r of rows) {
-        ws.addRow(keys.map((k) => r[k] ?? ""));
+        ws.addRow(sanitizeExcelRow(keys.map((k) => r[k] ?? "")));
       }
     } else {
       ws.addRow(["No records"]);
