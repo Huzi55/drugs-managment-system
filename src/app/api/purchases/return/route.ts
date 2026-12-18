@@ -19,9 +19,13 @@ export async function POST(req: NextRequest) {
   const reasonRaw = typeof body.reason === "string" ? body.reason : "";
   const sourceRaw = typeof body.returnSource === "string" ? body.returnSource : "sellable";
   const qtySmallestUnit = Number(body.qtySmallestUnit);
-  const creditAmount =
-    body.creditAmount !== undefined && body.creditAmount !== ""
+  const rawCredit =
+    body.creditAmount !== undefined && body.creditAmount !== null && body.creditAmount !== ""
       ? Number(body.creditAmount)
+      : undefined;
+  const creditAmount =
+    rawCredit !== undefined && Number.isFinite(rawCredit) && rawCredit >= 0
+      ? rawCredit
       : undefined;
   const notes = typeof body.notes === "string" ? body.notes.trim() : null;
 

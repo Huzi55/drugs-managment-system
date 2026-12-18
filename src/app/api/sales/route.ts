@@ -8,12 +8,29 @@ import {
   type CreateSalePaymentInput,
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import type { PaymentMethod } from "@/db/schema";
 import type { SaleUnitLevel } from "@/lib/pos";
+
+function stripSaleCost<T extends { items: Array<Record<string, unknown>> }>(sale: T): T {
+  return {
+    ...sale,
+    items: sale.items.map(({ costSnapshot: _cs, ...itemRest }) => {
+      void _cs;
+      return itemRest;
+    }),
+  };
+}
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
+
+  const canViewCost = hasPermission(
+    auth.ctx.user.role,
+    "reports.profit_cost",
+    auth.ctx.permissions
+  );
 
   const { searchParams } = new URL(req.url);
   const billNo = searchParams.get("bill_no") || searchParams.get("billNo") || undefined;
@@ -22,7 +39,7 @@ export async function GET(req: NextRequest) {
   const limit = Number(searchParams.get("limit") || 100);
 
   return NextResponse.json({
-    sales: listSales({ billNo, status, shiftId, limit }),
+    sales: listSales({ billNo, status, shiftId, limit, includeCost: canViewCost }),
   });
 }
 
@@ -161,7 +178,21 @@ export async function POST(req: NextRequest) {
         : `Completed bill ${result.sale.billNo}`,
     });
 
-    return NextResponse.json(result, { status: 201 });
+    const canViewCost = hasPermission(
+      guard.ctx.user.role,
+      "reports.profit_cost",
+      guard.ctx.permissions
+    );
+    const responsePayload = canViewCost
+      ? result
+      : {
+          ...result,
+          sale: stripSaleCost(
+            result.sale as unknown as { items: Array<Record<string, unknown>> }
+          ),
+        };
+
+    return NextResponse.json(responsePayload, { status: 201 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "SALE_FAILED";
     if (msg === "NO_OPEN_SHIFT") {
@@ -206,6 +237,12 @@ export async function POST(req: NextRequest) {
     if (msg.startsWith("LOOSE_NOT_ALLOWED:")) {
       return NextResponse.json(
         { error: `Loose unit selling is disabled for ${msg.split(":")[1]}.` },
+        { status: 400 }
+      );
+    }
+    if (msg.startsWith("INVALID_QUANTITY:")) {
+      return NextResponse.json(
+        { error: `Rule 1: Quantity sold must be a positive whole integer for ${msg.split(":")[1]}.` },
         { status: 400 }
       );
     }

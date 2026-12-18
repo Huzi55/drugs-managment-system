@@ -422,7 +422,11 @@ export function PurchasesView() {
       const source = candidateBatch.qtySmallestUnit > 0 ? "sellable" : "non_sellable";
       setRetSource(source);
       setRetQty(1);
-      setRetCreditAmount(Math.round(candidateBatch.bonusAdjustedCost * 100) / 100);
+      setRetCreditAmount(
+        Number.isFinite(candidateBatch.bonusAdjustedCost)
+          ? Math.round(candidateBatch.bonusAdjustedCost * 100) / 100
+          : 0
+      );
     } else {
       setRetBatchId("");
       setRetQty(1);
@@ -449,7 +453,9 @@ export function PurchasesView() {
           reason: retReason,
           returnSource: retSource,
           qtySmallestUnit: Number(retQty),
-          creditAmount: Number(retCreditAmount),
+          ...(can("reports.profit_cost") || Number(retCreditAmount) > 0
+            ? { creditAmount: Number(retCreditAmount) }
+            : {}),
           notes: retNotes || null,
         }),
       });
@@ -1773,7 +1779,9 @@ export function PurchasesView() {
                                             {item.tradeDiscountPct}%
                                           </td>
                                           <td className="py-2 text-end font-mono font-semibold text-teal-800 tabular-nums">
-                                            PKR {item.bonusAdjustedCost.toFixed(4)}
+                                            {Number.isFinite(item.bonusAdjustedCost)
+                                              ? `PKR ${item.bonusAdjustedCost.toFixed(4)}`
+                                              : "Restricted"}
                                           </td>
                                           <td className="py-2 text-end font-mono text-slate-800 tabular-nums">
                                             {formatPKR(item.mrp, { locale: language })}
@@ -1925,7 +1933,11 @@ export function PurchasesView() {
                     setRetBatchId(id);
                     const b = batches.find((x) => x.id === id);
                     if (b) {
-                      setRetCreditAmount(Math.round(retQty * b.bonusAdjustedCost * 100) / 100);
+                      setRetCreditAmount(
+                        Number.isFinite(b.bonusAdjustedCost)
+                          ? Math.round(retQty * b.bonusAdjustedCost * 100) / 100
+                          : 0
+                      );
                     }
                   }}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
@@ -1996,7 +2008,9 @@ export function PurchasesView() {
                       setRetQty(q);
                       if (selectedReturnBatch) {
                         setRetCreditAmount(
-                          Math.round(q * selectedReturnBatch.bonusAdjustedCost * 100) / 100
+                          Number.isFinite(selectedReturnBatch.bonusAdjustedCost)
+                            ? Math.round(q * selectedReturnBatch.bonusAdjustedCost * 100) / 100
+                            : 0
                         );
                       }
                     }}

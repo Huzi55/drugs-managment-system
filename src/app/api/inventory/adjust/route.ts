@@ -19,8 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   const canManageProducts = hasPermission(user.role, "inventory.manage_products", permissions);
-  const canAdjustDirectly =
-    user.role === "owner" || hasPermission(user.role, "inventory.adjust_stock", permissions);
+  const canAdjustDirectly = hasPermission(user.role, "inventory.adjust_stock", permissions);
 
   if (!canManageProducts && !canAdjustDirectly) {
     return NextResponse.json(

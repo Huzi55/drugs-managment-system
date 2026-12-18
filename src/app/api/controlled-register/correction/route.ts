@@ -56,8 +56,7 @@ export async function POST(req: NextRequest) {
   }
 
   let approver: { id: string; name: string } | null = null;
-  const canCorrectDirectly =
-    user.role === "owner" || hasPermission(user.role, "inventory.adjust_stock", permissions);
+  const canCorrectDirectly = hasPermission(user.role, "inventory.adjust_stock", permissions);
 
   if (!canCorrectDirectly) {
     if (!ownerPin) {

@@ -32,8 +32,9 @@ export const PERMISSION_MATRIX_DEFINITIONS: PermissionDefinition[] = [
     key: "pos.billing",
     labelEn: "Standard POS Billing",
     labelUr: "معیاری پوس بلنگ",
-    descriptionEn: "Create standard bills during an open shift.",
+    descriptionEn: "Create standard bills during an open shift (System Admin blocked).",
     requiresOwnerPinForNonOwner: false,
+    lockedRoles: { admin: false },
   },
   {
     key: "pos.controlled_drug_sale",

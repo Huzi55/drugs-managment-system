@@ -3,19 +3,12 @@ import {
   buildOwnerDailySummary,
   triggerScheduledWhatsappCheckInBackground,
 } from "@/db/store";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { isWhatsAppCloudConfigured } from "@/lib/whatsapp-cloud";
 
 export async function GET(req: NextRequest) {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, "reports.profit_cost");
   if (!auth.ok) return auth.response;
-
-  if (auth.ctx.user.role !== "owner") {
-    return NextResponse.json(
-      { error: "Owner role required to access day-end summary and profit figures." },
-      { status: 403 }
-    );
-  }
 
   const { searchParams } = new URL(req.url);
   const dateParam = searchParams.get("date")?.trim() || undefined;

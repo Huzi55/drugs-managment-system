@@ -58,7 +58,15 @@ export async function POST(req: NextRequest) {
   const batchId = typeof body.batchId === "string" ? body.batchId : "";
   const qtyReturned = Number(body.qtyReturned ?? 0);
   const sentDate = typeof body.sentDate === "string" ? body.sentDate : "";
-  const costValue = body.costValue !== undefined ? Number(body.costValue) : undefined;
+  const canViewCost = hasPermission(user.role, "reports.profit_cost", permissions);
+  const rawCostValue =
+    canViewCost && body.costValue !== undefined && body.costValue !== null && body.costValue !== ""
+      ? Number(body.costValue)
+      : undefined;
+  const costValue =
+    rawCostValue !== undefined && Number.isFinite(rawCostValue) && rawCostValue >= 0
+      ? rawCostValue
+      : undefined;
   const deductFromRaw = String(body.deductFrom || "none");
   const deductFrom =
     deductFromRaw === "sellable" || deductFromRaw === "non_sellable"

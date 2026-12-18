@@ -12,6 +12,7 @@ import {
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
 import { getDaysUntilExpiry } from "@/lib/inventory";
+import { hasPermission } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
@@ -206,9 +207,15 @@ export async function PATCH(req: NextRequest) {
     requestedBoxPrice !== existing.boxPrice ||
     requestedStripPrice !== existing.stripPrice;
 
-  if (attemptsPriceChange && guard.ctx.user.role !== "owner") {
+  const canChangePrice = hasPermission(
+    guard.ctx.user.role,
+    "inventory.change_price_mrp",
+    guard.ctx.permissions
+  );
+
+  if (attemptsPriceChange && !canChangePrice) {
     return NextResponse.json(
-      { error: "Rule 12 violation: Only the Owner role can modify MRP or selling prices." },
+      { error: "Rule 12 violation: Only roles with inventory.change_price_mrp can modify MRP or selling prices." },
       { status: 403 }
     );
   }
@@ -223,7 +230,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof body.baseUnit === "string") patch.baseUnit = body.baseUnit;
   if (body.stripSize !== undefined) patch.stripSize = Number(body.stripSize);
   if (body.boxSize !== undefined) patch.boxSize = Number(body.boxSize);
-  if (guard.ctx.user.role === "owner") {
+  if (canChangePrice) {
     if (body.mrp !== undefined) patch.mrp = requestedMrp;
     if (body.boxPrice !== undefined) patch.boxPrice = requestedBoxPrice;
     if (body.stripPrice !== undefined) patch.stripPrice = requestedStripPrice;

@@ -27,7 +27,7 @@ export function calculateLooseUnitPrice(
     return 0;
   }
   const raw = mrp / unitsPerPack;
-  const scaledMax = Math.round(raw * 10000) / 10000;
+  const scaledMax = Math.floor(raw * 10000) / 10000;
   let computed: number;
   switch (rounding) {
     case "exact":

@@ -8,6 +8,7 @@ import {
   type CreatePurchaseGrnItemInput,
 } from "@/db/store";
 import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import type { PurchaseUnitLevel } from "@/lib/purchases";
 
 // Business Rule #10: No DELETE or hard-edit endpoints exist on posted purchases.
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
   let overrideReason: string | null = null;
 
   if (wantsSyncMrp) {
-    if (guard.ctx.user.role === "owner") {
+    if (hasPermission(guard.ctx.user.role, "inventory.change_price_mrp", guard.ctx.permissions)) {
       canSyncMrp = true;
     } else {
       const ownerPin = typeof body.ownerPin === "string" ? body.ownerPin.trim() : "";

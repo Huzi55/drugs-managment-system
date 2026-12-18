@@ -7,11 +7,17 @@ import {
   type CreateSaleReturnItemInput,
 } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
-import { isPermissionLocked } from "@/lib/permissions";
+import { hasPermission, isPermissionLocked } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
+
+  const canViewCost = hasPermission(
+    auth.ctx.user.role,
+    "reports.profit_cost",
+    auth.ctx.permissions
+  );
 
   const { searchParams } = new URL(req.url);
   const billNo = searchParams.get("bill_no") || searchParams.get("billNo") || "";
@@ -19,7 +25,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "bill_no query parameter is required." }, { status: 400 });
   }
 
-  const found = findSaleForReturn(billNo);
+  const found = findSaleForReturn(billNo, { includeCost: canViewCost });
   if (!found) {
     return NextResponse.json({ error: "Bill not found." }, { status: 404 });
   }

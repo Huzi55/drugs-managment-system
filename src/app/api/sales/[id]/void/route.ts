@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog, verifyAnyOwnerPin, voidSaleBill } from "@/db/store";
 import { requireAuth } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, isPermissionLocked } from "@/lib/permissions";
 
 export async function POST(
   req: NextRequest,
@@ -11,8 +11,9 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { user, permissions } = auth.ctx;
-  // Rule 10 & Permission Matrix: Cashier and Admin are strictly blocked from voiding bills
-  if (user.role === "cashier" || user.role === "admin") {
+  // Rule 10 & Permission Matrix: Roles locked out of pos.void_bill (Cashier and Admin) cannot void bills
+  const voidLock = isPermissionLocked(user.role, "pos.void_bill");
+  if (voidLock.locked && !voidLock.enforcedValue) {
     return NextResponse.json(
       { error: "Only the Owner or a Pharmacist with Owner PIN can void a completed bill." },
       { status: 403 }
@@ -38,8 +39,7 @@ export async function POST(
   }
 
   let approver = { id: user.id, name: user.name };
-  const canVoidDirectly =
-    user.role === "owner" || hasPermission(user.role, "pos.void_bill", permissions);
+  const canVoidDirectly = hasPermission(user.role, "pos.void_bill", permissions);
 
   if (!canVoidDirectly) {
     if (!ownerPin) {
@@ -88,13 +88,28 @@ export async function POST(
         billNo: result.sale.billNo,
         restoredUnits: result.restoredUnits,
         controlledCorrections: result.controlledCorrections,
+        creditReversed: result.creditReversed,
       },
       overrideByUserId: approver.id !== user.id ? approver.id : null,
       overrideByName: approver.id !== user.id ? approver.name : null,
       reason,
     });
 
-    return NextResponse.json(result);
+    const canViewCost = hasPermission(user.role, "reports.profit_cost", permissions);
+    const responsePayload = canViewCost
+      ? result
+      : {
+          ...result,
+          sale: {
+            ...result.sale,
+            items: result.sale.items.map(({ costSnapshot: _cs, ...rest }) => {
+              void _cs;
+              return rest;
+            }),
+          },
+        };
+
+    return NextResponse.json(responsePayload);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "VOID_FAILED";
     if (msg === "SALE_NOT_FOUND") {

@@ -93,7 +93,7 @@ interface PosBatch {
   mrp: number;
   daysRemaining: number;
   expiryStatus: "ok" | "near_15d" | "urgent_7d" | "expired";
-  bonusAdjustedCost: number;
+  bonusAdjustedCost?: number;
 }
 
 interface CartLine {

@@ -41,7 +41,7 @@ export type InventoryTab =
 
 interface ExpiryPlanState {
   items: EnrichedBatch[];
-  totalCostAtRisk: number;
+  totalCostAtRisk: number | null;
   counts: { expired: number; urgent_7d: number; near_15d: number };
 }
 
@@ -309,7 +309,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           baseUnit: prod?.baseUnit || "unit",
           systemQty: b.qtySmallestUnit,
           countedQty: match ? match.countedQty : b.qtySmallestUnit,
-          unitCost: b.bonusAdjustedCost,
+          unitCost: Number.isFinite(b.bonusAdjustedCost) ? b.bonusAdjustedCost : 0,
           reason: match?.reason || "",
         };
       });
@@ -330,7 +330,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           baseUnit: prod?.baseUnit || "unit",
           systemQty: b.qtySmallestUnit,
           countedQty: b.qtySmallestUnit,
-          unitCost: b.bonusAdjustedCost,
+          unitCost: Number.isFinite(b.bonusAdjustedCost) ? b.bonusAdjustedCost : 0,
           reason: "",
         };
       });
@@ -456,7 +456,9 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
     setClaimQtyReturned(qty);
     setClaimSentDate(new Date().toISOString().slice(0, 10));
     setClaimCostValue(
-      firstNear ? Math.round(qty * firstNear.bonusAdjustedCost * 100) / 100 : 0
+      firstNear && Number.isFinite(firstNear.bonusAdjustedCost)
+        ? Math.round(qty * firstNear.bonusAdjustedCost * 100) / 100
+        : 0
     );
     setClaimDeductFrom("none");
     setClaimNotes("");
@@ -470,6 +472,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
     setError(null);
     setNotice(null);
     try {
+      const canViewCost = can("reports.profit_cost");
       const res = await apiFetch("/api/inventory/expiry-returns", {
         method: "POST",
         body: JSON.stringify({
@@ -477,7 +480,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           batchId: claimBatchId,
           qtyReturned: Number(claimQtyReturned),
           sentDate: claimSentDate,
-          costValue: Number(claimCostValue),
+          ...(canViewCost ? { costValue: Number(claimCostValue) } : {}),
           deductFrom: claimDeductFrom,
           notes: claimNotes || null,
         }),
@@ -949,7 +952,9 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
               <div>
                 <div className="text-xs text-slate-500">{t.inventory.costAtRisk}</div>
                 <div className="mt-0.5 font-mono text-lg font-bold text-red-700 tabular-nums">
-                  {formatPKR(expiryPlan.totalCostAtRisk, { locale: language })}
+                  {expiryPlan.totalCostAtRisk !== null && Number.isFinite(expiryPlan.totalCostAtRisk)
+                    ? formatPKR(expiryPlan.totalCostAtRisk, { locale: language })
+                    : "Restricted"}
                 </div>
               </div>
               <div className="text-xs font-mono text-slate-600 tabular-nums">
@@ -1028,7 +1033,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                           {item.qtySmallestUnit}
                         </td>
                         <td className="py-3 px-3 text-end font-mono font-semibold text-slate-900 tabular-nums">
-                          {formatPKR(item.costValue)}
+                          {Number.isFinite(item.costValue) ? formatPKR(item.costValue) : "Restricted"}
                         </td>
                         <td className="py-3 ps-3">
                           <select
@@ -2170,7 +2175,9 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                     if (b) {
                       if (b.supplierId) setClaimSupplierId(b.supplierId);
                       setClaimCostValue(
-                        Math.round(claimQtyReturned * b.bonusAdjustedCost * 100) / 100
+                        Number.isFinite(b.bonusAdjustedCost)
+                          ? Math.round(claimQtyReturned * b.bonusAdjustedCost * 100) / 100
+                          : 0
                       );
                     }
                   }}
@@ -2200,7 +2207,11 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                       setClaimQtyReturned(q);
                       const b = batches.find((x) => x.id === claimBatchId);
                       if (b) {
-                        setClaimCostValue(Math.round(q * b.bonusAdjustedCost * 100) / 100);
+                        setClaimCostValue(
+                          Number.isFinite(b.bonusAdjustedCost)
+                            ? Math.round(q * b.bonusAdjustedCost * 100) / 100
+                            : 0
+                        );
                       }
                     }}
                     className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums"

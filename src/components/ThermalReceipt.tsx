@@ -18,7 +18,7 @@ export interface SaleItemClient {
   qtySmallestUnit: number;
   unitPrice: number;
   itemDiscount: number;
-  costSnapshot: number;
+  costSnapshot?: number;
   returnedSmallestQty: number;
   productBrandName: string;
   productGeneric: string;

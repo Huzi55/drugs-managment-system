@@ -5,19 +5,12 @@ import {
   getSettings,
   listWhatsappReportLogs,
 } from "@/db/store";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { isWhatsAppCloudConfigured } from "@/lib/whatsapp-cloud";
 
 export async function GET(req: NextRequest) {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, "reports.profit_cost");
   if (!auth.ok) return auth.response;
-
-  if (auth.ctx.user.role !== "owner") {
-    return NextResponse.json(
-      { error: "Owner role required to view WhatsApp report logs." },
-      { status: 403 }
-    );
-  }
 
   const settingsRow = getSettings();
   return NextResponse.json({
@@ -30,15 +23,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = requireAuth(req);
+  const auth = requirePermission(req, "reports.profit_cost");
   if (!auth.ok) return auth.response;
-
-  if (auth.ctx.user.role !== "owner") {
-    return NextResponse.json(
-      { error: "Owner role required to send WhatsApp daily reports." },
-      { status: 403 }
-    );
-  }
 
   let body: Record<string, unknown> = {};
   try {

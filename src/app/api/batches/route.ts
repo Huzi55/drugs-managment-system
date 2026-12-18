@@ -11,6 +11,7 @@ import {
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
 import { getDaysUntilExpiry } from "@/lib/inventory";
+import { hasPermission } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
@@ -22,13 +23,28 @@ export async function GET(req: NextRequest) {
   const includePriceHistory = searchParams.get("includePriceHistory") === "1";
   const includeOverview = searchParams.get("includeOverview") === "1";
 
+  const canViewCost = hasPermission(
+    auth.ctx.user.role,
+    "reports.profit_cost",
+    auth.ctx.permissions
+  );
+
   const { batches, fefoBatchIdsByProduct } = listBatches({ productId, status });
+  const responseBatches = canViewCost
+    ? batches
+    : batches.map(({ purchaseRate: _pr, bonusAdjustedCost: _bac, costValue: _cv, ...rest }) => {
+        void _pr;
+        void _bac;
+        void _cv;
+        return rest;
+      });
+
   if (includeOverview) {
     triggerScheduledWhatsappCheckInBackground();
   }
 
   return NextResponse.json({
-    batches,
+    batches: responseBatches,
     fefoBatchIdsByProduct,
     suppliers: listSuppliers(),
     priceHistory: includePriceHistory ? listPriceHistory(productId) : undefined,

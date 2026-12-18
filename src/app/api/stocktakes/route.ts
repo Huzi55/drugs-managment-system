@@ -130,8 +130,7 @@ export async function POST(req: NextRequest) {
   const overrideReason =
     typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
 
-  const canApproveDirectly =
-    user.role === "owner" || hasPermission(user.role, "inventory.adjust_stock", permissions);
+  const canApproveDirectly = hasPermission(user.role, "inventory.adjust_stock", permissions);
 
   if (!canApproveDirectly) {
     const ownerPin = typeof body.ownerPin === "string" ? body.ownerPin.trim() : "";

@@ -28,7 +28,7 @@ export function getScaledMrpForSaleUnit(
     const stripsPerBox = Math.max(1, boxSize / stripSize);
     return Math.floor((product.mrp / stripsPerBox) * 100) / 100;
   }
-  return Math.round((product.mrp / boxSize) * 10000) / 10000;
+  return Math.floor((product.mrp / boxSize) * 10000) / 10000;
 }
 
 export function resolveBatchEffectiveProduct<

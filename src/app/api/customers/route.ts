@@ -8,6 +8,7 @@ import {
   updateCustomerRecord,
 } from "@/db/store";
 import { requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const guard = requirePermission(req, "pos.billing");
@@ -98,9 +99,9 @@ export async function PATCH(req: NextRequest) {
 
   let creditLimit: number | undefined;
   if (body.creditLimit !== undefined) {
-    if (guard.ctx.user.role !== "owner") {
+    if (!hasPermission(guard.ctx.user.role, "reports.profit_cost", guard.ctx.permissions)) {
       return NextResponse.json(
-        { error: "Only the Owner can modify customer credit limits." },
+        { error: "Only the Owner (reports.profit_cost) can modify customer credit limits." },
         { status: 403 }
       );
     }

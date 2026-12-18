@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { DEFAULT_OWNER_PIN, SEEDED_DEFAULT_ACCOUNTS } from "@/lib/security-config";
 import type {
@@ -1638,17 +1638,37 @@ export function listBatches(filters?: { productId?: string; status?: string }): 
   batches: EnrichedBatch[];
   fefoBatchIdsByProduct: Record<string, string[]>;
 } {
-  const store = loadStore();
+  const db = getDb();
   const now = new Date();
-  let rows: EnrichedBatch[] = store.batches.map((b) => {
-    const product = store.products.find((p) => p.id === b.productId);
-    const supplier = store.suppliers.find((s) => s.id === b.supplierId);
+  const settingsRow = db.select().from(schema.settings).limit(1).get();
+  if (!settingsRow) throw new Error("SETTINGS_NOT_FOUND");
+
+  const batchRows = filters?.productId
+    ? db
+        .select()
+        .from(schema.batches)
+        .where(eq(schema.batches.productId, filters.productId))
+        .orderBy(asc(schema.batches.expiryDate))
+        .all()
+    : db.select().from(schema.batches).orderBy(asc(schema.batches.expiryDate)).all();
+
+  const productRows = filters?.productId
+    ? db.select().from(schema.products).where(eq(schema.products.id, filters.productId)).all()
+    : db.select().from(schema.products).all();
+
+  const supplierRows = db.select().from(schema.suppliers).all();
+  const productsById = new Map(productRows.map((p) => [p.id, p]));
+  const suppliersById = new Map(supplierRows.map((s) => [s.id, s]));
+
+  let rows: EnrichedBatch[] = batchRows.map((b) => {
+    const product = productsById.get(b.productId);
+    const supplier = b.supplierId ? suppliersById.get(b.supplierId) : undefined;
     const daysRemaining = getDaysUntilExpiry(b.expiryDate, now);
-    const expiryStatus = getExpiryStatus(b.expiryDate, store.settings, now);
+    const expiryStatus = getExpiryStatus(b.expiryDate, settingsRow, now);
     const suggestedAction = suggestExpiryPlanAction(
       daysRemaining,
       supplier?.expiryReturnDays,
-      store.settings.followupExpiryAlertDays
+      settingsRow.followupExpiryAlertDays
     );
     return {
       ...b,
@@ -1671,9 +1691,6 @@ export function listBatches(filters?: { productId?: string; status?: string }): 
     };
   });
 
-  if (filters?.productId) {
-    rows = rows.filter((r) => r.productId === filters.productId);
-  }
   if (filters?.status && filters.status !== "all") {
     if (filters.status === "alerts") {
       rows = rows.filter((r) => r.expiryStatus !== "ok");
@@ -1682,11 +1699,17 @@ export function listBatches(filters?: { productId?: string; status?: string }): 
     }
   }
 
-  rows.sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+  const batchesByProduct = new Map<string, BatchRecord[]>();
+  for (const b of batchRows) {
+    const list = batchesByProduct.get(b.productId);
+    if (list) list.push(b);
+    else batchesByProduct.set(b.productId, [b]);
+  }
 
   const fefoBatchIdsByProduct: Record<string, string[]> = {};
-  for (const p of store.products) {
-    fefoBatchIdsByProduct[p.id] = getFefoBatches(store.batches, p.id, now).map((b) => b.id);
+  for (const p of productRows) {
+    const pBatches = batchesByProduct.get(p.id) ?? [];
+    fefoBatchIdsByProduct[p.id] = getFefoBatches(pBatches, p.id, now).map((b) => b.id);
   }
 
   return { batches: rows, fefoBatchIdsByProduct };
@@ -2391,7 +2414,7 @@ export function createPurchaseGrn(input: {
           const stripsPerBox = Math.max(1, product.boxSize / Math.max(1, product.stripSize));
           const nextBoxPrice =
             Math.abs(oldBoxPrice - oldMrp) < 0.05 ? rawItem.mrp : Math.min(oldBoxPrice, rawItem.mrp);
-          const nextStripPrice = round2(nextBoxPrice / stripsPerBox);
+          const nextStripPrice = Math.floor((nextBoxPrice / stripsPerBox) * 100) / 100;
 
           tx.update(schema.products)
             .set({
@@ -3222,7 +3245,8 @@ export function closeShiftRecord(input: {
   });
 }
 
-export interface EnrichedSaleItem extends SaleItemRecord {
+export interface EnrichedSaleItem extends Omit<SaleItemRecord, "costSnapshot"> {
+  costSnapshot?: number;
   productBrandName: string;
   productGeneric: string;
   productStrength: string;
@@ -3250,25 +3274,122 @@ export interface EnrichedSale extends SaleRecord {
   totalReturnedAmount: number;
 }
 
-function enrichSaleRecord(store: StoreState, sale: SaleRecord): EnrichedSale {
+function enrichSalesBatchFromExecutor(
+  executor: SqliteExecutor,
+  saleRows: SaleRecord[],
+  options?: { includeCost?: boolean }
+): EnrichedSale[] {
+  if (saleRows.length === 0) return [];
+  const includeCost = options?.includeCost !== false;
   const now = new Date();
-  const cashier = store.users.find((u) => u.id === sale.cashierId);
-  const voidedByUser = sale.voidedBy ? store.users.find((u) => u.id === sale.voidedBy) : undefined;
-  const voidApprovedByUser = sale.voidApprovedBy
-    ? store.users.find((u) => u.id === sale.voidApprovedBy)
-    : undefined;
-  const customer = sale.customerId
-    ? store.customers.find((c) => c.id === sale.customerId)
-    : undefined;
+  const saleIds = saleRows.map((s) => s.id);
 
-  const items: EnrichedSaleItem[] = store.saleItems
-    .filter((si) => si.saleId === sale.id)
-    .map((si) => {
-      const product = store.products.find((p) => p.id === si.productId);
-      const batch = store.batches.find((b) => b.id === si.batchId);
+  const saleItemsRows: SaleItemRecord[] = [];
+  const paymentRows: PaymentRecord[] = [];
+  const saleReturnRows: SaleReturnRecord[] = [];
+
+  for (let i = 0; i < saleIds.length; i += 400) {
+    const chunk = saleIds.slice(i, i + 400);
+    saleItemsRows.push(
+      ...executor.select().from(schema.saleItems).where(inArray(schema.saleItems.saleId, chunk)).all()
+    );
+    paymentRows.push(
+      ...executor.select().from(schema.payments).where(inArray(schema.payments.saleId, chunk)).all()
+    );
+    saleReturnRows.push(
+      ...executor
+        .select()
+        .from(schema.saleReturns)
+        .where(inArray(schema.saleReturns.originalSaleId, chunk))
+        .all()
+    );
+  }
+
+  const userIds = Array.from(
+    new Set(
+      saleRows
+        .flatMap((s) => [s.cashierId, s.voidedBy, s.voidApprovedBy])
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  const customerIds = Array.from(
+    new Set(saleRows.map((s) => s.customerId).filter((v): v is string => Boolean(v)))
+  );
+  const productIds = Array.from(new Set(saleItemsRows.map((si) => si.productId)));
+  const batchIds = Array.from(new Set(saleItemsRows.map((si) => si.batchId)));
+
+  const usersById = new Map<string, UserRecord>();
+  for (let i = 0; i < userIds.length; i += 400) {
+    const chunk = userIds.slice(i, i + 400);
+    for (const u of executor.select().from(schema.users).where(inArray(schema.users.id, chunk)).all()) {
+      usersById.set(u.id, u);
+    }
+  }
+
+  const customersById = new Map<string, CustomerRecord>();
+  for (let i = 0; i < customerIds.length; i += 400) {
+    const chunk = customerIds.slice(i, i + 400);
+    for (const c of executor.select().from(schema.customers).where(inArray(schema.customers.id, chunk)).all()) {
+      customersById.set(c.id, c);
+    }
+  }
+
+  const productsById = new Map<string, ProductRecord>();
+  for (let i = 0; i < productIds.length; i += 400) {
+    const chunk = productIds.slice(i, i + 400);
+    for (const p of executor.select().from(schema.products).where(inArray(schema.products.id, chunk)).all()) {
+      productsById.set(p.id, p);
+    }
+  }
+
+  const batchesById = new Map<string, BatchRecord>();
+  for (let i = 0; i < batchIds.length; i += 400) {
+    const chunk = batchIds.slice(i, i + 400);
+    for (const b of executor.select().from(schema.batches).where(inArray(schema.batches.id, chunk)).all()) {
+      batchesById.set(b.id, b);
+    }
+  }
+
+  const itemsBySale = new Map<string, SaleItemRecord[]>();
+  for (const si of saleItemsRows) {
+    const list = itemsBySale.get(si.saleId);
+    if (list) list.push(si);
+    else itemsBySale.set(si.saleId, [si]);
+  }
+
+  const paymentsBySale = new Map<string, PaymentRecord[]>();
+  for (const p of paymentRows) {
+    const list = paymentsBySale.get(p.saleId);
+    if (list) list.push(p);
+    else paymentsBySale.set(p.saleId, [p]);
+  }
+
+  const returnedBySale = new Map<string, number>();
+  for (const r of saleReturnRows) {
+    returnedBySale.set(r.originalSaleId, round2((returnedBySale.get(r.originalSaleId) ?? 0) + r.refundAmount));
+  }
+
+  return saleRows.map((sale) => {
+    const cashier = usersById.get(sale.cashierId);
+    const voidedByUser = sale.voidedBy ? usersById.get(sale.voidedBy) : undefined;
+    const voidApprovedByUser = sale.voidApprovedBy ? usersById.get(sale.voidApprovedBy) : undefined;
+    const customer = sale.customerId ? customersById.get(sale.customerId) : undefined;
+
+    const items: EnrichedSaleItem[] = (itemsBySale.get(sale.id) ?? []).map((si) => {
+      const product = productsById.get(si.productId);
+      const batch = batchesById.get(si.batchId);
       const isExpiredBatch = batch ? getDaysUntilExpiry(batch.expiryDate, now) <= 0 : false;
-      return {
-        ...si,
+      const base: EnrichedSaleItem = {
+        id: si.id,
+        saleId: si.saleId,
+        productId: si.productId,
+        batchId: si.batchId,
+        unitLevel: si.unitLevel,
+        qtySold: si.qtySold,
+        qtySmallestUnit: si.qtySmallestUnit,
+        unitPrice: si.unitPrice,
+        itemDiscount: si.itemDiscount,
+        returnedSmallestQty: si.returnedSmallestQty,
         productBrandName: product?.brandName || si.productId,
         productGeneric: product?.genericFormula || "",
         productStrength: product?.strength || "",
@@ -3281,29 +3402,27 @@ function enrichSaleRecord(store: StoreState, sale: SaleRecord): EnrichedSale {
         isExpiredBatch,
         returnableSmallestQty: Math.max(0, si.qtySmallestUnit - si.returnedSmallestQty),
       };
+      if (includeCost) {
+        base.costSnapshot = si.costSnapshot;
+      }
+      return base;
     });
 
-  const salePayments = store.payments.filter((p) => p.saleId === sale.id);
-  const totalReturnedAmount = round2(
-    store.saleReturns
-      .filter((r) => r.originalSaleId === sale.id)
-      .reduce((sum, r) => sum + r.refundAmount, 0)
-  );
-
-  return {
-    ...sale,
-    cashierName: cashier?.name || sale.cashierId,
-    cashierLicenseNo: cashier?.pharmacistLicenseNo || null,
-    voidedByName: voidedByUser?.name || null,
-    voidApprovedByName: voidApprovedByUser?.name || null,
-    customerName: customer?.name || null,
-    customerPhone: customer?.phone || null,
-    customerLoyaltyPoints: customer ? customer.loyaltyPoints : null,
-    items,
-    payments: salePayments,
-    hasControlledItem: items.some((i) => i.isControlled),
-    totalReturnedAmount,
-  };
+    return {
+      ...sale,
+      cashierName: cashier?.name || sale.cashierId,
+      cashierLicenseNo: cashier?.pharmacistLicenseNo || null,
+      voidedByName: voidedByUser?.name || null,
+      voidApprovedByName: voidApprovedByUser?.name || null,
+      customerName: customer?.name || null,
+      customerPhone: customer?.phone || null,
+      customerLoyaltyPoints: customer ? customer.loyaltyPoints : null,
+      items,
+      payments: paymentsBySale.get(sale.id) ?? [],
+      hasControlledItem: items.some((i) => i.isControlled),
+      totalReturnedAmount: returnedBySale.get(sale.id) ?? 0,
+    };
+  });
 }
 
 export function listSales(filters?: {
@@ -3311,27 +3430,35 @@ export function listSales(filters?: {
   status?: string;
   shiftId?: string;
   limit?: number;
+  includeCost?: boolean;
 }): EnrichedSale[] {
-  const store = loadStore();
-  let rows = [...store.sales];
-  if (filters?.billNo && filters.billNo.trim()) {
-    const q = filters.billNo.trim().toLowerCase();
-    rows = rows.filter(
-      (s) =>
-        s.billNo.toLowerCase().includes(q) ||
-        (s.patientName && s.patientName.toLowerCase().includes(q))
-    );
-  }
+  const db = getDb();
+  const conditions = [];
+
   if (filters?.status && filters.status !== "all") {
-    rows = rows.filter((s) => s.status === filters.status);
+    conditions.push(eq(schema.sales.status, filters.status as "completed" | "voided"));
   }
   if (filters?.shiftId) {
-    rows = rows.filter((s) => s.shiftId === filters.shiftId);
+    conditions.push(eq(schema.sales.shiftId, filters.shiftId));
+  }
+  if (filters?.billNo && filters.billNo.trim()) {
+    const q = `%${filters.billNo.trim().toLowerCase()}%`;
+    conditions.push(
+      sql`(lower(${schema.sales.billNo}) LIKE ${q} OR lower(COALESCE(${schema.sales.patientName}, '')) LIKE ${q})`
+    );
   }
 
-  rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const limit = Math.min(Math.max(filters?.limit ?? 100, 1), 300);
-  return rows.slice(0, limit).map((s) => enrichSaleRecord(store, s));
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const rows = db
+    .select()
+    .from(schema.sales)
+    .where(whereClause)
+    .orderBy(desc(schema.sales.createdAt))
+    .limit(limit)
+    .all();
+
+  return enrichSalesBatchFromExecutor(db, rows, { includeCost: filters?.includeCost });
 }
 
 export function findEnrichedSaleById(saleId: string): EnrichedSale | null {
@@ -3449,7 +3576,10 @@ export function findEnrichedSaleById(saleId: string): EnrichedSale | null {
   };
 }
 
-export function findSaleForReturn(billNoOrId: string): {
+export function findSaleForReturn(
+  billNoOrId: string,
+  options?: { includeCost?: boolean }
+): {
   sale: EnrichedSale;
   returnPolicyDays: number;
   daysSinceSale: number;
@@ -3461,45 +3591,97 @@ export function findSaleForReturn(billNoOrId: string): {
     }
   >;
 } | null {
-  const store = loadStore();
-  const q = billNoOrId.trim().toLowerCase();
-  const found = store.sales.find(
-    (s) => s.billNo.toLowerCase() === q || s.id.toLowerCase() === q
-  );
+  const db = getDb();
+  const qRaw = billNoOrId.trim();
+  const q = qRaw.toLowerCase();
+
+  let found = db
+    .select()
+    .from(schema.sales)
+    .where(or(eq(schema.sales.billNo, qRaw), eq(schema.sales.id, qRaw)))
+    .get();
+  if (!found) {
+    found = db
+      .select()
+      .from(schema.sales)
+      .where(sql`(lower(${schema.sales.billNo}) = ${q} OR lower(${schema.sales.id}) = ${q})`)
+      .get();
+  }
   if (!found) return null;
+
+  const settingsRow = db.select().from(schema.settings).limit(1).get();
+  if (!settingsRow) throw new Error("SETTINGS_NOT_FOUND");
 
   const saleMs = new Date(found.createdAt).getTime();
   const nowMs = Date.now();
   const daysSinceSale = Number.isFinite(saleMs)
     ? Math.max(0, Math.floor((nowMs - saleMs) / 86400000))
     : 0;
-  const returnPolicyDays = store.settings.returnPolicyDays;
+  const returnPolicyDays = settingsRow.returnPolicyDays;
 
-  const returnsHistory = store.saleReturns
-    .filter((r) => r.originalSaleId === found.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map((r) => {
-      const approver = store.users.find((u) => u.id === r.approvedByUserId);
-      const rItems = store.saleReturnItems
-        .filter((ri) => ri.saleReturnId === r.id)
-        .map((ri) => {
-          const prod = store.products.find((p) => p.id === ri.productId);
-          const bat = store.batches.find((b) => b.id === ri.batchId);
-          return {
-            ...ri,
-            productBrandName: prod?.brandName || ri.productId,
-            batchNo: bat?.batchNo || ri.batchId,
-          };
-        });
-      return {
-        ...r,
-        approvedByName: approver?.name || r.approvedByUserId,
-        items: rItems,
-      };
-    });
+  const returnRows = db
+    .select()
+    .from(schema.saleReturns)
+    .where(eq(schema.saleReturns.originalSaleId, found.id))
+    .orderBy(desc(schema.saleReturns.createdAt))
+    .all();
+
+  const returnIds = returnRows.map((r) => r.id);
+  const allReturnItems =
+    returnIds.length > 0
+      ? db
+          .select()
+          .from(schema.saleReturnItems)
+          .where(inArray(schema.saleReturnItems.saleReturnId, returnIds))
+          .all()
+      : [];
+
+  const approverIds = Array.from(new Set(returnRows.map((r) => r.approvedByUserId)));
+  const approversById = new Map(
+    (approverIds.length > 0
+      ? db.select().from(schema.users).where(inArray(schema.users.id, approverIds)).all()
+      : []
+    ).map((u) => [u.id, u])
+  );
+
+  const prodIds = Array.from(new Set(allReturnItems.map((ri) => ri.productId)));
+  const prodsById = new Map(
+    (prodIds.length > 0
+      ? db.select().from(schema.products).where(inArray(schema.products.id, prodIds)).all()
+      : []
+    ).map((p) => [p.id, p])
+  );
+
+  const batIds = Array.from(new Set(allReturnItems.map((ri) => ri.batchId)));
+  const batsById = new Map(
+    (batIds.length > 0
+      ? db.select().from(schema.batches).where(inArray(schema.batches.id, batIds)).all()
+      : []
+    ).map((b) => [b.id, b])
+  );
+
+  const returnsHistory = returnRows.map((r) => {
+    const approver = approversById.get(r.approvedByUserId);
+    const rItems = allReturnItems
+      .filter((ri) => ri.saleReturnId === r.id)
+      .map((ri) => ({
+        ...ri,
+        productBrandName: prodsById.get(ri.productId)?.brandName || ri.productId,
+        batchNo: batsById.get(ri.batchId)?.batchNo || ri.batchId,
+      }));
+    return {
+      ...r,
+      approvedByName: approver?.name || r.approvedByUserId,
+      items: rItems,
+    };
+  });
+
+  const [enrichedSale] = enrichSalesBatchFromExecutor(db, [found], {
+    includeCost: options?.includeCost,
+  });
 
   return {
-    sale: enrichSaleRecord(store, found),
+    sale: enrichedSale,
     returnPolicyDays,
     daysSinceSale,
     withinPolicyWindow: daysSinceSale <= returnPolicyDays,
@@ -3507,17 +3689,18 @@ export function findSaleForReturn(billNoOrId: string): {
   };
 }
 
-function generateNextBillNo(existing: SaleRecord[]): string {
+function generateNextBillNoFromTx(tx: SqliteTx): string {
   const year = new Date().getUTCFullYear();
-  let maxSeq = 0;
-  for (const s of existing) {
-    const match = s.billNo.match(/(\d+)$/);
-    if (match) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
-    }
-  }
-  return `BILL-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
+  const prefix = `BILL-${year}-`;
+  const row = tx
+    .select({
+      maxSeq: sql<number | null>`MAX(CAST(substr(${schema.sales.billNo}, ${prefix.length + 1}) AS INTEGER))`,
+    })
+    .from(schema.sales)
+    .where(sql`${schema.sales.billNo} LIKE ${prefix + "%"}`)
+    .get();
+  const maxSeq = row?.maxSeq && Number.isFinite(row.maxSeq) ? row.maxSeq : 0;
+  return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
 }
 
 export interface CreateSaleLineInput {
@@ -3560,9 +3743,17 @@ export function createSaleBill(input: {
   creditAmount: number;
 } {
   return withTx((tx) => {
-    const store = loadStore(tx);
     const effectivePermissions = input.permissions || getRolePermissionsMap(input.cashierRole);
-    const openShift = store.shifts.find((s) => s.status === "open");
+    const settingsRow = tx.select().from(schema.settings).limit(1).get();
+    if (!settingsRow) {
+      throw new Error("SETTINGS_NOT_FOUND");
+    }
+    const openShift = tx
+      .select()
+      .from(schema.shifts)
+      .where(eq(schema.shifts.status, "open"))
+      .limit(1)
+      .get();
     if (!openShift) {
       throw new Error("NO_OPEN_SHIFT");
     }
@@ -3570,13 +3761,38 @@ export function createSaleBill(input: {
       throw new Error("ITEMS_REQUIRED");
     }
 
-    const cashier = store.users.find((u) => u.id === input.cashierId);
+    const cashier = tx
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.id, input.cashierId))
+      .get();
     const createdAt = nowIso();
-    const billNo = generateNextBillNo(store.sales);
+    const billNo = generateNextBillNoFromTx(tx);
     const saleId = `sal-${crypto.randomUUID().slice(0, 8)}`;
 
+    const requestedProductIds = Array.from(
+      new Set(input.items.map((l) => l.productId).filter(Boolean))
+    );
+    const productRows =
+      requestedProductIds.length > 0
+        ? tx
+            .select()
+            .from(schema.products)
+            .where(inArray(schema.products.id, requestedProductIds))
+            .all()
+        : [];
+    const productsById = new Map(productRows.map((p) => [p.id, p]));
+
     // Pre-track virtual remaining stock across lines so multi-line bills referencing the same product never over-allocate
-    const virtualBatches: BatchRecord[] = store.batches.map((b) => ({ ...b }));
+    const virtualBatches: BatchRecord[] =
+      requestedProductIds.length > 0
+        ? tx
+            .select()
+            .from(schema.batches)
+            .where(inArray(schema.batches.productId, requestedProductIds))
+            .all()
+            .map((b) => ({ ...b }))
+        : [];
     const changedBatchIds = new Set<string>();
     const now = new Date();
 
@@ -3600,7 +3816,8 @@ export function createSaleBill(input: {
     const plannedSlices: PlannedSlice[] = [];
 
     for (const rawLine of input.items) {
-      const product = store.products.find((p) => p.id === rawLine.productId && p.isActive);
+      const candidateProduct = productsById.get(rawLine.productId);
+      const product = candidateProduct && candidateProduct.isActive ? candidateProduct : undefined;
       if (!product) throw new Error("PRODUCT_NOT_FOUND");
 
       if (product.isControlled) {
@@ -3614,19 +3831,25 @@ export function createSaleBill(input: {
         throw new Error(`LOOSE_NOT_ALLOWED:${product.brandName}`);
       }
 
-      const qtySold = Math.floor(rawLine.qtySold);
-      if (!Number.isInteger(qtySold) || qtySold <= 0) {
-        throw new Error(`INVALID_QTY:${product.brandName}`);
+      // Rule 1: Reject fractional, zero, negative, or non-finite quantities explicitly
+      if (
+        typeof rawLine.qtySold !== "number" ||
+        !Number.isFinite(rawLine.qtySold) ||
+        !Number.isInteger(rawLine.qtySold) ||
+        rawLine.qtySold <= 0
+      ) {
+        throw new Error(`INVALID_QUANTITY:${product.brandName}`);
       }
+      const qtySold = rawLine.qtySold;
 
       const multiplier = getSaleUnitMultiplier(product, rawLine.unitLevel);
       const neededSmallest = qtySold * multiplier;
 
-      // Rule 2: Only Pharmacist / Owner can manually override FEFO batch
+      // Rule 2: Manual FEFO batch override is restricted strictly to Pharmacist or Owner
+      const canOverrideFefo =
+        input.cashierRole === "owner" || input.cashierRole === "pharmacist";
       const preferredBatchId =
-        rawLine.preferredBatchId && input.cashierRole !== "cashier"
-          ? rawLine.preferredBatchId
-          : null;
+        rawLine.preferredBatchId && canOverrideFefo ? rawLine.preferredBatchId : null;
 
       const slices = allocateFefoBatchesForQty(
         virtualBatches,
@@ -3649,7 +3872,7 @@ export function createSaleBill(input: {
         const sliceComputedPrice = computeSellingUnitPrice(
           effectiveProduct,
           rawLine.unitLevel,
-          store.settings.loosePriceRounding
+          settingsRow.loosePriceRounding
         );
         const sliceQtySold = Math.round((slice.qtySmallestUnit / multiplier) * 1000) / 1000;
         return {
@@ -3784,8 +4007,8 @@ export function createSaleBill(input: {
       input.cashierRole === "owner"
         ? 100
         : input.cashierRole === "pharmacist"
-        ? store.settings.maxPharmacistDiscountPct
-        : store.settings.maxCashierDiscountPct;
+        ? settingsRow.maxPharmacistDiscountPct
+        : settingsRow.maxCashierDiscountPct;
 
     const canDiscountWithinLimit = hasPermission(
       input.cashierRole,
@@ -3812,18 +4035,18 @@ export function createSaleBill(input: {
     }
 
     // FBR / GST (strictly gated by moduleFbrEnabled)
-    const fbrEnabled = Boolean(store.settings.moduleFbrEnabled);
+    const fbrEnabled = Boolean(settingsRow.moduleFbrEnabled);
     const gstResult = fbrEnabled
       ? computeFbrGst({
           netBeforeTax: netTotal,
-          gstRatePct: store.settings.fbrGstRatePct ?? 0,
+          gstRatePct: settingsRow.fbrGstRatePct ?? 0,
         })
       : { gstAmount: 0, totalWithGst: netTotal };
     const finalNetTotal = gstResult.totalWithGst;
     const gstAmount = gstResult.gstAmount;
     const fbrInvoiceNo = fbrEnabled
       ? buildFbrInvoiceNo({
-          posId: store.settings.fbrPosId,
+          posId: settingsRow.fbrPosId,
           billNo,
           createdAt,
         })
@@ -3832,8 +4055,8 @@ export function createSaleBill(input: {
       fbrEnabled && fbrInvoiceNo
         ? buildFbrQrPayload({
             fbrInvoiceNo,
-            posId: store.settings.fbrPosId,
-            shopNtn: store.settings.ntn,
+            posId: settingsRow.fbrPosId,
+            shopNtn: settingsRow.ntn,
             netTotal: finalNetTotal,
             gstAmount,
             createdAt,
@@ -3842,13 +4065,17 @@ export function createSaleBill(input: {
 
     // Validate credit flag and customer attachment BEFORE checking payments
     const requestedCredit = Boolean(input.isCredit);
-    if (requestedCredit && !store.settings.moduleCreditEnabled) {
+    if (requestedCredit && !settingsRow.moduleCreditEnabled) {
       throw new Error("CREDIT_MODULE_DISABLED");
     }
 
     const requestedCustomerId = input.customerId?.trim() || null;
     const attachedCustomer = requestedCustomerId
-      ? store.customers.find((c) => c.id === requestedCustomerId)
+      ? tx
+          .select()
+          .from(schema.customers)
+          .where(eq(schema.customers.id, requestedCustomerId))
+          .get()
       : undefined;
     if (requestedCustomerId && !attachedCustomer) {
       throw new Error("CUSTOMER_NOT_FOUND");
@@ -3860,7 +4087,7 @@ export function createSaleBill(input: {
     // Validate optional prescription image URL (strictly gated by modulePrescriptionEnabled)
     let validatedPrescriptionUrl: string | null = null;
     if (input.prescriptionImageUrl && input.prescriptionImageUrl.trim()) {
-      if (!store.settings.modulePrescriptionEnabled) {
+      if (!settingsRow.modulePrescriptionEnabled) {
         validatedPrescriptionUrl = null;
       } else {
         const cleanRxUrl = input.prescriptionImageUrl.trim();
@@ -3932,7 +4159,7 @@ export function createSaleBill(input: {
     const loyaltyPointsEarned = attachedCustomer
       ? calculateLoyaltyPointsEarned(
           finalNetTotal,
-          store.settings.loyaltyPointsPer100Pkr ?? 1,
+          settingsRow.loyaltyPointsPer100Pkr ?? 1,
           attachedCustomer.id === WALKIN_CUSTOMER_ID
         )
       : 0;
@@ -4047,8 +4274,9 @@ export function createSaleBill(input: {
         .run();
     }
 
+    const [enrichedCreated] = enrichSalesBatchFromExecutor(tx, [saleRecord]);
     return {
-      sale: enrichSaleRecord(loadStore(tx), saleRecord),
+      sale: enrichedCreated,
       effectiveDiscountPct,
       roleDiscountLimit,
       controlledEntries,
@@ -4068,10 +4296,14 @@ export function voidSaleBill(input: {
   restoredUnits: number;
   controlledCorrections: number;
   loyaltyPointsReversed: number;
+  creditReversed: number;
 } {
   return withTx((tx) => {
-    const allSales = tx.select().from(schema.sales).all();
-    const sale = allSales.find((s) => s.id === input.saleId || s.billNo === input.saleId);
+    const sale = tx
+      .select()
+      .from(schema.sales)
+      .where(or(eq(schema.sales.id, input.saleId), eq(schema.sales.billNo, input.saleId)))
+      .get();
     if (!sale) throw new Error("SALE_NOT_FOUND");
     if (sale.status === "voided") throw new Error("ALREADY_VOIDED");
     if (!input.reason.trim() || input.reason.trim().length < 3) {
@@ -4180,6 +4412,7 @@ export function voidSaleBill(input: {
       .run();
 
     let loyaltyPointsReversed = 0;
+    let creditReversed = 0;
     if (sale.customerId && sale.customerId !== WALKIN_CUSTOMER_ID) {
       const cust = tx
         .select()
@@ -4193,10 +4426,60 @@ export function voidSaleBill(input: {
           settingsRow.loyaltyPointsPer100Pkr ?? 1,
           false
         );
-        if (loyaltyPointsReversed > 0) {
+
+        let nextCreditBalance = cust.creditBalance || 0;
+        if (sale.isCredit) {
+          const existingDebitRow = tx
+            .select()
+            .from(schema.customerCreditLedger)
+            .where(
+              and(
+                eq(schema.customerCreditLedger.customerId, cust.id),
+                eq(schema.customerCreditLedger.refId, sale.billNo),
+                eq(schema.customerCreditLedger.entryType, "credit_sale")
+              )
+            )
+            .get();
+
+          const unpaidCredit = existingDebitRow
+            ? Math.max(0, round2(existingDebitRow.debit))
+            : (() => {
+                const paidOnSale = tx
+                  .select({ amount: schema.payments.amount })
+                  .from(schema.payments)
+                  .where(eq(schema.payments.saleId, sale.id))
+                  .all()
+                  .reduce((sum, p) => sum + p.amount, 0);
+                return Math.max(0, round2(sale.netTotal - paidOnSale));
+              })();
+
+          if (unpaidCredit > 0) {
+            creditReversed = unpaidCredit;
+            nextCreditBalance = Math.max(0, round2((cust.creditBalance || 0) - unpaidCredit));
+            tx.insert(schema.customerCreditLedger)
+              .values({
+                id: `ccl-${crypto.randomUUID().slice(0, 8)}`,
+                customerId: cust.id,
+                entryDate: createdAt.slice(0, 10),
+                entryType: "adjustment",
+                refId: sale.billNo,
+                debit: 0,
+                credit: unpaidCredit,
+                paymentMethod: null,
+                shiftId: sale.shiftId,
+                notes: `Credit sale void reversal (${sale.billNo}): ${input.reason.trim()}`,
+                createdBy: input.voidedByUserId,
+                createdAt,
+              })
+              .run();
+          }
+        }
+
+        if (loyaltyPointsReversed > 0 || creditReversed > 0) {
           tx.update(schema.customers)
             .set({
               loyaltyPoints: Math.max(0, (cust.loyaltyPoints || 0) - loyaltyPointsReversed),
+              creditBalance: nextCreditBalance,
               updatedAt: createdAt,
             })
             .where(eq(schema.customers.id, cust.id))
@@ -4205,11 +4488,13 @@ export function voidSaleBill(input: {
       }
     }
 
+    const [enrichedVoided] = enrichSalesBatchFromExecutor(tx, [updatedSale]);
     return {
-      sale: enrichSaleRecord(loadStore(tx), updatedSale),
+      sale: enrichedVoided,
       restoredUnits,
       controlledCorrections,
       loyaltyPointsReversed,
+      creditReversed,
     };
   });
 }
@@ -4237,7 +4522,6 @@ export function createSaleReturn(input: {
   loyaltyPointsReversed: number;
 } {
   return withTx((tx) => {
-    const store = loadStore(tx);
     const effectivePermissions = input.permissions || getRolePermissionsMap(input.actorRole);
     const returnLock = isPermissionLocked(input.actorRole, "pos.process_return");
     if (returnLock.locked && !returnLock.enforcedValue) {
@@ -4247,9 +4531,21 @@ export function createSaleReturn(input: {
       input.actorRole === "owner" ||
       hasPermission(input.actorRole, "pos.process_return", effectivePermissions);
 
-    const sale = store.sales.find(
-      (s) => s.id === input.originalSaleId || s.billNo === input.originalSaleId
-    );
+    const settingsRow = tx.select().from(schema.settings).limit(1).get();
+    if (!settingsRow) {
+      throw new Error("SETTINGS_NOT_FOUND");
+    }
+
+    const sale = tx
+      .select()
+      .from(schema.sales)
+      .where(
+        or(
+          eq(schema.sales.id, input.originalSaleId),
+          eq(schema.sales.billNo, input.originalSaleId)
+        )
+      )
+      .get();
     if (!sale) throw new Error("SALE_NOT_FOUND");
     if (sale.status === "voided") throw new Error("CANNOT_RETURN_VOIDED_BILL");
     if (!Array.isArray(input.items) || input.items.length === 0) {
@@ -4259,7 +4555,12 @@ export function createSaleReturn(input: {
       throw new Error("REASON_REQUIRED");
     }
 
-    const openShift = store.shifts.find((s) => s.status === "open") || null;
+    const openShift = tx
+      .select()
+      .from(schema.shifts)
+      .where(eq(schema.shifts.status, "open"))
+      .limit(1)
+      .get() || null;
     if (input.refundMethod === "cash" && !openShift) {
       throw new Error("NO_OPEN_SHIFT_FOR_CASH_REFUND");
     }
@@ -4268,7 +4569,7 @@ export function createSaleReturn(input: {
     const daysSinceSale = Number.isFinite(saleMs)
       ? Math.max(0, Math.floor((Date.now() - saleMs) / 86400000))
       : 0;
-    const outOfPolicyWindow = daysSinceSale > store.settings.returnPolicyDays;
+    const outOfPolicyWindow = daysSinceSale > settingsRow.returnPolicyDays;
 
     const now = new Date();
     let requiresOwnerApproval = !canProcessReturnDirectly || outOfPolicyWindow;
@@ -4284,6 +4585,13 @@ export function createSaleReturn(input: {
       refundAmount: number;
     }> = [];
 
+    const saleItemsForSale = tx
+      .select()
+      .from(schema.saleItems)
+      .where(eq(schema.saleItems.saleId, sale.id))
+      .all();
+    const saleItemsById = new Map(saleItemsForSale.map((si) => [si.id, si]));
+
     const saleDiscountFactor =
       sale.subtotal > 0 ? Math.max(0, sale.netTotal / sale.subtotal) : 1;
 
@@ -4292,9 +4600,7 @@ export function createSaleReturn(input: {
       if (!Number.isInteger(qty) || qty <= 0) {
         throw new Error("INVALID_RETURN_QTY");
       }
-      const saleItem = store.saleItems.find(
-        (si) => si.id === rawItem.saleItemId && si.saleId === sale.id
-      );
+      const saleItem = saleItemsById.get(rawItem.saleItemId);
       if (!saleItem) throw new Error("SALE_ITEM_NOT_FOUND");
 
       const remainingReturnable = saleItem.qtySmallestUnit - saleItem.returnedSmallestQty;
@@ -4302,10 +4608,18 @@ export function createSaleReturn(input: {
         throw new Error("RETURN_QTY_EXCEEDS_SOLD");
       }
 
-      const batch = store.batches.find((b) => b.id === saleItem.batchId);
+      const batch = tx
+        .select()
+        .from(schema.batches)
+        .where(eq(schema.batches.id, saleItem.batchId))
+        .get();
       if (!batch) throw new Error("BATCH_NOT_FOUND");
 
-      const product = store.products.find((p) => p.id === saleItem.productId);
+      const product = tx
+        .select()
+        .from(schema.products)
+        .where(eq(schema.products.id, saleItem.productId))
+        .get();
       if (!product) throw new Error("PRODUCT_NOT_FOUND");
 
       const isExpiredBatch = getDaysUntilExpiry(batch.expiryDate, now) <= 0;
@@ -4342,7 +4656,11 @@ export function createSaleReturn(input: {
     }
 
     const effectiveApproverId = input.approvedByUserId || input.actorUserId;
-    const approver = store.users.find((u) => u.id === effectiveApproverId);
+    const approver = tx
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.id, effectiveApproverId))
+      .get();
 
     let totalRefundAmount = 0;
     let controlledCorrections = 0;
@@ -4449,12 +4767,16 @@ export function createSaleReturn(input: {
 
     let loyaltyPointsReversed = 0;
     if (sale.customerId && sale.customerId !== WALKIN_CUSTOMER_ID) {
-      const cust = store.customers.find((c) => c.id === sale.customerId);
+      const cust = tx
+        .select()
+        .from(schema.customers)
+        .where(eq(schema.customers.id, sale.customerId))
+        .get();
       if (cust) {
         loyaltyPointsReversed = calculateLoyaltyPointsReversed(
           totalRefundAmount,
           sale.netTotal,
-          store.settings.loyaltyPointsPer100Pkr ?? 1,
+          settingsRow.loyaltyPointsPer100Pkr ?? 1,
           false
         );
         if (loyaltyPointsReversed > 0) {

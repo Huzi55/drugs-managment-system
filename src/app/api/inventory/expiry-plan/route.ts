@@ -8,6 +8,7 @@ import {
   setBatchExpiryPlanAction,
 } from "@/db/store";
 import { requireAuth, requirePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 
 const VALID_ACTIONS: ExpiryPlanAction[] = [
   "return_to_supplier",
@@ -30,6 +31,12 @@ export async function GET(req: NextRequest) {
   const auth = requireAuth(req);
   if (!auth.ok) return auth.response;
 
+  const canViewCost = hasPermission(
+    auth.ctx.user.role,
+    "reports.profit_cost",
+    auth.ctx.permissions
+  );
+
   const { searchParams } = new URL(req.url);
   const format = searchParams.get("format");
   const plan = getExpiryPlanItems();
@@ -46,7 +53,7 @@ export async function GET(req: NextRequest) {
       { header: "Alert Stage", key: "stage", width: 18 },
       { header: "Supplier", key: "supplier", width: 28 },
       { header: "Sellable Qty", key: "qty", width: 14 },
-      { header: "Cost Value (PKR)", key: "costValue", width: 18 },
+      ...(canViewCost ? [{ header: "Cost Value (PKR)", key: "costValue", width: 18 }] : []),
       { header: "Action Plan", key: "action", width: 24 },
     ];
 
@@ -64,7 +71,7 @@ export async function GET(req: NextRequest) {
             : `${settings.primaryExpiryAlertDays}-Day Alert`,
         supplier: item.supplierName,
         qty: item.qtySmallestUnit,
-        costValue: item.costValue,
+        ...(canViewCost ? { costValue: item.costValue } : {}),
         action: formatActionLabel(item.effectiveAction),
       });
     }
@@ -78,6 +85,21 @@ export async function GET(req: NextRequest) {
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": 'attachment; filename="pharmacy-expiry-plan.xlsx"',
       },
+    });
+  }
+
+  if (!canViewCost) {
+    return NextResponse.json({
+      ...plan,
+      totalCostAtRisk: null,
+      items: plan.items.map(
+        ({ purchaseRate: _pr, bonusAdjustedCost: _bac, costValue: _cv, ...rest }) => {
+          void _pr;
+          void _bac;
+          void _cv;
+          return rest;
+        }
+      ),
     });
   }
 
