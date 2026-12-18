@@ -193,9 +193,31 @@ export function SuppliersView({ initialTab = "reminders" }: { initialTab?: Suppl
 
   async function handleSavePayment(e: React.FormEvent) {
     e.preventDefault();
-    setSavingPayment(true);
     setError(null);
     setNotice(null);
+
+    const selectedSupplier = suppliers.find((s) => s.id === paySupplierId);
+    const amountNum = Number(payAmount);
+    if (!selectedSupplier) {
+      setError("Please select a supplier.");
+      return;
+    }
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      setError("Payment amount must be greater than 0.");
+      return;
+    }
+    if (selectedSupplier.currentBalance <= 0) {
+      setError("This supplier has no outstanding payable balance to pay.");
+      return;
+    }
+    if (amountNum > Math.round(selectedSupplier.currentBalance * 100) / 100) {
+      setError(
+        `Payment amount cannot exceed payable balance (${formatPKR(selectedSupplier.currentBalance, { locale: language })}).`
+      );
+      return;
+    }
+
+    setSavingPayment(true);
 
     try {
       const res = await apiFetch("/api/suppliers/payments", {
@@ -846,11 +868,40 @@ export function SuppliersView({ initialTab = "reminders" }: { initialTab?: Suppl
                     type="number"
                     required
                     min={0.01}
+                    max={
+                      (() => {
+                        const bal = suppliers.find((s) => s.id === paySupplierId)?.currentBalance ?? 0;
+                        return bal > 0 ? Math.round(bal * 100) / 100 : undefined;
+                      })()
+                    }
                     step="0.01"
                     value={payAmount}
                     onChange={(e) => setPayAmount(Number(e.target.value))}
                     className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900"
                   />
+                  {(() => {
+                    const sel = suppliers.find((s) => s.id === paySupplierId);
+                    if (!sel) return null;
+                    if (sel.currentBalance <= 0) {
+                      return (
+                        <p className="mt-1 text-[11px] font-medium text-red-700">
+                          This supplier has no outstanding payable balance to pay.
+                        </p>
+                      );
+                    }
+                    if (Number(payAmount) > Math.round(sel.currentBalance * 100) / 100) {
+                      return (
+                        <p className="mt-1 text-[11px] font-medium text-red-700">
+                          Exceeds payable balance of {formatPKR(sel.currentBalance, { locale: language })}.
+                        </p>
+                      );
+                    }
+                    return (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Max payable: {formatPKR(sel.currentBalance, { locale: language })}
+                      </p>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -917,7 +968,17 @@ export function SuppliersView({ initialTab = "reminders" }: { initialTab?: Suppl
                 </button>
                 <button
                   type="submit"
-                  disabled={savingPayment}
+                  disabled={
+                    savingPayment ||
+                    (() => {
+                      const sel = suppliers.find((s) => s.id === paySupplierId);
+                      if (!sel) return false;
+                      return (
+                        sel.currentBalance <= 0 ||
+                        Number(payAmount) > Math.round(sel.currentBalance * 100) / 100
+                      );
+                    })()
+                  }
                   className="rounded-md bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                 >
                   {savingPayment ? "Recording..." : t.suppliers.recordPayment}

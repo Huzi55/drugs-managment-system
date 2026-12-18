@@ -33,6 +33,7 @@ export interface ShiftSummaryClient {
   cashInTotal: number;
   cashOutTotal: number;
   cashRefundsTotal: number;
+  creditRepaymentsCashTotal?: number;
   computedExpectedCash: number;
   movements: Array<CashMovementRecord & { createdByName: string }>;
 }
@@ -328,7 +329,7 @@ export function ShiftsView() {
             </div>
 
             {/* Cash Equation Metrics */}
-            <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
+            <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-6">
               <div>
                 <div className="text-xs text-slate-500">{t.shifts.openingCash}</div>
                 <div className="mt-1 font-mono text-sm font-semibold text-slate-900 tabular-nums">
@@ -336,9 +337,15 @@ export function ShiftsView() {
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">{t.shifts.cashMethod} Sales</div>
+                <div className="text-xs text-slate-500">{t.shifts.cashSalesLabel}</div>
                 <div className="mt-1 font-mono text-sm font-semibold text-emerald-700 tabular-nums">
                   +{formatPKR(activeShift.paymentTotals.cash, { locale: language })}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">{t.shifts.creditRepaymentsCashTotal}</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-emerald-700 tabular-nums">
+                  +{formatPKR(activeShift.creditRepaymentsCashTotal ?? 0, { locale: language })}
                 </div>
               </div>
               <div>

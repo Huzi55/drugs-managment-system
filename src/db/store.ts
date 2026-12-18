@@ -835,6 +835,9 @@ export function updateSettingsRecord(
       id: "default",
       updatedAt: nowIso(),
     };
+    if (updated.followupExpiryAlertDays >= updated.primaryExpiryAlertDays) {
+      throw new Error("INVALID_EXPIRY_ALERT_ORDER");
+    }
     tx.update(schema.settings).set(updated).where(eq(schema.settings.id, previous.id)).run();
     return { previous: { ...previous }, updated: { ...updated } };
   });
@@ -3098,6 +3101,14 @@ export function recordSupplierPayment(input: {
       throw new Error("INVALID_PAYMENT_AMOUNT");
     }
 
+    const currentBalance = round2(supplier.currentBalance);
+    if (currentBalance <= 0) {
+      throw new Error("SUPPLIER_NO_PAYABLE_BALANCE");
+    }
+    if (amount > currentBalance) {
+      throw new Error("PAYMENT_EXCEEDS_BALANCE");
+    }
+
     const createdAt = nowIso();
     const paymentDate = /^\d{4}-\d{2}-\d{2}$/.test(input.paymentDate)
       ? input.paymentDate
@@ -3199,6 +3210,7 @@ export interface EnrichedShift extends ShiftRecord {
   cashInTotal: number;
   cashOutTotal: number;
   cashRefundsTotal: number;
+  creditRepaymentsCashTotal: number;
   computedExpectedCash: number;
   movements: EnrichedCashMovement[];
 }
@@ -3286,6 +3298,7 @@ function buildShiftSummary(store: StoreState, shift: ShiftRecord): EnrichedShift
     cashInTotal,
     cashOutTotal,
     cashRefundsTotal,
+    creditRepaymentsCashTotal,
     computedExpectedCash,
     movements,
   };
@@ -8915,7 +8928,7 @@ export function importSuppliersMigration(
             address: row.address?.trim() || existing.address,
             creditDays: row.creditDays,
             expiryReturnDays: row.expiryReturnDays,
-            openingBalance: existing.openingBalance + row.openingBalance,
+            openingBalance: round2(existing.openingBalance + row.openingBalance),
             currentBalance: nextBalance,
           })
           .where(eq(schema.suppliers.id, existing.id))
@@ -8930,8 +8943,8 @@ export function importSuppliersMigration(
               entryType: "opening",
               refId: `MIG-${actorUserId.slice(-4)}`,
               referenceNo: "OPEN-MIG",
-              debit: 0,
-              credit: round2(row.openingBalance),
+              debit: round2(row.openingBalance),
+              credit: 0,
               paymentMethod: null,
               notes: "Section 11 Go-Live Opening Balance Import",
               createdAt: ts,
@@ -8964,8 +8977,8 @@ export function importSuppliersMigration(
               entryType: "opening",
               refId: `MIG-${actorUserId.slice(-4)}`,
               referenceNo: "OPEN-MIG",
-              debit: 0,
-              credit: round2(row.openingBalance),
+              debit: round2(row.openingBalance),
+              credit: 0,
               paymentMethod: null,
               notes: "Section 11 Go-Live Opening Balance Import",
               createdAt: ts,

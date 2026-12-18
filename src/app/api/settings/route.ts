@@ -71,6 +71,21 @@ export async function PATCH(req: NextRequest) {
     patch.followupExpiryAlertDays = n;
   }
 
+  const currentSettings = getSettings();
+  const nextPrimaryExpiry =
+    patch.primaryExpiryAlertDays ?? currentSettings.primaryExpiryAlertDays;
+  const nextFollowupExpiry =
+    patch.followupExpiryAlertDays ?? currentSettings.followupExpiryAlertDays;
+  if (nextFollowupExpiry >= nextPrimaryExpiry) {
+    return NextResponse.json(
+      {
+        error:
+          "Follow-up expiry alert days must be strictly less than primary expiry alert days.",
+      },
+      { status: 400 }
+    );
+  }
+
   if (body.returnPolicyDays !== undefined) {
     const n = Number(body.returnPolicyDays);
     if (!Number.isInteger(n) || n < 0 || n > 90) {
@@ -269,7 +284,22 @@ export async function PATCH(req: NextRequest) {
     patch.autoOpenCashDrawer = body.autoOpenCashDrawer;
   }
 
-  const { previous, updated } = updateSettingsRecord(patch);
+  let settingsUpdate: { previous: SettingsRecord; updated: SettingsRecord };
+  try {
+    settingsUpdate = updateSettingsRecord(patch);
+  } catch (err) {
+    if (err instanceof Error && err.message === "INVALID_EXPIRY_ALERT_ORDER") {
+      return NextResponse.json(
+        {
+          error:
+            "Follow-up expiry alert days must be strictly less than primary expiry alert days.",
+        },
+        { status: 400 }
+      );
+    }
+    throw err;
+  }
+  const { previous, updated } = settingsUpdate;
 
   // Build diff of changed keys only for clean audit readability
   const changedOld: Record<string, unknown> = {};

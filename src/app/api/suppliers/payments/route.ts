@@ -83,6 +83,24 @@ export async function POST(req: NextRequest) {
     if (msg === "SUPPLIER_NOT_FOUND") {
       return NextResponse.json({ error: "Supplier not found." }, { status: 404 });
     }
+    if (msg === "SUPPLIER_NO_PAYABLE_BALANCE") {
+      return NextResponse.json(
+        { error: "This supplier has no outstanding payable balance to pay." },
+        { status: 400 }
+      );
+    }
+    if (msg === "PAYMENT_EXCEEDS_BALANCE") {
+      return NextResponse.json(
+        { error: "Payment amount cannot exceed the supplier's current payable balance." },
+        { status: 400 }
+      );
+    }
+    if (msg === "INVALID_PAYMENT_AMOUNT") {
+      return NextResponse.json(
+        { error: "Payment amount must be greater than 0." },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 }

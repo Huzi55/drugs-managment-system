@@ -199,8 +199,9 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
   }, [settings?.deadStockDays]);
 
   const canManage = can("inventory.manage_products");
-  const canAdjustRole = user?.role === "owner" || user?.role === "pharmacist";
-  const canClaimsView = user?.role !== "cashier";
+  const canAdjustDirectly = can("inventory.adjust_stock");
+  const canAdjustRole = canAdjustDirectly || canManage;
+  const canClaimsView = canManage || can("purchases.manage");
   const isOwner = user?.role === "owner";
 
   const loadDeadStock = useCallback(
@@ -667,7 +668,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
       setError("Please enter an adjustment reason note (min 3 characters).");
       return;
     }
-    if (user?.role === "pharmacist") {
+    if (!canAdjustDirectly) {
       setPinModalOpen(true);
       return;
     }
@@ -1824,7 +1825,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
               </button>
             </div>
 
-            {user?.role === "pharmacist" && (
+            {!canAdjustDirectly && (
               <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
                 {t.inventory.pharmacistPinNotice}
               </div>
@@ -1901,7 +1902,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                   disabled={adjusting || adjustDelta === 0}
                   className="rounded-md bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                 >
-                  {user?.role === "pharmacist"
+                  {!canAdjustDirectly
                     ? "Verify Owner PIN & Adjust"
                     : adjusting
                     ? "Adjusting..."

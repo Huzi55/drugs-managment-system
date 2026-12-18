@@ -103,11 +103,11 @@ export function OwnerSummaryView() {
 
   const paymentRows: Array<{ label: string; value: number }> = summary
     ? [
-        { label: "Cash", value: summary.paymentBreakdown.cash },
-        { label: "Card", value: summary.paymentBreakdown.card },
-        { label: "JazzCash", value: summary.paymentBreakdown.jazzcash },
-        { label: "Easypaisa", value: summary.paymentBreakdown.easypaisa },
-        { label: "Bank / Raast", value: summary.paymentBreakdown.bank_raast },
+        { label: t.shifts.cashMethod, value: summary.paymentBreakdown.cash },
+        { label: t.shifts.cardMethod, value: summary.paymentBreakdown.card },
+        { label: t.shifts.jazzcashMethod, value: summary.paymentBreakdown.jazzcash },
+        { label: t.shifts.easypaisaMethod, value: summary.paymentBreakdown.easypaisa },
+        { label: t.shifts.bankMethod, value: summary.paymentBreakdown.bank_raast },
       ]
     : [];
 
@@ -131,14 +131,14 @@ export function OwnerSummaryView() {
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
               className="w-full rounded-md border border-slate-300 bg-white py-1.5 ps-8 pe-2 font-mono text-xs focus:border-teal-700 focus:outline-none"
-              aria-label="Summary date"
+              aria-label={t.ownerSummary.summaryDateAria}
             />
           </div>
           <button
             type="button"
             onClick={() => void loadSummary(selectedDate)}
             className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-2 text-slate-700 hover:bg-slate-50"
-            aria-label="Refresh summary"
+            aria-label={t.ownerSummary.refreshSummaryAria}
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -158,7 +158,7 @@ export function OwnerSummaryView() {
 
       {!summary && loading ? (
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading summary...
+          {t.ownerSummary.loadingSummary}
         </div>
       ) : summary ? (
         <>
@@ -237,7 +237,7 @@ export function OwnerSummaryView() {
                 {formatPKR(summary.returnsTotal, { locale: language })}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-500">
-                {summary.returnsCount} return(s)
+                {summary.returnsCount} {t.ownerSummary.returnsUnitLabel}
               </div>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -248,7 +248,7 @@ export function OwnerSummaryView() {
                 {formatPKR(summary.voidsTotal, { locale: language })}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-500">
-                {summary.voidsCount} void(s)
+                {summary.voidsCount} {t.ownerSummary.voidsUnitLabel}
               </div>
             </div>
           </div>
@@ -333,20 +333,20 @@ export function OwnerSummaryView() {
 
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3">
               <div>
-                <div className="text-[10px] text-slate-500">Recipient</div>
+                <div className="text-[10px] text-slate-500">{t.ownerSummary.recipientLabel}</div>
                 <div className="font-mono font-medium text-slate-900">
-                  {summary.whatsappStatus.ownerNumber || "Not set"}
+                  {summary.whatsappStatus.ownerNumber || t.ownerSummary.notSetLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-500">Schedule</div>
+                <div className="text-[10px] text-slate-500">{t.ownerSummary.scheduleLabel}</div>
                 <div className="font-mono font-medium text-slate-900">
                   {summary.whatsappStatus.reportTime}{" "}
-                  {summary.whatsappStatus.enabled ? "(ON)" : "(OFF)"}
+                  {summary.whatsappStatus.enabled ? t.ownerSummary.onLabel : t.ownerSummary.offLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-500">Delivery Status</div>
+                <div className="text-[10px] text-slate-500">{t.ownerSummary.deliveryStatusLabel}</div>
                 <div
                   className={`font-semibold capitalize ${
                     summary.whatsappStatus.lastStatus === "sent"
@@ -362,7 +362,7 @@ export function OwnerSummaryView() {
             </div>
             {summary.whatsappStatus.lastError && (
               <div className="mt-2 rounded bg-red-50 px-3 py-2 text-[11px] text-red-700">
-                Last error: {summary.whatsappStatus.lastError}
+                {t.ownerSummary.lastErrorLabel} {summary.whatsappStatus.lastError}
               </div>
             )}
           </div>

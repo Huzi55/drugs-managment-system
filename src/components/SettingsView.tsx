@@ -52,6 +52,10 @@ export function SettingsView() {
     if (!form) return;
     setError(null);
     setSavedNotice(null);
+    if (Number(form.followupExpiryAlertDays) >= Number(form.primaryExpiryAlertDays)) {
+      setError(t.settings.expiryOrderError);
+      return;
+    }
     setSaving(true);
 
     try {
@@ -524,7 +528,7 @@ export function SettingsView() {
             <div>
               <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <MessageSquare className="h-4 w-4 text-emerald-700" />
-                <span>{t.ownerSummary.whatsappTitle} &amp; Loyalty</span>
+                <span>{t.settings.whatsappLoyaltyHeading}</span>
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 {whatsappConfigured
@@ -562,14 +566,14 @@ export function SettingsView() {
                 className="inline-flex items-center gap-1.5 rounded-md border border-emerald-700 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>{sendingTest ? t.ownerSummary.sendingBtn : "Send Test Now"}</span>
+                <span>{sendingTest ? t.ownerSummary.sendingBtn : t.settings.sendTestNow}</span>
               </button>
             )}
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-4">
             <label className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-4 py-2.5 text-sm cursor-pointer hover:bg-slate-50 md:self-end">
-              <span className="font-medium text-slate-800">Auto Daily Send</span>
+              <span className="font-medium text-slate-800">{t.settings.autoDailySend}</span>
               <input
                 type="checkbox"
                 checked={Boolean(form.whatsappEnabled)}
@@ -579,7 +583,7 @@ export function SettingsView() {
             </label>
             <div>
               <label className="block text-xs font-medium text-slate-700">
-                Owner WhatsApp Number
+                {t.settings.ownerWhatsappNumber}
               </label>
               <input
                 type="text"
@@ -591,7 +595,7 @@ export function SettingsView() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700">
-                Report Time (24h HH:MM)
+                {t.settings.reportTimeLabel}
               </label>
               <input
                 type="text"
@@ -603,7 +607,7 @@ export function SettingsView() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700">
-                Loyalty Pts / PKR 100
+                {t.settings.loyaltyPtsLabel}
               </label>
               <input
                 type="number"
@@ -658,7 +662,7 @@ export function SettingsView() {
             <div className="mt-4 grid grid-cols-1 gap-4 rounded-md border border-teal-200 bg-teal-50/40 p-4 md:grid-cols-2">
               <div>
                 <label className="block text-xs font-medium text-slate-700">
-                  FBR POS Registration ID
+                  {t.settings.fbrPosIdLabel}
                 </label>
                 <input
                   type="text"
@@ -671,7 +675,7 @@ export function SettingsView() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700">
-                  GST Rate (%) — 0 to 25
+                  {t.settings.fbrGstRateLabel}
                 </label>
                 <input
                   type="number"

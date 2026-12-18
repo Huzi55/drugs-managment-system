@@ -158,6 +158,15 @@ export interface TranslationDictionary {
     reorderSalesPeriodDays: string;
     reorderTargetStockDays: string;
     deadStockDays: string;
+    expiryOrderError: string;
+    whatsappLoyaltyHeading: string;
+    sendTestNow: string;
+    autoDailySend: string;
+    ownerWhatsappNumber: string;
+    reportTimeLabel: string;
+    loyaltyPtsLabel: string;
+    fbrPosIdLabel: string;
+    fbrGstRateLabel: string;
   };
   audit: {
     title: string;
@@ -346,6 +355,8 @@ export interface TranslationDictionary {
     cashInTotal: string;
     cashOutTotal: string;
     cashRefundsTotal: string;
+    creditRepaymentsCashTotal: string;
+    cashSalesLabel: string;
     paymentBreakdown: string;
     cashMethod: string;
     cardMethod: string;
@@ -421,6 +432,7 @@ export interface TranslationDictionary {
     recentBillsPlaceholder: string;
     reprintBtn: string;
     voidBtn: string;
+    continueWithOwnerPin: string;
     voidReasonPrompt: string;
     voidedBadge: string;
     receiptTitle: string;
@@ -553,6 +565,16 @@ export interface TranslationDictionary {
     attachLabel: string;
     quickAddBtn: string;
     clearCustomer: string;
+    loading: string;
+    selectCustomerPrompt: string;
+    creditLedgerTitle: string;
+    cashShiftDrawerOption: string;
+    noCreditTx: string;
+    dateCol: string;
+    typeNotesCol: string;
+    paidCol: string;
+    itemsCol: string;
+    totalCol: string;
   };
   ownerSummary: {
     title: string;
@@ -580,6 +602,56 @@ export interface TranslationDictionary {
     configuredNote: string;
     notConfiguredNote: string;
     accessDenied: string;
+    summaryDateAria: string;
+    refreshSummaryAria: string;
+    loadingSummary: string;
+    recipientLabel: string;
+    scheduleLabel: string;
+    deliveryStatusLabel: string;
+    notSetLabel: string;
+    onLabel: string;
+    offLabel: string;
+    lastErrorLabel: string;
+    returnsUnitLabel: string;
+    voidsUnitLabel: string;
+  };
+  migration: {
+    title: string;
+    subtitle: string;
+    cardProductsTitle: string;
+    cardProductsDesc: string;
+    cardSuppliersTitle: string;
+    cardSuppliersDesc: string;
+    cardControlledTitle: string;
+    cardControlledDesc: string;
+    cardControlledNote: string;
+    cardCustomersTitle: string;
+    cardCustomersDesc: string;
+    excelBtn: string;
+    csvBtn: string;
+    uploadLabel: string;
+    checkingBtn: string;
+    validatePreviewBtn: string;
+    importingBtn: string;
+    commitImportBtn: string;
+    rowsLabel: string;
+    validLabel: string;
+    errorsLabel: string;
+    importedLabel: string;
+    downloadErrorCsv: string;
+    colRow: string;
+    colField: string;
+    colError: string;
+    selectFileError: string;
+    templateDownloadError: string;
+    templateNetworkError: string;
+    importNetworkError: string;
+    productsImportFailed: string;
+    validationFailed: string;
+    previewCompletePrefix: string;
+    validRowsSuffix: string;
+    importedPrefix: string;
+    rowsSuffix: string;
   };
 }
 
@@ -738,6 +810,15 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       reorderSalesPeriodDays: "Sales Velocity Lookback (Days)",
       reorderTargetStockDays: "Target Stock Cover (Days)",
       deadStockDays: "Dead Stock Threshold (Idle Days)",
+      expiryOrderError: "Follow-up expiry alert days must be strictly less than primary expiry alert days.",
+      whatsappLoyaltyHeading: "Daily WhatsApp Cloud Report & Loyalty",
+      sendTestNow: "Send Test Now",
+      autoDailySend: "Auto Daily Send",
+      ownerWhatsappNumber: "Owner WhatsApp Number",
+      reportTimeLabel: "Report Time (24h HH:MM)",
+      loyaltyPtsLabel: "Loyalty Pts / PKR 100",
+      fbrPosIdLabel: "FBR POS Registration ID",
+      fbrGstRateLabel: "GST Rate (%) — 0 to 25",
     },
     audit: {
       title: "Immutable Audit Log",
@@ -926,6 +1007,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       cashInTotal: "Cash In",
       cashOutTotal: "Cash Out",
       cashRefundsTotal: "Cash Refunds",
+      creditRepaymentsCashTotal: "Credit Repayments (Cash)",
+      cashSalesLabel: "Cash Sales",
       paymentBreakdown: "Payment Method Totals",
       cashMethod: "Cash",
       cardMethod: "Card",
@@ -1002,6 +1085,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       recentBillsPlaceholder: "Search by Bill No. (e.g. BILL-2026-0002) or Patient...",
       reprintBtn: "Receipt",
       voidBtn: "Void Bill",
+      continueWithOwnerPin: "Continue with Owner PIN",
       voidReasonPrompt: "Reason for voiding this bill (min 3 chars):",
       voidedBadge: "VOIDED",
       receiptTitle: "Thermal Receipt Preview",
@@ -1134,6 +1218,16 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       attachLabel: "Customer (optional — Walk-in default)",
       quickAddBtn: "Quick Add",
       clearCustomer: "Use Walk-in",
+      loading: "Loading...",
+      selectCustomerPrompt: "Select a customer to view regular medicines and history.",
+      creditLedgerTitle: "Credit / Udhaar Ledger",
+      cashShiftDrawerOption: "Cash (adds to shift drawer)",
+      noCreditTx: "No credit transactions recorded yet.",
+      dateCol: "Date",
+      typeNotesCol: "Type / Notes",
+      paidCol: "Paid (-)",
+      itemsCol: "Items",
+      totalCol: "Total",
     },
     ownerSummary: {
       title: "Owner Day-End Summary",
@@ -1161,6 +1255,56 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       configuredNote: "WhatsApp Cloud API credentials detected on server.",
       notConfiguredNote: "Set WHATSAPP_CLOUD_TOKEN and WHATSAPP_PHONE_NUMBER_ID in server environment to enable live sending.",
       accessDenied: "This day-end profit summary is strictly restricted to the Owner role.",
+      summaryDateAria: "Summary date",
+      refreshSummaryAria: "Refresh summary",
+      loadingSummary: "Loading summary...",
+      recipientLabel: "Recipient",
+      scheduleLabel: "Schedule",
+      deliveryStatusLabel: "Delivery Status",
+      notSetLabel: "Not set",
+      onLabel: "(ON)",
+      offLabel: "(OFF)",
+      lastErrorLabel: "Last error:",
+      returnsUnitLabel: "return(s)",
+      voidsUnitLabel: "void(s)",
+    },
+    migration: {
+      title: "Go-Live Data Migration Center (Section 11)",
+      subtitle: "Download official Excel or CSV templates, preview validation errors, and run atomic imports.",
+      cardProductsTitle: "Products + Opening Stock",
+      cardProductsDesc: "Bulk import catalog items, barcodes, prices, and initial batch stock.",
+      cardSuppliersTitle: "Suppliers + Opening Balance",
+      cardSuppliersDesc: "Import distributor profiles, credit terms, and opening payable balances.",
+      cardControlledTitle: "Controlled Drugs Opening Balance",
+      cardControlledDesc: "Writes opening entries directly to the immutable DRAP Controlled Register.",
+      cardControlledNote: "Owner or licensed Pharmacist required",
+      cardCustomersTitle: "Customers (Optional)",
+      cardCustomersDesc: "Import regular patient contacts, credit limits, and refill notes.",
+      excelBtn: "Excel (.xlsx)",
+      csvBtn: "CSV",
+      uploadLabel: "Upload file for:",
+      checkingBtn: "Checking...",
+      validatePreviewBtn: "Validate Preview",
+      importingBtn: "Importing...",
+      commitImportBtn: "Commit Atomic Import",
+      rowsLabel: "Rows:",
+      validLabel: "Valid:",
+      errorsLabel: "Errors:",
+      importedLabel: "Imported:",
+      downloadErrorCsv: "Download Error Report (.csv)",
+      colRow: "Row",
+      colField: "Field",
+      colError: "Error",
+      selectFileError: "Select an .xlsx or .csv file first.",
+      templateDownloadError: "Could not download template.",
+      templateNetworkError: "Network error downloading template.",
+      importNetworkError: "Network error running migration import.",
+      productsImportFailed: "Product import failed.",
+      validationFailed: "Validation failed — check row errors below.",
+      previewCompletePrefix: "Preview complete:",
+      validRowsSuffix: "valid row(s).",
+      importedPrefix: "Successfully imported",
+      rowsSuffix: "row(s).",
     },
   },
   ur: {
@@ -1317,6 +1461,15 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       reorderSalesPeriodDays: "فروخت کی رفتار مدت (دن)",
       reorderTargetStockDays: "ہدف اسٹاک دن",
       deadStockDays: "ڈیڈ اسٹاک حد (بلا فروخت دن)",
+      expiryOrderError: "فالو اپ ایکسپائری الرٹ کے دن بنیادی ایکسپائری الرٹ کے دنوں سے کم ہونے چاہئیں۔",
+      whatsappLoyaltyHeading: "روزانہ واٹس ایپ رپورٹ اور لائلٹی",
+      sendTestNow: "ابھی ٹیسٹ بھیجیں",
+      autoDailySend: "روزانہ خودکار بھیجیں",
+      ownerWhatsappNumber: "مالک کا واٹس ایپ نمبر",
+      reportTimeLabel: "رپورٹ کا وقت (24h HH:MM)",
+      loyaltyPtsLabel: "لائلٹی پوائنٹس / 100 روپے",
+      fbrPosIdLabel: "ایف بی آر پوس رجسٹریشن آئی ڈی",
+      fbrGstRateLabel: "جی ایس ٹی شرح (%) — 0 سے 25",
     },
     audit: {
       title: "مستقل آڈٹ لاگ",
@@ -1505,6 +1658,8 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       cashInTotal: "کیش ان",
       cashOutTotal: "کیش آؤٹ",
       cashRefundsTotal: "کیش واپسی",
+      creditRepaymentsCashTotal: "ادھار وصولی (کیش)",
+      cashSalesLabel: "نقد فروخت",
       paymentBreakdown: "ادائیگی کے ذرائع کی تفصیل",
       cashMethod: "کیش",
       cardMethod: "کارڈ",
@@ -1581,6 +1736,7 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       recentBillsPlaceholder: "بل نمبر یا مریض کے نام سے تلاش کریں...",
       reprintBtn: "رسید",
       voidBtn: "بل وائیڈ",
+      continueWithOwnerPin: "اونر پن کے ساتھ جاری رکھیں",
       voidReasonPrompt: "بل وائیڈ کرنے کی وجہ لکھیں:",
       voidedBadge: "وائیڈ شدہ",
       receiptTitle: "تھرمل رسید کا پیش منظر",
@@ -1713,6 +1869,16 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       attachLabel: "کسٹمر (اختیاری — عام واک ان)",
       quickAddBtn: "نیا شامل",
       clearCustomer: "واک ان",
+      loading: "لوڈ ہو رہا ہے...",
+      selectCustomerPrompt: "مستقل دوائیں اور خریداری کی تاریخ دیکھنے کے لیے کسٹمر منتخب کریں۔",
+      creditLedgerTitle: "ادھار کھاتہ",
+      cashShiftDrawerOption: "نقد (شفٹ دراز میں شامل)",
+      noCreditTx: "ابھی کوئی ادھار لین دین درج نہیں ہے۔",
+      dateCol: "تاریخ",
+      typeNotesCol: "قسم / تفصیل",
+      paidCol: "وصول (-)",
+      itemsCol: "اشیاء",
+      totalCol: "کل",
     },
     ownerSummary: {
       title: "مالک کا روزانہ خلاصہ",
@@ -1740,6 +1906,56 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       configuredNote: "سرور پر واٹس ایپ کلاؤڈ اے پی آئی سیٹ اپ موجود ہے۔",
       notConfiguredNote: "لائیو بھیجنے کے لیے سرور میں WHATSAPP_CLOUD_TOKEN اور WHATSAPP_PHONE_NUMBER_ID سیٹ کریں۔",
       accessDenied: "یہ منافع اور روزانہ خلاصہ صرف مالک کے لیے ہے۔",
+      summaryDateAria: "خلاصے کی تاریخ",
+      refreshSummaryAria: "خلاصہ تازہ کریں",
+      loadingSummary: "خلاصہ لوڈ ہو رہا ہے...",
+      recipientLabel: "وصول کنندہ",
+      scheduleLabel: "شیڈول",
+      deliveryStatusLabel: "ترسیل کی حیثیت",
+      notSetLabel: "مقرر نہیں",
+      onLabel: "(آن)",
+      offLabel: "(آف)",
+      lastErrorLabel: "آخری خرابی:",
+      returnsUnitLabel: "واپسی",
+      voidsUnitLabel: "کینسل",
+    },
+    migration: {
+      title: "گو لائیو ڈیٹا مائیگریشن سینٹر (سیکشن 11)",
+      subtitle: "آفیشل ایکسل یا سی ایس وی ٹیمپلیٹس ڈاؤن لوڈ کریں، غلطیاں چیک کریں اور محفوظ امپورٹ کریں۔",
+      cardProductsTitle: "مصنوعات + ابتدائی اسٹاک",
+      cardProductsDesc: "آئٹمز، بارکوڈز، قیمتیں اور ابتدائی بیچ اسٹاک ایک ساتھ امپورٹ کریں۔",
+      cardSuppliersTitle: "سپلائرز + ابتدائی بیلنس",
+      cardSuppliersDesc: "ڈسٹری بیوٹر پروفائل، ادھار شرائط اور ابتدائی واجبات امپورٹ کریں۔",
+      cardControlledTitle: "کنٹرولڈ ادویات کا ابتدائی بیلنس",
+      cardControlledDesc: "ڈریپ کنٹرولڈ رجسٹر میں براہ راست ابتدائی اندراجات محفوظ کرتا ہے۔",
+      cardControlledNote: "مالک یا لائسنس یافتہ فارماسسٹ درکار",
+      cardCustomersTitle: "کسٹمرز (اختیاری)",
+      cardCustomersDesc: "باقاعدہ مریضوں کے رابطے، ادھار حد اور نوٹس امپورٹ کریں۔",
+      excelBtn: "ایکسل (.xlsx)",
+      csvBtn: "CSV",
+      uploadLabel: "فائل اپ لوڈ کریں برائے:",
+      checkingBtn: "چیک ہو رہا ہے...",
+      validatePreviewBtn: "پری ویو چیک کریں",
+      importingBtn: "امپورٹ ہو رہا ہے...",
+      commitImportBtn: "محفوظ امپورٹ مکمل کریں",
+      rowsLabel: "قطاریں:",
+      validLabel: "درست:",
+      errorsLabel: "غلطیاں:",
+      importedLabel: "امپورٹ شدہ:",
+      downloadErrorCsv: "غلطیوں کی رپورٹ ڈاؤن لوڈ کریں (.csv)",
+      colRow: "قطار",
+      colField: "فیلڈ",
+      colError: "خرابی",
+      selectFileError: "پہلے .xlsx یا .csv فائل منتخب کریں۔",
+      templateDownloadError: "ٹیمپلیٹ ڈاؤن لوڈ نہیں ہو سکا۔",
+      templateNetworkError: "ٹیمپلیٹ ڈاؤن لوڈ کرنے میں نیٹ ورک خرابی۔",
+      importNetworkError: "ڈیٹا امپورٹ کرنے میں نیٹ ورک خرابی۔",
+      productsImportFailed: "مصنوعات کا امپورٹ ناکام ہوا۔",
+      validationFailed: "تصدیق ناکام ہوئی — نیچے قطار کی غلطیاں دیکھیں۔",
+      previewCompletePrefix: "پری ویو مکمل:",
+      validRowsSuffix: "درست قطاریں۔",
+      importedPrefix: "کامیابی سے امپورٹ ہوئیں",
+      rowsSuffix: "قطاریں۔",
     },
   },
 };

@@ -195,8 +195,11 @@ export function PosView({
   const [creatingQuickCust, setCreatingQuickCust] = useState(false);
 
   const hasAccess = can("pos.billing");
+  const canControlled = can("pos.controlled_drug_sale");
   const canSwitchBatch = user?.role === "owner" || user?.role === "pharmacist";
-  const canVoidBill = user?.role === "owner" || user?.role === "pharmacist";
+  const canVoidDirectly = can("pos.void_bill");
+  const canVoidBill =
+    canVoidDirectly || user?.role === "owner" || user?.role === "pharmacist";
   const draftStorageKey = user ? `medcore_pos_draft_${user.id}` : null;
 
   const loadPosData = useCallback(async () => {
@@ -559,15 +562,23 @@ export function PosView({
       billDiscountTotal
     );
 
-    const roleDiscountLimit =
-      user?.role === "owner"
-        ? 100
-        : user?.role === "pharmacist"
-        ? settings.maxPharmacistDiscountPct
-        : settings.maxCashierDiscountPct;
+    const canDiscountWithinLimit = can("pos.discount_within_limit");
+    const canDiscountOverLimit = can("pos.discount_over_limit");
+    const roleDiscountLimit = canDiscountOverLimit
+      ? 100
+      : !canDiscountWithinLimit
+      ? 0
+      : user?.role === "owner"
+      ? 100
+      : user?.role === "pharmacist"
+      ? settings.maxPharmacistDiscountPct
+      : settings.maxCashierDiscountPct;
 
+    const totalDiscountAmount = itemDiscountTotal + billDiscountTotal;
     const requiresDiscountPin =
-      user?.role !== "owner" && effectiveDiscountPct > roleDiscountLimit + 0.01;
+      !canDiscountOverLimit &&
+      totalDiscountAmount > 0.001 &&
+      (!canDiscountWithinLimit || effectiveDiscountPct > roleDiscountLimit + 0.01);
 
     return {
       subtotal,
@@ -582,7 +593,7 @@ export function PosView({
       hasControlled,
       lines,
     };
-  }, [cart, billDiscount, productMap, sellableBatchesByProduct, settings, user?.role]);
+  }, [cart, billDiscount, productMap, sellableBatchesByProduct, settings, user?.role, can]);
 
   const addProductToCart = useCallback(
     (product: PosProduct) => {
@@ -594,7 +605,7 @@ export function PosView({
         return;
       }
 
-      if (product.isControlled && user?.role === "cashier") {
+      if (product.isControlled && !canControlled) {
         setError(t.pos.controlledCashierBlocked);
         return;
       }
@@ -640,7 +651,7 @@ export function PosView({
         ];
       });
     },
-    [t.pos.controlledCashierBlocked, user?.role]
+    [t.pos.controlledCashierBlocked, canControlled]
   );
 
   const resolvedActiveCartIndex =
@@ -939,7 +950,7 @@ export function PosView({
         setError(msg);
         return { ok: false, error: msg };
       }
-      if (cartSummary.hasControlled && user?.role === "cashier") {
+      if (cartSummary.hasControlled && !canControlled) {
         const msg = t.pos.controlledCashierBlocked;
         setError(msg);
         return { ok: false, error: msg };
@@ -1103,7 +1114,7 @@ export function PosView({
       t.pos.controlledCashierBlocked,
       t.pos.drawerOpenedNotice,
       t.pos.noOpenShiftWarning,
-      user?.role,
+      canControlled,
     ]
   );
 
@@ -1528,7 +1539,7 @@ export function PosView({
                 ) : (
                   filteredProducts.map((p) => {
                     const outOfStock = p.sellableStock <= 0;
-                    const cashierControlledLock = p.isControlled && user.role === "cashier";
+                    const cashierControlledLock = p.isControlled && !canControlled;
                     return (
                       <div key={p.id} className="py-2.5">
                         <div className="flex items-center justify-between gap-3">
@@ -1855,7 +1866,7 @@ export function PosView({
                   <ShieldAlert className="h-4 w-4 shrink-0" />
                   <span>{t.pos.controlledPanelTitle}</span>
                 </div>
-                {user.role === "cashier" ? (
+                {!canControlled ? (
                   <p className="mt-2 text-xs font-medium text-red-800">
                     {t.pos.controlledCashierBlocked}
                   </p>
@@ -2525,7 +2536,7 @@ export function PosView({
                 type="button"
                 disabled={voidReasonInput.trim().length < 3}
                 onClick={async () => {
-                  if (user.role === "owner") {
+                  if (canVoidDirectly) {
                     const res = await handleConfirmVoid(voidTargetSale, voidReasonInput);
                     if (!res.ok && res.error) setError(res.error);
                   } else {
@@ -2534,7 +2545,7 @@ export function PosView({
                 }}
                 className="rounded-md bg-red-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
               >
-                {user.role === "owner" ? t.pos.voidBtn : "Continue with Owner PIN"}
+                {canVoidDirectly ? t.pos.voidBtn : t.pos.continueWithOwnerPin}
               </button>
             </div>
           </div>

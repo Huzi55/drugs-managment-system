@@ -39,7 +39,7 @@ interface LineReturnDraft {
 }
 
 export function ReturnsView() {
-  const { user, apiFetch, language, t } = useAppSession();
+  const { user, can, apiFetch, language, t } = useAppSession();
   const [billInput, setBillInput] = useState("");
   const [recentCompleted, setRecentCompleted] = useState<EnrichedSaleClient[]>([]);
   const [hasOpenShift, setHasOpenShift] = useState(false);
@@ -55,7 +55,7 @@ export function ReturnsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const hasAccess = Boolean(user && user.role !== "admin");
+  const hasAccess = can("pos.billing");
 
   const loadContext = useCallback(async () => {
     if (!hasAccess) return;
@@ -131,7 +131,7 @@ export function ReturnsView() {
     const billDiscRatio =
       saleAfterItem > 0 ? Math.max(0, (saleAfterItem - sale.billDiscountTotal) / saleAfterItem) : 1;
 
-    let requiresOwnerPin = user.role === "cashier" || !lookup.withinPolicyWindow;
+    let requiresOwnerPin = !can("pos.process_return") || !lookup.withinPolicyWindow;
     let estimatedTotal = 0;
 
     const selectedLines: Array<{
@@ -168,7 +168,7 @@ export function ReturnsView() {
       estimatedTotal,
       requiresOwnerPin: user.role !== "owner" && requiresOwnerPin,
     };
-  }, [lookup, drafts, user]);
+  }, [lookup, drafts, user, can]);
 
   if (!user) return null;
 

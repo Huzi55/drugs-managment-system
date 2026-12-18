@@ -507,11 +507,11 @@ export function ThermalReceiptModal({ sale, onClose }: ThermalReceiptModalProps)
               <p className="font-semibold">
                 Return allowed within {settings.returnPolicyDays} days with original receipt.
               </p>
-              <p className="mt-1" dir="rtl">
-                {language === "ur" || true
-                  ? `دوا کی واپسی اصل رسید کے ساتھ ${settings.returnPolicyDays} دن کے اندر ممکن ہے۔ آپ کی صحت کا شکریہ!`
-                  : ""}
-              </p>
+              {language === "ur" && (
+                <p className="mt-1" dir="rtl">
+                  {`دوا کی واپسی اصل رسید کے ساتھ ${settings.returnPolicyDays} دن کے اندر ممکن ہے۔ آپ کی صحت کا شکریہ!`}
+                </p>
+              )}
               <p className="mt-1 text-[9px] text-slate-600">
                 DRAP Compliant · Store medicines in a cool, dry place.
               </p>

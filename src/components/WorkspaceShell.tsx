@@ -88,8 +88,8 @@ export function WorkspaceShell() {
   const isAdmin = can("system.admin");
   const canPurchases = can("purchases.manage");
   const canPos = can("pos.billing");
-  const canControlled = user.role === "owner" || user.role === "pharmacist";
-  const canBackups = user.role === "owner" || user.role === "admin";
+  const canControlled = can("pos.controlled_drug_sale");
+  const canBackups = can("system.admin");
   const isOwner = user.role === "owner";
 
   const coreNavItems: Array<{
@@ -293,7 +293,7 @@ export function WorkspaceShell() {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
-          {(user.role === "owner" || user.role === "admin") &&
+          {isAdmin &&
             securityWarning?.hasAnyWarning &&
             !securityBannerDismissed && (
               <div

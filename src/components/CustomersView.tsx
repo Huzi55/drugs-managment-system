@@ -476,7 +476,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
 
           <div className="mt-3 max-h-[540px] divide-y divide-slate-100 overflow-y-auto">
             {loading ? (
-              <div className="py-10 text-center text-xs text-slate-500">Loading...</div>
+              <div className="py-10 text-center text-xs text-slate-500">{t.customers.loading}</div>
             ) : customers.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500">
                 No matching customers found.
@@ -529,7 +529,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
           {!detail ? (
             <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
               <Users className="mx-auto h-8 w-8 text-slate-300" />
-              <p className="mt-2">Select a customer to view regular medicines and history.</p>
+              <p className="mt-2">{t.customers.selectCustomerPrompt}</p>
             </div>
           ) : (
             <>
@@ -615,7 +615,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                       <Banknote className="h-4 w-4 text-amber-700" />
-                      <span>Credit / Udhaar Ledger</span>
+                      <span>{t.customers.creditLedgerTitle}</span>
                     </h3>
                     <div className="flex items-center gap-3 text-xs">
                       <span className="font-mono text-slate-600">
@@ -676,11 +676,11 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                       }
                       className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-teal-700 focus:outline-none"
                     >
-                      <option value="cash">Cash (adds to shift drawer)</option>
-                      <option value="jazzcash">JazzCash</option>
-                      <option value="easypaisa">Easypaisa</option>
-                      <option value="bank_raast">Bank / Raast</option>
-                      <option value="card">Card</option>
+                      <option value="cash">{t.customers.cashShiftDrawerOption}</option>
+                      <option value="jazzcash">{t.shifts.jazzcashMethod}</option>
+                      <option value="easypaisa">{t.shifts.easypaisaMethod}</option>
+                      <option value="bank_raast">{t.shifts.bankMethod}</option>
+                      <option value="card">{t.shifts.cardMethod}</option>
                     </select>
                     <input
                       type="text"
@@ -700,15 +700,15 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
 
                   <div className="mt-3 max-h-48 overflow-auto">
                     {(!detail.creditLedger || detail.creditLedger.length === 0) ? (
-                      <p className="py-2 text-xs text-slate-500">No credit transactions recorded yet.</p>
+                      <p className="py-2 text-xs text-slate-500">{t.customers.noCreditTx}</p>
                     ) : (
                       <table className="w-full border-collapse text-start text-[11px]">
                         <thead>
                           <tr className="border-b border-slate-200 text-slate-500">
-                            <th className="py-1.5 pe-2 text-start">Date</th>
-                            <th className="py-1.5 px-2 text-start">Type / Notes</th>
+                            <th className="py-1.5 pe-2 text-start">{t.customers.dateCol}</th>
+                            <th className="py-1.5 px-2 text-start">{t.customers.typeNotesCol}</th>
                             <th className="py-1.5 px-2 text-end">Debit (+)</th>
-                            <th className="py-1.5 ps-2 text-end">Paid (-)</th>
+                            <th className="py-1.5 ps-2 text-end">{t.customers.paidCol}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -812,9 +812,9 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500">
                           <th className="py-2 pe-2 text-start font-semibold">Bill #</th>
-                          <th className="py-2 px-2 text-start font-semibold">Date</th>
-                          <th className="py-2 px-2 text-start font-semibold">Items</th>
-                          <th className="py-2 ps-2 text-end font-semibold">Total</th>
+                          <th className="py-2 px-2 text-start font-semibold">{t.customers.dateCol}</th>
+                          <th className="py-2 px-2 text-start font-semibold">{t.customers.itemsCol}</th>
+                          <th className="py-2 ps-2 text-end font-semibold">{t.customers.totalCol}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
