@@ -1871,7 +1871,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                     onChange={(e) => setAdjustMoveNonSellable(e.target.checked)}
                     className="accent-teal-700"
                   />
-                  <span>Move deducted units to Non-Sellable Quarantine</span>
+                  <span>Move deducted units to Damaged / Not for Sale</span>
                 </label>
               )}
 
@@ -2195,7 +2195,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                   {batches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.productBrandName} · {b.batchNo} · Exp {b.expiryDate} (Sellable:{" "}
-                      {b.qtySmallestUnit}, Quarantined: {b.nonSellableQty})
+                      {b.qtySmallestUnit}, Damaged / Not for Sale: {b.nonSellableQty})
                     </option>
                   ))}
                 </select>
@@ -2267,7 +2267,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                 >
                   <option value="none">Tracking Only (Already deducted / off-shelf)</option>
                   <option value="sellable">Deduct from Sellable Batch Stock</option>
-                  <option value="non_sellable">Deduct from Non-Sellable Quarantine</option>
+                  <option value="non_sellable">Deduct from Damaged / Not for Sale</option>
                 </select>
               </div>
 
