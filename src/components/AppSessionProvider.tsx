@@ -21,12 +21,17 @@ interface SessionState {
   securityWarning: DefaultCredentialsWarning | null;
 }
 
+export type AppTheme = "light" | "dark";
+
 interface AppContextValue extends SessionState {
   language: AppLanguage;
   direction: "ltr" | "rtl";
+  theme: AppTheme;
   t: TranslationDictionary;
   setLanguage: (lang: AppLanguage) => void;
   toggleLanguage: () => void;
+  setTheme: (theme: AppTheme) => void;
+  toggleTheme: () => void;
   can: (key: PermissionKey) => boolean;
   apiFetch: (input: string, init?: RequestInit) => Promise<Response>;
   login: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>;
@@ -53,6 +58,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
   });
 
   const [language, setLanguageState] = useState<AppLanguage>("en");
+  const [theme, setThemeState] = useState<AppTheme>("light");
   const lastActivityRef = useRef<number>(Date.now());
 
   const direction = useMemo(() => getDirection(language), [language]);
@@ -62,6 +68,40 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     document.documentElement.lang = language;
     document.documentElement.dir = direction;
   }, [language, direction]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("sdh_theme");
+      const initial: AppTheme = saved === "dark" ? "dark" : "light";
+      setThemeState(initial);
+      document.documentElement.classList.toggle("dark", initial === "dark");
+      document.documentElement.dataset.theme = initial;
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  const applyTheme = useCallback((next: AppTheme) => {
+    setThemeState(next);
+    document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.dataset.theme = next;
+    try {
+      window.localStorage.setItem("sdh_theme", next);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  const setTheme = useCallback(
+    (next: AppTheme) => {
+      applyTheme(next);
+    },
+    [applyTheme]
+  );
+
+  const toggleTheme = useCallback(() => {
+    applyTheme(theme === "dark" ? "light" : "dark");
+  }, [applyTheme, theme]);
 
   const setLanguage = useCallback((lang: AppLanguage) => {
     setLanguageState(lang);
@@ -333,9 +373,12 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     ...state,
     language,
     direction,
+    theme,
     t,
     setLanguage,
     toggleLanguage,
+    setTheme,
+    toggleTheme,
     can,
     apiFetch,
     login,

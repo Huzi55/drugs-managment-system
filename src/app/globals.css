@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: var(--font-jakarta), "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -11,6 +12,36 @@
   --font-jakarta: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-ibm-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-urdu-nastaliq: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Nafees Web Naskh", "Segoe UI", Tahoma, Arial, sans-serif;
+
+  /* Calm pharmacy light tokens */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-soft: #f0fdfa;
+  --shadow-card: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.03);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Low-glare calm dark tokens */
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-surface-muted: #1e293b;
+  --border-subtle: #243044;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #14b8a6;
+  --accent-primary-hover: #0d9488;
+  --accent-soft: rgba(20, 184, 166, 0.12);
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
 }
 
 html {
@@ -18,8 +49,8 @@ html {
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.5;
@@ -44,18 +75,136 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+@layer components {
+  /* Reusable calm semantic surfaces and controls */
+  .app-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.875rem;
+    box-shadow: var(--shadow-card);
+  }
+
+  .app-input {
+    min-height: 42px;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    padding-inline-start: 0.875rem;
+    padding-inline-end: 0.875rem;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  .app-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .app-input:focus {
+    border-color: var(--accent-primary);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 40px;
+    border-radius: 0.5rem;
+    background-color: #0f766e;
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    padding: 0.5rem 1rem;
+    transition: background-color 150ms ease, opacity 150ms ease;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: #115e59;
+  }
+
+  .dark .btn-primary {
+    background-color: #0d9488;
+    color: #ffffff;
+  }
+
+  .dark .btn-primary:hover:not(:disabled) {
+    background-color: #14b8a6;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 40px;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0.5rem 0.875rem;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-surface-muted);
+  }
+
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 40px;
+    border-radius: 0.5rem;
+    background-color: #b91c1c;
+    color: #ffffff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    padding: 0.5rem 1rem;
+    transition: background-color 150ms ease, opacity 150ms ease;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background-color: #991b1b;
+  }
+
+  .status-dot {
+    display: inline-block;
+    height: 0.5rem;
+    width: 0.5rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+  }
+}
+
 /* Consistent calm keyboard focus rings for counter billing */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid rgba(15, 118, 110, 0.45);
+  outline: 2px solid color-mix(in srgb, var(--accent-primary) 55%, transparent);
   outline-offset: 1px;
 }
 
+/* Force physical print previews to stay strictly white paper / black ink in Dark Mode */
+#thermal-receipt-print,
+.print-paper-surface {
+  color-scheme: light;
+  background-color: #ffffff !important;
+  color: #020617 !important;
+}
+
 @media print {
-  body {
+  html,
+  body,
+  .dark body {
+    color-scheme: light !important;
     background: #ffffff !important;
     color: #000000 !important;
   }

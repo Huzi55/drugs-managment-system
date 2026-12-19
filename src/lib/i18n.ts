@@ -27,11 +27,23 @@ export interface TranslationDictionary {
     backups: string;
     plannedLabel: string;
   };
+  navGroups: {
+    counter: string;
+    stockAndBuying: string;
+    recordsAndPeople: string;
+    admin: string;
+  };
   header: {
     signOut: string;
     testOwnerPin: string;
     sessionExpiresIn: string;
     languageToggle: string;
+    lightMode: string;
+    darkMode: string;
+    shiftOpen: string;
+    shiftClosed: string;
+    collapseSidebar: string;
+    expandSidebar: string;
   };
   roles: {
     owner: string;
@@ -79,6 +91,11 @@ export interface TranslationDictionary {
     testPinModalTitle: string;
     testPinModalDesc: string;
     openPinTest: string;
+    quickActionsTitle: string;
+    actionNewBill: string;
+    actionAddStock: string;
+    actionExpiryPlan: string;
+    actionManageShift: string;
   };
   users: {
     title: string;
@@ -679,11 +696,23 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       backups: "Backups",
       plannedLabel: "Upcoming",
     },
+    navGroups: {
+      counter: "Counter",
+      stockAndBuying: "Stock & Buying",
+      recordsAndPeople: "Records & People",
+      admin: "Admin",
+    },
     header: {
       signOut: "Sign Out",
       testOwnerPin: "Owner PIN Check",
       sessionExpiresIn: "Session",
       languageToggle: "اردو",
+      lightMode: "Light",
+      darkMode: "Dark",
+      shiftOpen: "Shift Open",
+      shiftClosed: "No Shift Open",
+      collapseSidebar: "Collapse sidebar",
+      expandSidebar: "Expand sidebar",
     },
     roles: {
       owner: "Owner",
@@ -731,6 +760,11 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       testPinModalTitle: "Check Owner PIN",
       testPinModalDesc: "Test the Owner PIN approval window. Every approval is saved in Activity History.",
       openPinTest: "Check Owner PIN",
+      quickActionsTitle: "Quick Actions",
+      actionNewBill: "New Bill",
+      actionAddStock: "Add Stock / Purchase",
+      actionExpiryPlan: "Expiry Plan",
+      actionManageShift: "Close / Manage Shift",
     },
     users: {
       title: "Staff & Permissions",
@@ -1330,11 +1364,23 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       backups: "بیک اپ",
       plannedLabel: "آئندہ",
     },
+    navGroups: {
+      counter: "کاؤنٹر",
+      stockAndBuying: "اسٹاک اور خریداری",
+      recordsAndPeople: "ریکارڈ اور افراد",
+      admin: "انتظامیہ",
+    },
     header: {
       signOut: "لاگ آؤٹ",
       testOwnerPin: "اونر پن چیک",
       sessionExpiresIn: "سیشن",
       languageToggle: "English",
+      lightMode: "روشن",
+      darkMode: "تاریک",
+      shiftOpen: "شفٹ کھلی ہے",
+      shiftClosed: "شفٹ بند ہے",
+      collapseSidebar: "سائیڈ بار چھوٹا کریں",
+      expandSidebar: "سائیڈ بار کھولیں",
     },
     roles: {
       owner: "مالک (Owner)",
@@ -1382,6 +1428,11 @@ export const translations: Record<AppLanguage, TranslationDictionary> = {
       testPinModalTitle: "اونر پن اوور رائیڈ کی تصدیق",
       testPinModalDesc: "بلنگ اور ڈسکاؤنٹ سے پہلے اونر پن اور مستقل آڈٹ لاگ کی تصدیق کریں۔",
       openPinTest: "اونر پن چیک کریں",
+      quickActionsTitle: "فوری اعمال",
+      actionNewBill: "نیا بل بنائیں",
+      actionAddStock: "اسٹاک / خریداری",
+      actionExpiryPlan: "ایکسپائری پلان",
+      actionManageShift: "شفٹ بند / منظم کریں",
     },
     users: {
       title: "صارفین اور تفصیلی اختیارات",

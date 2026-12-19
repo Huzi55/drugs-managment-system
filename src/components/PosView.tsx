@@ -9,6 +9,7 @@ import {
   FolderClock,
   KeyRound,
   Lock,
+  Minus,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -1273,10 +1274,14 @@ export function PosView({
 
   if (!hasAccess) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-8 text-center">
-        <Lock className="mx-auto h-8 w-8 text-slate-400" />
-        <h2 className="mt-3 text-base font-semibold text-slate-900">{t.pos.title}</h2>
-        <p className="mt-1 text-sm text-slate-600">{t.pos.accessBlockedNotice}</p>
+      <div className="app-card p-10 text-center">
+        <Lock className="mx-auto h-8 w-8 text-slate-400 dark:text-slate-500" />
+        <h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-slate-100">
+          {t.pos.title}
+        </h2>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          {t.pos.accessBlockedNotice}
+        </p>
       </div>
     );
   }
@@ -1351,19 +1356,21 @@ export function PosView({
       {/* Header & Tabs */}
       <div className="no-print flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.pos.title}</h1>
-          <p className="mt-1 text-sm text-slate-600">{t.pos.subtitle}</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            {t.pos.title}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{t.pos.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-md border border-slate-200 bg-white p-1 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 text-xs dark:border-slate-700 dark:bg-slate-800/80">
             <button
               type="button"
               onClick={() => setActiveTab("terminal")}
-              className={`rounded px-3 py-1.5 font-semibold transition-colors ${
+              className={`rounded-lg px-3.5 py-2 font-semibold transition-colors whitespace-nowrap ${
                 activeTab === "terminal"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-700 hover:bg-slate-100"
+                  ? "bg-white text-teal-800 shadow-sm dark:bg-slate-900 dark:text-teal-300"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               {t.pos.tabTerminal}
@@ -1371,10 +1378,10 @@ export function PosView({
             <button
               type="button"
               onClick={() => setActiveTab("bills")}
-              className={`rounded px-3 py-1.5 font-semibold transition-colors ${
+              className={`rounded-lg px-3.5 py-2 font-semibold transition-colors whitespace-nowrap ${
                 activeTab === "bills"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-700 hover:bg-slate-100"
+                  ? "bg-white text-teal-800 shadow-sm dark:bg-slate-900 dark:text-teal-300"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               {t.pos.tabBills} ({recentSales.length})
@@ -1383,9 +1390,9 @@ export function PosView({
           <button
             type="button"
             onClick={() => setHeldDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/50 whitespace-nowrap"
           >
-            <FolderClock className="h-3.5 w-3.5" />
+            <FolderClock className="h-4 w-4" />
             <span>
               {t.heldBills.heldDrawerBtn}
               {heldBills.length > 0 ? ` (${heldBills.length})` : ""}
@@ -1394,24 +1401,25 @@ export function PosView({
           <button
             type="button"
             onClick={() => void loadPosData()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            aria-label="Refresh POS"
+            className="btn-secondary min-h-[40px] px-3"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-4 w-4" />
           </button>
         </div>
       </div>
 
       {/* Shift Guard Banner */}
       {!loading && !activeShift && (
-        <div className="no-print rounded-lg border border-amber-300 bg-amber-50 p-4">
+        <div className="no-print rounded-xl border border-amber-300/80 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-950/40">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
               <div>
-                <div className="text-sm font-semibold text-amber-900">
+                <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
                   {t.pos.noOpenShiftWarning}
                 </div>
-                <p className="mt-0.5 text-xs text-amber-800">
+                <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300">
                   Open a counter shift before creating bills.
                 </p>
               </div>
@@ -1425,13 +1433,13 @@ export function PosView({
                   step="1"
                   value={quickOpeningCash}
                   onChange={(e) => setQuickOpeningCash(e.target.value)}
-                  className="w-28 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                  className="app-input min-h-[38px] w-28 font-mono text-xs tabular-nums"
                   aria-label={t.shifts.openingCash}
                 />
                 <button
                   type="submit"
                   disabled={quickOpeningSubmit}
-                  className="rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 whitespace-nowrap"
+                  className="btn-primary min-h-[38px] px-3.5 text-xs whitespace-nowrap"
                 >
                   {quickOpeningSubmit ? "..." : t.pos.quickOpenShift}
                 </button>
@@ -1440,7 +1448,7 @@ export function PosView({
                 <button
                   type="button"
                   onClick={onNavigateShifts}
-                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 whitespace-nowrap"
+                  className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-500/50 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/70 whitespace-nowrap"
                 >
                   {t.pos.goToShifts}
                 </button>
@@ -1451,12 +1459,12 @@ export function PosView({
       )}
 
       {draftRecoveredBanner && (
-        <div className="no-print flex items-center justify-between gap-3 rounded-md border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-medium text-sky-900">
+        <div className="no-print flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-medium text-sky-900 dark:border-sky-500/40 dark:bg-sky-950/40 dark:text-sky-200">
           <span>{t.pos.draftRecovered}</span>
           <button
             type="button"
             onClick={() => setDraftRecoveredBanner(false)}
-            className="text-sky-700 underline hover:text-sky-900"
+            className="text-sky-700 underline hover:text-sky-900 dark:text-sky-300"
           >
             Dismiss
           </button>
@@ -1464,23 +1472,23 @@ export function PosView({
       )}
 
       {error && (
-        <div className="no-print rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+        <div className="no-print rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-300">
           {error}
         </div>
       )}
       {notice && (
-        <div className="no-print rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200">
           {notice}
         </div>
       )}
       {resumeWarnings.length > 0 && (
-        <div className="no-print rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+        <div className="no-print rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
           <div className="flex items-center justify-between gap-2 font-semibold">
             <span>{t.heldBills.warningsTitle}</span>
             <button
               type="button"
               onClick={() => setResumeWarnings([])}
-              className="text-amber-800 underline"
+              className="text-amber-800 underline dark:text-amber-300"
             >
               Dismiss
             </button>
@@ -1494,13 +1502,13 @@ export function PosView({
       )}
 
       {activeTab === "terminal" ? (
-        <div className="no-print grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left 7 Columns: Search + Cart */}
-          <div className="space-y-4 lg:col-span-7">
+        <div className="no-print grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left 8 Columns: Prominent Search + Airy Cart Table */}
+          <div className="space-y-5 lg:col-span-8">
             {/* Search Box + Keyboard Hints */}
-            <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="app-card p-4 sm:p-5">
               <div className="relative">
-                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -1524,53 +1532,59 @@ export function PosView({
                     }
                   }}
                   placeholder={t.pos.searchPlaceholder}
-                  className="w-full rounded-md border border-slate-300 bg-white py-2.5 ps-9 pe-3 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                  className="app-input min-h-[48px] w-full rounded-xl ps-11 pe-4 text-sm"
                 />
               </div>
 
-              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
                 <span>{t.pos.shortcutHints}</span>
               </div>
 
               {/* Search Results List */}
-              <div className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100">
+              <div className="mt-3 max-h-64 divide-y divide-slate-100 overflow-y-auto border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
                 {filteredProducts.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-500">{t.products.noProducts}</p>
+                  <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                    {t.products.noProducts}
+                  </p>
                 ) : (
                   filteredProducts.map((p) => {
                     const outOfStock = p.sellableStock <= 0;
                     const cashierControlledLock = p.isControlled && !canControlled;
                     return (
-                      <div key={p.id} className="py-2.5">
+                      <div key={p.id} className="py-3">
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-semibold text-slate-900">
+                              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 {formatMedicineLabel(p.brandName, p.strength)}
                               </span>
                               {p.rackLocation && (
-                                <span className="font-mono text-xs font-medium text-teal-800">
+                                <span className="font-mono text-xs font-medium text-teal-700 dark:text-teal-400">
                                   · Rack {p.rackLocation}
                                 </span>
                               )}
                               {p.isControlled && (
-                                <span className="font-mono text-xs font-semibold text-red-700">
-                                  · CONTROLLED
+                                <span className="font-mono text-xs font-semibold text-red-700 dark:text-red-400">
+                                  · Controlled
                                 </span>
                               )}
                               {!p.looseAllowed && (
-                                <span className="text-xs text-slate-500">· Whole Pack</span>
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                  · Whole Pack
+                                </span>
                               )}
                             </div>
-                            <div className="text-xs text-slate-500">
+                            <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                               {p.genericFormula} · Strip{" "}
-                              <span className="font-mono tabular-nums">
+                              <span className="font-mono text-slate-800 dark:text-slate-200 tabular-nums">
                                 {formatPKR(p.stripPrice, { locale: language })}
                               </span>{" "}
                               · Stock:{" "}
                               <span
                                 className={`font-mono font-semibold tabular-nums ${
-                                  outOfStock ? "text-red-700" : "text-emerald-700"
+                                  outOfStock
+                                    ? "text-red-700 dark:text-red-400"
+                                    : "text-emerald-700 dark:text-emerald-400"
                                 }`}
                               >
                                 {outOfStock ? t.pos.outOfStock : p.packBreakdown}
@@ -1582,7 +1596,7 @@ export function PosView({
                             type="button"
                             disabled={outOfStock || cashierControlledLock}
                             onClick={() => addProductToCart(p)}
-                            className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0"
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-teal-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 dark:bg-teal-600 dark:hover:bg-teal-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 whitespace-nowrap shrink-0"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             <span>{cashierControlledLock ? "Blocked" : t.pos.addBtn}</span>
@@ -1591,11 +1605,11 @@ export function PosView({
 
                         {/* Out-of-stock substitutes prompt (FR-4.10) */}
                         {outOfStock && p.substitutes.length > 0 && (
-                          <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2.5">
-                            <div className="text-xs font-semibold text-amber-900">
+                          <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-950/30">
+                            <div className="text-xs font-semibold text-amber-900 dark:text-amber-200">
                               {t.pos.substitutesHeading}
                             </div>
-                            <div className="mt-1.5 space-y-1">
+                            <div className="mt-2 space-y-1.5">
                               {p.substitutes.map((sub) => {
                                 const subFull = productMap.get(sub.id);
                                 return (
@@ -1603,9 +1617,9 @@ export function PosView({
                                     key={sub.id}
                                     className="flex items-center justify-between gap-2 text-xs"
                                   >
-                                    <span className="text-slate-800">
+                                    <span className="text-slate-800 dark:text-slate-200">
                                       <strong>{sub.brandName}</strong> ({sub.strength}) · Stock:{" "}
-                                      <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                                      <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                         {sub.sellableStock}
                                       </span>{" "}
                                       · Strip {formatPKR(sub.stripPrice, { locale: language })}
@@ -1614,7 +1628,7 @@ export function PosView({
                                       type="button"
                                       disabled={sub.sellableStock <= 0 || !subFull}
                                       onClick={() => subFull && addProductToCart(subFull)}
-                                      className="rounded border border-teal-700 bg-white px-2 py-0.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40 whitespace-nowrap"
+                                      className="rounded-md border border-teal-700 bg-white px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40 dark:border-teal-500 dark:bg-slate-900 dark:text-teal-300 dark:hover:bg-teal-500/15 whitespace-nowrap"
                                     >
                                       {t.pos.addSubstitute}
                                     </button>
@@ -1632,10 +1646,13 @@ export function PosView({
             </div>
 
             {/* Active Cart Table */}
-            <div className="rounded-lg border border-slate-200 bg-white p-4">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  {t.pos.cartTitle} ({cartSummary.lines.length})
+            <div className="app-card p-4 sm:p-5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3.5 dark:border-slate-800">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {t.pos.cartTitle}{" "}
+                  <span className="font-mono text-sm font-normal text-slate-500 dark:text-slate-400 tabular-nums">
+                    ({cartSummary.lines.length})
+                  </span>
                 </h2>
                 {cart.length > 0 && (
                   <div className="flex items-center gap-3">
@@ -1645,7 +1662,7 @@ export function PosView({
                         setHoldLabelInput(patientName || "");
                         setHoldModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/60"
                     >
                       <PauseCircle className="h-3.5 w-3.5" />
                       <span>{t.heldBills.holdBtn}</span>
@@ -1653,7 +1670,7 @@ export function PosView({
                     <button
                       type="button"
                       onClick={clearCart}
-                      className="text-xs font-medium text-red-700 hover:underline"
+                      className="text-xs font-medium text-red-700 hover:underline dark:text-red-400"
                     >
                       {t.pos.clearCart}
                     </button>
@@ -1662,23 +1679,25 @@ export function PosView({
               </div>
 
               {cartSummary.lines.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-500">{t.pos.emptyCart}</div>
+                <div className="py-14 text-center text-sm text-slate-500 dark:text-slate-400">
+                  {t.pos.emptyCart}
+                </div>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full border-collapse text-start text-xs">
+                  <table className="w-full border-collapse text-start text-sm">
                     <thead>
-                      <tr className="border-b border-slate-200 text-slate-500">
-                        <th className="py-2 pe-2 text-start font-semibold">Medicine</th>
-                        <th className="py-2 px-2 text-start font-semibold">{t.pos.unitCol}</th>
-                        <th className="py-2 px-2 text-start font-semibold">{t.pos.batchCol}</th>
-                        <th className="py-2 px-2 text-end font-semibold">{t.pos.qtyCol}</th>
-                        <th className="py-2 px-2 text-end font-semibold">{t.pos.priceCol}</th>
-                        <th className="py-2 px-2 text-end font-semibold">{t.pos.discCol}</th>
-                        <th className="py-2 px-2 text-end font-semibold">{t.pos.netCol}</th>
-                        <th className="py-2 ps-2 text-end font-semibold"></th>
+                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                        <th className="py-2.5 pe-3 text-start">Medicine</th>
+                        <th className="py-2.5 px-2 text-start">{t.pos.unitCol}</th>
+                        <th className="py-2.5 px-2 text-start">{t.pos.batchCol}</th>
+                        <th className="py-2.5 px-2 text-center">{t.pos.qtyCol}</th>
+                        <th className="py-2.5 px-2 text-end">{t.pos.priceCol}</th>
+                        <th className="py-2.5 px-2 text-end">{t.pos.discCol}</th>
+                        <th className="py-2.5 px-2 text-end">{t.pos.netCol}</th>
+                        <th className="py-2.5 ps-2 text-end"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {cartSummary.lines.map(
                         (
                           {
@@ -1699,48 +1718,44 @@ export function PosView({
                             onClick={() => setActiveCartIndex(idx)}
                             onFocus={() => setActiveCartIndex(idx)}
                             className={`align-top transition-colors ${
-                              idx === resolvedActiveCartIndex ? "bg-teal-50/70" : ""
+                              idx === resolvedActiveCartIndex
+                                ? "bg-teal-50/70 ring-1 ring-inset ring-teal-500/30 dark:bg-teal-500/10 dark:ring-teal-400/30"
+                                : "hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                             }`}
                           >
-                            <td
-                              className={`py-2.5 pe-2 ${
-                                idx === resolvedActiveCartIndex
-                                  ? "border-s-2 border-teal-700 ps-2"
-                                  : ""
-                              }`}
-                            >
-                              <div className="font-semibold text-slate-900">
+                            <td className="py-3 pe-3 ps-2">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">
                                 {formatMedicineLabel(product.brandName, product.strength)}
                               </div>
-                              <div className="font-mono text-xs text-slate-500">
+                              <div className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-400">
                                 Avail: {product.packBreakdown}
                                 {selectedBatch &&
                                   selectedBatch.mrp > 0 &&
                                   selectedBatch.mrp !== product.mrp &&
                                   !hasMixedBatchMrps && (
-                                    <span className="ms-1 text-teal-800">
+                                    <span className="ms-1 text-teal-700 dark:text-teal-400">
                                       · Batch MRP {selectedBatch.mrp.toFixed(2)}
                                     </span>
                                   )}
                               </div>
                               {!product.looseAllowed && (
-                                <div className="text-xs text-slate-400">
+                                <div className="text-xs text-slate-400 dark:text-slate-500">
                                   {t.pos.looseDisabledHint}
                                 </div>
                               )}
                               {needsFefoSplit && (
-                                <div className="mt-0.5 text-xs font-medium text-amber-700">
+                                <div className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
                                   {t.pos.fefoSplitHint}
                                   {hasMixedBatchMrps ? " · Multi-MRP split" : ""}
                                 </div>
                               )}
                               {exceedsStock && (
-                                <div className="mt-0.5 text-xs font-semibold text-red-700">
+                                <div className="mt-0.5 text-xs font-semibold text-red-700 dark:text-red-400">
                                   Exceeds sellable stock
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-2">
+                            <td className="py-3 px-2">
                               <select
                                 value={line.unitLevel}
                                 onChange={(e) => {
@@ -1751,7 +1766,7 @@ export function PosView({
                                     )
                                   );
                                 }}
-                                className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs focus:border-teal-700 focus:outline-none"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                               >
                                 <option value="box">Box ({product.boxSize})</option>
                                 <option value="strip">Strip ({product.stripSize})</option>
@@ -1760,7 +1775,7 @@ export function PosView({
                                 )}
                               </select>
                             </td>
-                            <td className="py-2.5 px-2">
+                            <td className="py-3 px-2">
                               {canSwitchBatch ? (
                                 <select
                                   value={line.preferredBatchId || ""}
@@ -1772,7 +1787,7 @@ export function PosView({
                                       )
                                     );
                                   }}
-                                  className="max-w-[160px] rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                                  className="max-w-[160px] rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                 >
                                   <option value="">
                                     {t.pos.autoFefoLabel}
@@ -1789,34 +1804,71 @@ export function PosView({
                                   ))}
                                 </select>
                               ) : (
-                                <span className="font-mono text-xs text-slate-700">
+                                <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
                                   {selectedBatch
                                     ? `${selectedBatch.batchNo} (${selectedBatch.expiryDate})`
                                     : t.pos.autoFefoLabel}
                                 </span>
                               )}
                             </td>
-                            <td className="py-2.5 px-2 text-end">
-                              <input
-                                type="number"
-                                min="1"
-                                step="1"
-                                value={line.qtySold}
-                                onChange={(e) => {
-                                  const qty = Math.max(1, Math.floor(Number(e.target.value) || 1));
-                                  setCart((prev) =>
-                                    prev.map((c) =>
-                                      c.uid === line.uid ? { ...c, qtySold: qty } : c
+                            <td className="py-3 px-2">
+                              <div className="inline-flex items-center rounded-lg border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900">
+                                <button
+                                  type="button"
+                                  aria-label="Decrease quantity"
+                                  onClick={() =>
+                                    setCart((prev) =>
+                                      prev.map((c) =>
+                                        c.uid === line.uid
+                                          ? { ...c, qtySold: Math.max(1, c.qtySold - 1) }
+                                          : c
+                                      )
                                     )
-                                  );
-                                }}
-                                className="w-16 rounded border border-slate-300 px-2 py-1 text-end font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
-                              />
+                                  }
+                                  className="flex h-8 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-s-lg"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={line.qtySold}
+                                  onChange={(e) => {
+                                    const qty = Math.max(
+                                      1,
+                                      Math.floor(Number(e.target.value) || 1)
+                                    );
+                                    setCart((prev) =>
+                                      prev.map((c) =>
+                                        c.uid === line.uid ? { ...c, qtySold: qty } : c
+                                      )
+                                    );
+                                  }}
+                                  className="h-8 w-12 bg-transparent text-center font-mono text-xs font-semibold text-slate-900 tabular-nums focus:outline-none dark:text-slate-100"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Increase quantity"
+                                  onClick={() =>
+                                    setCart((prev) =>
+                                      prev.map((c) =>
+                                        c.uid === line.uid
+                                          ? { ...c, qtySold: c.qtySold + 1 }
+                                          : c
+                                      )
+                                    )
+                                  }
+                                  className="flex h-8 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 rounded-e-lg"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
                             </td>
-                            <td className="py-2.5 px-2 text-end font-mono text-slate-800 tabular-nums">
+                            <td className="py-3 px-2 text-end font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
                               {unitPrice.toFixed(2)}
                             </td>
-                            <td className="py-2.5 px-2 text-end">
+                            <td className="py-3 px-2 text-end">
                               <input
                                 type="number"
                                 min="0"
@@ -1830,22 +1882,22 @@ export function PosView({
                                     )
                                   );
                                 }}
-                                className="w-16 rounded border border-slate-300 px-2 py-1 text-end font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                                className="h-8 w-16 rounded-lg border border-slate-300 bg-white px-2 text-end font-mono text-xs text-slate-900 tabular-nums focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                               />
                             </td>
-                            <td className="py-2.5 px-2 text-end font-mono font-semibold text-slate-900 tabular-nums">
+                            <td className="py-3 px-2 text-end font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                               {lineNet.toFixed(2)}
                             </td>
-                            <td className="py-2.5 ps-2 text-end">
+                            <td className="py-3 ps-1 pe-2 text-end">
                               <button
                                 type="button"
                                 onClick={() =>
                                   setCart((prev) => prev.filter((c) => c.uid !== line.uid))
                                 }
                                 aria-label="Remove item"
-                                className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-700"
+                                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-400"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-4 w-4" />
                               </button>
                             </td>
                           </tr>
@@ -1858,62 +1910,62 @@ export function PosView({
             </div>
           </div>
 
-          {/* Right 5 Columns: Controlled Metadata, Totals, Discount Cap & Checkout */}
-          <div className="space-y-4 lg:col-span-5">
+          {/* Right 4 Columns: Sticky Checkout & Summary Panel */}
+          <div className="space-y-4 lg:sticky lg:top-20 lg:col-span-4">
             {cartSummary.hasControlled && (
-              <div className="rounded-lg border border-red-300 bg-red-50 p-4">
-                <div className="flex items-center gap-2 text-xs font-bold text-red-900">
+              <div className="rounded-xl border border-red-300 bg-red-50 p-4 dark:border-red-500/40 dark:bg-red-950/40">
+                <div className="flex items-center gap-2 text-xs font-semibold text-red-900 dark:text-red-200">
                   <ShieldAlert className="h-4 w-4 shrink-0" />
                   <span>{t.pos.controlledPanelTitle}</span>
                 </div>
                 {!canControlled ? (
-                  <p className="mt-2 text-xs font-medium text-red-800">
+                  <p className="mt-2 text-xs font-medium text-red-800 dark:text-red-300">
                     {t.pos.controlledCashierBlocked}
                   </p>
                 ) : (
                   <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900 dark:text-red-200">
                         {t.pos.patientName}
                       </label>
                       <input
                         type="text"
                         value={patientName}
                         onChange={(e) => setPatientName(e.target.value)}
-                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs focus:border-red-700 focus:outline-none"
+                        className="mt-1 w-full rounded-lg border border-red-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-red-700 focus:outline-none dark:border-red-500/40 dark:bg-slate-900 dark:text-slate-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900 dark:text-red-200">
                         {t.pos.patientCnicOrPhone}
                       </label>
                       <input
                         type="text"
                         value={patientCnicOrPhone}
                         onChange={(e) => setPatientCnicOrPhone(e.target.value)}
-                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-red-700 focus:outline-none"
+                        className="mt-1 w-full rounded-lg border border-red-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 focus:border-red-700 focus:outline-none dark:border-red-500/40 dark:bg-slate-900 dark:text-slate-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900 dark:text-red-200">
                         {t.pos.doctorName}
                       </label>
                       <input
                         type="text"
                         value={doctorName}
                         onChange={(e) => setDoctorName(e.target.value)}
-                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs focus:border-red-700 focus:outline-none"
+                        className="mt-1 w-full rounded-lg border border-red-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-red-700 focus:outline-none dark:border-red-500/40 dark:bg-slate-900 dark:text-slate-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900 dark:text-red-200">
                         {t.pos.prescriptionRef}
                       </label>
                       <input
                         type="text"
                         value={prescriptionRef}
                         onChange={(e) => setPrescriptionRef(e.target.value)}
-                        className="mt-1 w-full rounded border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:border-red-700 focus:outline-none"
+                        className="mt-1 w-full rounded-lg border border-red-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 focus:border-red-700 focus:outline-none dark:border-red-500/40 dark:bg-slate-900 dark:text-slate-100"
                       />
                     </div>
                   </div>
@@ -1922,10 +1974,10 @@ export function PosView({
             )}
 
             {/* Optional Customer Phone Lookup & Loyalty */}
-            <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="app-card p-4">
               <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                  <Users className="h-3.5 w-3.5 text-teal-700" />
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  <Users className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
                   <span>{t.customers.attachLabel}</span>
                 </label>
                 <div className="flex items-center gap-2">
@@ -1936,7 +1988,7 @@ export function PosView({
                         setSelectedCustomerId(null);
                         setCustomerSearch("");
                       }}
-                      className="text-xs font-medium text-slate-500 hover:text-slate-800 underline"
+                      className="text-xs font-medium text-slate-500 hover:text-slate-800 underline dark:text-slate-400 dark:hover:text-slate-200"
                     >
                       {t.customers.clearCustomer}
                     </button>
@@ -1944,7 +1996,7 @@ export function PosView({
                   <button
                     type="button"
                     onClick={() => setQuickCustOpen((prev) => !prev)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     <UserPlus className="h-3 w-3" />
                     <span>{t.customers.quickAddBtn}</span>
@@ -1952,31 +2004,37 @@ export function PosView({
                 </div>
               </div>
 
-              {selectedCustomerId ? (() => {
-                const selected = customers.find((c) => c.id === selectedCustomerId);
-                return selected ? (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-teal-950 truncate">{selected.name}</div>
-                      <div className="font-mono text-xs text-teal-800">{selected.phone}</div>
+              {selectedCustomerId ? (
+                (() => {
+                  const selected = customers.find((c) => c.id === selectedCustomerId);
+                  return selected ? (
+                    <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs dark:border-teal-500/40 dark:bg-teal-500/10">
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-teal-950 dark:text-teal-200">
+                          {selected.name}
+                        </div>
+                        <div className="font-mono text-xs text-teal-800 dark:text-teal-300">
+                          {selected.phone}
+                        </div>
+                      </div>
+                      <div className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 font-mono text-xs font-semibold text-teal-900 dark:bg-slate-900 dark:text-teal-300 shrink-0">
+                        <Award className="h-3 w-3 text-teal-700 dark:text-teal-400" />
+                        <span>{selected.loyaltyPoints} pts</span>
+                      </div>
                     </div>
-                    <div className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-mono text-xs font-bold text-teal-900 shrink-0">
-                      <Award className="h-3 w-3 text-teal-700" />
-                      <span>{selected.loyaltyPoints} pts</span>
-                    </div>
-                  </div>
-                ) : null;
-              })() : (
-                <div className="mt-2 space-y-1.5">
+                  ) : null;
+                })()
+              ) : (
+                <div className="mt-2.5 space-y-1.5">
                   <input
                     type="text"
                     value={customerSearch}
                     onChange={(e) => setCustomerSearch(e.target.value)}
                     placeholder="Phone or name (Walk-in default)..."
-                    className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-teal-700 focus:outline-none"
+                    className="app-input min-h-[38px] w-full text-xs"
                   />
                   {customerSearch.trim().length > 0 && (
-                    <div className="max-h-32 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-slate-50">
+                    <div className="max-h-32 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-800">
                       {customers
                         .filter((c) => {
                           if (c.isWalkIn) return false;
@@ -1999,10 +2057,12 @@ export function PosView({
                               setPatientCnicOrPhone((prev) => prev || c.phone);
                               setCustomerSearch("");
                             }}
-                            className="flex w-full items-center justify-between px-2.5 py-1.5 text-start text-xs hover:bg-teal-50"
+                            className="flex w-full items-center justify-between px-3 py-2 text-start text-xs hover:bg-teal-50 dark:hover:bg-teal-500/15"
                           >
-                            <span className="font-medium text-slate-900 truncate">{c.name}</span>
-                            <span className="font-mono text-xs text-slate-500">
+                            <span className="truncate font-medium text-slate-900 dark:text-slate-100">
+                              {c.name}
+                            </span>
+                            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                               {c.phone} · {c.loyaltyPoints}pt
                             </span>
                           </button>
@@ -2015,7 +2075,7 @@ export function PosView({
               {quickCustOpen && (
                 <form
                   onSubmit={handleQuickCreateCustomer}
-                  className="mt-2.5 grid grid-cols-1 gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-2"
+                  className="mt-3 grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-2"
                 >
                   <input
                     type="text"
@@ -2023,7 +2083,7 @@ export function PosView({
                     value={quickCustName}
                     onChange={(e) => setQuickCustName(e.target.value)}
                     placeholder="Patient name"
-                    className="rounded border border-slate-300 px-2 py-1 text-xs focus:border-teal-700 focus:outline-none"
+                    className="app-input min-h-[36px] text-xs"
                   />
                   <input
                     type="text"
@@ -2031,12 +2091,12 @@ export function PosView({
                     value={quickCustPhone}
                     onChange={(e) => setQuickCustPhone(e.target.value)}
                     placeholder="0300-1234567"
-                    className="rounded border border-slate-300 px-2 py-1 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                    className="app-input min-h-[36px] font-mono text-xs"
                   />
                   <button
                     type="submit"
                     disabled={creatingQuickCust}
-                    className="sm:col-span-2 rounded bg-teal-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                    className="btn-primary sm:col-span-2 min-h-[36px] text-xs"
                   >
                     {creatingQuickCust ? "Saving..." : "Register & Attach"}
                   </button>
@@ -2046,17 +2106,17 @@ export function PosView({
 
             {/* Optional Prescription Image Attachment (P2-gated) */}
             {settings?.modulePrescriptionEnabled && (
-              <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <div className="app-card p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                    <FileImage className="h-3.5 w-3.5 text-teal-700" />
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <FileImage className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
                     <span>Prescription Photo (JPEG/PNG/WebP, max 5MB)</span>
                   </span>
                   {prescriptionImageUrl && (
                     <button
                       type="button"
                       onClick={() => setPrescriptionImageUrl(null)}
-                      className="text-xs font-medium text-red-700 hover:underline"
+                      className="text-xs font-medium text-red-700 hover:underline dark:text-red-400"
                     >
                       Remove
                     </button>
@@ -2095,39 +2155,42 @@ export function PosView({
                         setUploadingRx(false);
                       }
                     }}
-                    className="block w-full text-xs text-slate-600 file:me-2 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-slate-700"
+                    className="block w-full text-xs text-slate-600 dark:text-slate-300 file:me-2 file:rounded-md file:border file:border-slate-300 file:bg-slate-50 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-slate-700 dark:file:border-slate-700 dark:file:bg-slate-800 dark:file:text-slate-200"
                   />
                   {uploadingRx && (
-                    <span className="text-xs text-slate-500">Uploading...</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">Uploading...</span>
                   )}
                   {prescriptionImageUrl && isSafePrescriptionImageUrl(prescriptionImageUrl) && (
                     <img
                       src={prescriptionImageUrl}
                       alt="Attached prescription preview"
-                      className="h-14 w-14 rounded border border-slate-300 object-cover"
+                      className="h-14 w-14 rounded-lg border border-slate-300 object-cover dark:border-slate-700"
                     />
                   )}
                 </div>
               </div>
             )}
 
-            {/* Bill Summary & Discount */}
-            <div className="rounded-lg border border-slate-200 bg-white p-5">
-              <div className="space-y-2.5 text-xs">
+            {/* Elevated Checkout & Summary Card */}
+            <div className="app-card p-5">
+              <div className="space-y-2.5 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600">{t.pos.subtotal}</span>
-                  <span className="font-mono font-medium text-slate-900 tabular-nums">
+                  <span className="text-slate-600 dark:text-slate-400">{t.pos.subtotal}</span>
+                  <span className="font-mono font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                     {formatPKR(cartSummary.subtotal, { locale: language })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600">{t.pos.itemDiscounts}</span>
-                  <span className="font-mono text-slate-700 tabular-nums">
+                  <span className="text-slate-600 dark:text-slate-400">{t.pos.itemDiscounts}</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-300 tabular-nums">
                     -{formatPKR(cartSummary.itemDiscountTotal, { locale: language })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <label htmlFor="pos-bill-discount" className="text-slate-600">
+                  <label
+                    htmlFor="pos-bill-discount"
+                    className="text-slate-600 dark:text-slate-400"
+                  >
                     {t.pos.billDiscount}
                   </label>
                   <input
@@ -2138,28 +2201,30 @@ export function PosView({
                     step="1"
                     value={billDiscount}
                     onChange={(e) => setBillDiscount(e.target.value)}
-                    className="w-28 rounded border border-slate-300 px-2.5 py-1 text-end font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                    className="app-input min-h-[36px] w-28 text-end font-mono text-xs tabular-nums"
                   />
                 </div>
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
-                  <span className="text-slate-500">
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">
                     {t.pos.effectiveDiscPct}:{" "}
                     <strong
                       className={`font-mono tabular-nums ${
-                        cartSummary.requiresDiscountPin ? "text-amber-700" : "text-slate-800"
+                        cartSummary.requiresDiscountPin
+                          ? "text-amber-700 dark:text-amber-400"
+                          : "text-slate-800 dark:text-slate-200"
                       }`}
                     >
                       {cartSummary.effectiveDiscountPct.toFixed(1)}%
                     </strong>
                   </span>
-                  <span className="font-mono text-slate-500 tabular-nums">
+                  <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                     {t.pos.roleLimitPct}: {cartSummary.roleDiscountLimit}%
                   </span>
                 </div>
 
                 {cartSummary.requiresDiscountPin && (
-                  <div className="flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">
+                  <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
                     <KeyRound className="h-3.5 w-3.5 shrink-0" />
                     <span>{t.pos.pinOverrideNeeded}</span>
                   </div>
@@ -2167,30 +2232,32 @@ export function PosView({
 
                 {settings?.moduleFbrEnabled && cartSummary.gstAmount > 0 && (
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600">
+                    <span className="text-slate-600 dark:text-slate-400">
                       GST ({cartSummary.gstRatePct}%)
                     </span>
-                    <span className="font-mono font-medium text-teal-800 tabular-nums">
+                    <span className="font-mono font-medium text-teal-700 dark:text-teal-400 tabular-nums">
                       +{formatPKR(cartSummary.gstAmount, { locale: language })}
                     </span>
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-                  <span className="text-sm font-bold text-slate-900">{t.pos.netPayable}</span>
-                  <span className="font-mono text-2xl font-bold text-teal-800 tabular-nums">
+                <div className="flex items-baseline justify-between border-t border-slate-200 pt-3.5 dark:border-slate-800">
+                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {t.pos.netPayable}
+                  </span>
+                  <span className="font-mono text-3xl font-semibold tracking-tight text-teal-700 dark:text-teal-400 tabular-nums">
                     {formatPKR(cartSummary.netTotal, { locale: language })}
                   </span>
                 </div>
               </div>
 
               {/* Payment Collection */}
-              <div className="mt-5 border-t border-slate-200 pt-4">
+              <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-900">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     {t.pos.paymentSection}
                   </span>
-                  <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
                     <input
                       ref={splitCheckboxRef}
                       type="checkbox"
@@ -2210,15 +2277,16 @@ export function PosView({
                           ]);
                         }
                       }}
+                      className="accent-teal-700"
                     />
                     <span>{t.pos.splitPayment}</span>
                   </label>
                 </div>
 
                 {settings?.moduleCreditEnabled && (
-                  <div className="mt-3 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs">
-                    <label className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span className="font-semibold text-amber-950">
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs dark:border-amber-500/40 dark:bg-amber-950/30">
+                    <label className="flex cursor-pointer items-center justify-between gap-2">
+                      <span className="font-semibold text-amber-950 dark:text-amber-200">
                         Credit / Udhaar Bill
                       </span>
                       <input
@@ -2230,26 +2298,28 @@ export function PosView({
                       />
                     </label>
                     {!selectedCustomerId || selectedCustomerId === "cus-walkin-01" ? (
-                      <div className="mt-1 text-xs text-amber-800">
+                      <div className="mt-1 text-xs text-amber-800 dark:text-amber-300">
                         Attach a registered customer above to enable Udhaar billing.
                       </div>
-                    ) : (() => {
-                      const c = customers.find((x) => x.id === selectedCustomerId);
-                      const avail = Math.max(0, (c?.creditLimit || 0) - (c?.creditBalance || 0));
-                      return (
-                        <div className="mt-1 font-mono text-xs text-amber-900">
-                          Due: {formatPKR(c?.creditBalance || 0, { locale: language })} · Avail:{" "}
-                          {formatPKR(avail, { locale: language })}
-                          {isCredit && " · Enter partial cash paid below (0 for full credit)"}
-                        </div>
-                      );
-                    })()}
+                    ) : (
+                      (() => {
+                        const c = customers.find((x) => x.id === selectedCustomerId);
+                        const avail = Math.max(0, (c?.creditLimit || 0) - (c?.creditBalance || 0));
+                        return (
+                          <div className="mt-1 font-mono text-xs text-amber-900 dark:text-amber-200">
+                            Due: {formatPKR(c?.creditBalance || 0, { locale: language })} · Avail:{" "}
+                            {formatPKR(avail, { locale: language })}
+                            {isCredit && " · Enter partial cash paid below (0 for full credit)"}
+                          </div>
+                        );
+                      })()
+                    )}
                   </div>
                 )}
 
                 {!splitMode ? (
                   <div className="mt-3 space-y-3">
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    <div className="grid grid-cols-3 gap-2">
                       {(
                         [
                           { id: "cash", label: "Cash" },
@@ -2266,10 +2336,10 @@ export function PosView({
                           }}
                           type="button"
                           onClick={() => setPaymentMethod(pm.id)}
-                          className={`rounded-md border px-2 py-2 text-xs font-semibold transition-colors ${
+                          className={`rounded-lg border px-2 py-2.5 text-xs font-semibold transition-colors ${
                             paymentMethod === pm.id
-                              ? "border-teal-700 bg-teal-50 text-teal-900"
-                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                              ? "border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-500/15 dark:text-teal-300"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800"
                           }`}
                         >
                           {pm.label}
@@ -2278,9 +2348,9 @@ export function PosView({
                     </div>
 
                     {paymentMethod === "cash" && (
-                      <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
                         <div>
-                          <label className="block text-xs font-medium text-slate-600">
+                          <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                             {t.pos.cashTendered}
                           </label>
                           <input
@@ -2291,12 +2361,14 @@ export function PosView({
                             value={cashTendered}
                             onChange={(e) => setCashTendered(e.target.value)}
                             placeholder={String(cartSummary.netTotal)}
-                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-teal-700 focus:outline-none"
+                            className="app-input mt-1 min-h-[38px] w-full font-mono text-sm tabular-nums"
                           />
                         </div>
                         <div className="text-end">
-                          <div className="text-xs text-slate-500">{t.pos.changeDue}</div>
-                          <div className="mt-1.5 font-mono text-sm font-bold text-emerald-700 tabular-nums">
+                          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                            {t.pos.changeDue}
+                          </div>
+                          <div className="mt-2 font-mono text-lg font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                             {formatPKR(cashChangeDue, { locale: language })}
                           </div>
                         </div>
@@ -2318,7 +2390,7 @@ export function PosView({
                               )
                             )
                           }
-                          className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         >
                           <option value="cash">Cash</option>
                           <option value="card">Card</option>
@@ -2341,7 +2413,7 @@ export function PosView({
                             )
                           }
                           placeholder="Amount"
-                          className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs tabular-nums"
+                          className="app-input min-h-[36px] w-full font-mono text-xs tabular-nums"
                         />
                         {splitPayments.length > 2 && (
                           <button
@@ -2349,7 +2421,7 @@ export function PosView({
                             onClick={() =>
                               setSplitPayments((prev) => prev.filter((r) => r.uid !== row.uid))
                             }
-                            className="p-1 text-slate-400 hover:text-red-700"
+                            className="p-1 text-slate-400 hover:text-red-700 dark:hover:text-red-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -2369,7 +2441,7 @@ export function PosView({
                           },
                         ])
                       }
-                      className="text-xs font-medium text-teal-700 hover:underline"
+                      className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
                     >
                       + {t.pos.addPaymentRow}
                     </button>
@@ -2380,7 +2452,7 @@ export function PosView({
                   type="button"
                   disabled={!activeShift || cartSummary.lines.length === 0 || submittingSale}
                   onClick={() => void executeCheckout()}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-teal-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500"
+                  className="btn-primary mt-5 min-h-[48px] w-full text-sm font-semibold disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
                 >
                   <Banknote className="h-4 w-4" />
                   <span>{submittingSale ? t.pos.processingSale : t.pos.completeSaleBtn}</span>
@@ -2391,68 +2463,77 @@ export function PosView({
         </div>
       ) : (
         /* Recent Bills & Void Tab */
-        <div className="no-print rounded-lg border border-slate-200 bg-white p-6">
+        <div className="no-print app-card p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative w-full max-w-sm">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
                 type="text"
                 value={billSearch}
                 onChange={(e) => setBillSearch(e.target.value)}
                 placeholder={t.pos.recentBillsPlaceholder}
-                className="w-full rounded-md border border-slate-300 py-2 ps-9 pe-3 text-xs focus:border-teal-700 focus:outline-none"
+                className="app-input min-h-[40px] w-full ps-11 pe-3 text-sm"
               />
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
               Completed bills are permanent and cannot be deleted.
             </div>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-start text-xs">
+            <table className="w-full border-collapse text-start text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pe-3 text-start font-semibold">Bill No.</th>
-                  <th className="py-2 px-3 text-start font-semibold">Date & Cashier</th>
-                  <th className="py-2 px-3 text-start font-semibold">Items / Patient</th>
-                  <th className="py-2 px-3 text-end font-semibold">Net Total</th>
-                  <th className="py-2 px-3 text-start font-semibold">Status</th>
-                  <th className="py-2 ps-3 text-end font-semibold">Actions</th>
+                <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <th className="py-2.5 pe-3 text-start">Bill No.</th>
+                  <th className="py-2.5 px-3 text-start">Date & Cashier</th>
+                  <th className="py-2.5 px-3 text-start">Items / Patient</th>
+                  <th className="py-2.5 px-3 text-end">Net Total</th>
+                  <th className="py-2.5 px-3 text-start">Status</th>
+                  <th className="py-2.5 ps-3 text-end">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredRecentSales.map((sale) => (
-                  <tr key={sale.id} className="hover:bg-slate-50">
-                    <td className="py-3 pe-3 font-mono font-semibold text-slate-900">
+                  <tr
+                    key={sale.id}
+                    className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                  >
+                    <td className="py-3 pe-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {sale.billNo}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-mono text-xs text-slate-700 tabular-nums">
+                      <div className="font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
                         {new Date(sale.createdAt).toLocaleString()}
                       </div>
-                      <div className="text-xs text-slate-500">{sale.cashierName}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {sale.cashierName}
+                      </div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="text-slate-800">
-                        {sale.items.map((i) => `${i.productBrandName} (${i.qtySold} ${i.unitLevel})`).join(", ")}
+                      <div className="text-slate-800 dark:text-slate-200">
+                        {sale.items
+                          .map((i) => `${i.productBrandName} (${i.qtySold} ${i.unitLevel})`)
+                          .join(", ")}
                       </div>
                       {sale.patientName && (
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
                           Patient: {sale.patientName} · Rx: {sale.prescriptionRef || "—"}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-end font-mono font-semibold text-slate-900 tabular-nums">
+                    <td className="py-3 px-3 text-end font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                       {formatPKR(sale.netTotal, { locale: language })}
                     </td>
                     <td className="py-3 px-3">
                       {sale.status === "voided" ? (
-                        <span className="font-mono text-xs font-bold text-red-700">
-                          {t.pos.voidedBadge}
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-700 dark:text-red-400">
+                          <span className="status-dot bg-red-500" aria-hidden="true" />
+                          <span>{t.pos.voidedBadge}</span>
                         </span>
                       ) : (
-                        <span className="font-mono text-xs font-semibold text-emerald-700">
-                          COMPLETED
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                          <span className="status-dot bg-emerald-500" aria-hidden="true" />
+                          <span>Completed</span>
                         </span>
                       )}
                     </td>
@@ -2461,9 +2542,9 @@ export function PosView({
                         <button
                           type="button"
                           onClick={() => setReceiptSale(sale)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="btn-secondary min-h-[34px] px-3 py-1.5 text-xs"
                         >
-                          <Printer className="h-3 w-3" />
+                          <Printer className="h-3.5 w-3.5" />
                           <span>{t.pos.reprintBtn}</span>
                         </button>
                         {canVoidBill && sale.status === "completed" && (
@@ -2473,9 +2554,9 @@ export function PosView({
                               setVoidTargetSale(sale);
                               setVoidReasonInput("");
                             }}
-                            className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950/40"
                           >
-                            <RotateCcw className="h-3 w-3" />
+                            <RotateCcw className="h-3.5 w-3.5" />
                             <span>{t.pos.voidBtn}</span>
                           </button>
                         )}
@@ -2505,30 +2586,32 @@ export function PosView({
       {/* Void Bill Reason Dialog (Direct for Owner, PIN modal for Pharmacist) */}
       {voidTargetSale && !voidPinModalOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <Receipt className="h-4 w-4 text-red-700" />
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Receipt className="h-4 w-4 text-red-700 dark:text-red-400" />
               <span>
                 {t.pos.voidBtn} · {voidTargetSale.billNo}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-600">{t.pos.voidReasonPrompt}</p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              {t.pos.voidReasonPrompt}
+            </p>
             <textarea
               rows={2}
               value={voidReasonInput}
               onChange={(e) => setVoidReasonInput(e.target.value)}
               placeholder="e.g., Wrong dosage dispensed before customer left counter"
-              className="mt-3 w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
+              className="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setVoidTargetSale(null)}
-                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="btn-secondary min-h-[38px] px-3.5 text-xs"
               >
                 {t.users.cancel}
               </button>
@@ -2543,7 +2626,7 @@ export function PosView({
                     setVoidPinModalOpen(true);
                   }
                 }}
-                className="rounded-md bg-red-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                className="btn-danger min-h-[38px] px-4 text-xs disabled:opacity-50"
               >
                 {canVoidDirectly ? t.pos.voidBtn : t.pos.continueWithOwnerPin}
               </button>
@@ -2573,25 +2656,25 @@ export function PosView({
       {/* Hold Bill Modal (F6) */}
       {holdModalOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <PauseCircle className="h-4 w-4 text-amber-600" />
+              <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+                <PauseCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                 <span>{t.heldBills.holdBtn}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setHoldModalOpen(false)}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
               Saves {cartSummary.lines.length} line(s) (
               {formatPKR(cartSummary.netTotal, { locale: language })}) without deducting stock.
             </p>
@@ -2607,13 +2690,13 @@ export function PosView({
                   void handleHoldCurrentBill();
                 }
               }}
-              className="mt-3 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+              className="app-input mt-3 w-full"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setHoldModalOpen(false)}
-                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="btn-secondary min-h-[38px] px-3.5 text-xs"
               >
                 {t.users.cancel}
               </button>
@@ -2621,7 +2704,7 @@ export function PosView({
                 type="button"
                 disabled={holdingBill}
                 onClick={() => void handleHoldCurrentBill()}
-                className="rounded-md bg-amber-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
               >
                 {holdingBill ? "Saving..." : t.heldBills.confirmHoldBtn}
               </button>
@@ -2633,14 +2716,14 @@ export function PosView({
       {/* Held Bills Queue Drawer / Modal (F7) */}
       {heldDrawerOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex justify-end bg-slate-900/50"
+          className="no-print fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
         >
-          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <FolderClock className="h-4 w-4 text-amber-600" />
+          <div className="flex h-full w-full max-w-md flex-col bg-white shadow-xl dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+                <FolderClock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                 <span>
                   {t.heldBills.modalTitle} ({heldBills.length})
                 </span>
@@ -2651,61 +2734,63 @@ export function PosView({
                   setHeldDrawerOpen(false);
                   setDiscardConfirmId(null);
                 }}
-                className="rounded p-1 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                 aria-label="Close held bills drawer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {heldBills.length === 0 ? (
-                <p className="py-12 text-center text-xs text-slate-500">{t.heldBills.empty}</p>
+                <p className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                  {t.heldBills.empty}
+                </p>
               ) : (
                 heldBills.map((hb) => (
                   <div
                     key={hb.id}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-2"
+                    className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-800/60"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-teal-800">
+                          <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-400">
                             {hb.holdNo}
                           </span>
-                          <span className="truncate text-xs font-semibold text-slate-900">
+                          <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {hb.label}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-xs text-slate-500">
+                        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                           {hb.items.length} line(s) · By {hb.heldByName} ·{" "}
                           {hb.createdAt.slice(11, 16)}
                         </div>
                       </div>
-                      <span className="font-mono text-xs font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                      <span className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
                         {formatPKR(hb.estimatedTotal, { locale: language })}
                       </span>
                     </div>
 
-                    <div className="text-xs text-slate-600">
+                    <div className="text-xs text-slate-600 dark:text-slate-300">
                       {hb.items.map((i) => `${i.brandName} ×${i.qty} ${i.unitLevel}`).join(", ")}
                     </div>
 
                     {discardConfirmId === hb.id ? (
-                      <div className="rounded border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+                      <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200">
                         <p>{t.heldBills.discardConfirm}</p>
                         <div className="mt-2 flex justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setDiscardConfirmId(null)}
-                            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700"
+                            className="btn-secondary min-h-[32px] px-2.5 py-1 text-xs"
                           >
                             {t.users.cancel}
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleDiscardHeldBill(hb.id)}
-                            className="rounded bg-red-700 px-2.5 py-1 font-semibold text-white hover:bg-red-800"
+                            className="btn-danger min-h-[32px] px-2.5 py-1 text-xs"
                           >
                             Confirm Discard
                           </button>
@@ -2716,7 +2801,7 @@ export function PosView({
                         <button
                           type="button"
                           onClick={() => setDiscardConfirmId(hb.id)}
-                          className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                          className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950/40"
                         >
                           {t.heldBills.discardBtn}
                         </button>
@@ -2724,7 +2809,7 @@ export function PosView({
                           type="button"
                           disabled={resumingBillId === hb.id}
                           onClick={() => void handleResumeHeldBill(hb.id)}
-                          className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                          className="btn-primary min-h-[32px] px-3 py-1 text-xs"
                         >
                           <PlayCircle className="h-3.5 w-3.5" />
                           <span>
@@ -2741,7 +2826,7 @@ export function PosView({
         </div>
       )}
 
-      {/* Thermal Receipt Modal */}
+      {/* Thermal Receipt Modal (stays strictly white paper inside preview) */}
       <ThermalReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />
     </div>
   );
