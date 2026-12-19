@@ -251,7 +251,7 @@ export function ReturnsView() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">{t.returns.title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.returns.title}</h1>
         <p className="mt-1 text-sm text-slate-600">{t.returns.subtitle}</p>
       </div>
 
@@ -285,7 +285,7 @@ export function ReturnsView() {
 
         {recentCompleted.length > 0 && (
           <div className="mt-4 border-t border-slate-100 pt-3">
-            <div className="text-[11px] font-semibold text-slate-500">
+            <div className="text-xs font-semibold text-slate-500">
               {t.returns.recentCompletedTitle}
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -297,7 +297,7 @@ export function ReturnsView() {
                     setBillInput(s.billNo);
                     void performLookup(s.billNo);
                   }}
-                  className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-800 hover:border-teal-700 hover:bg-teal-50"
+                  className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-800 hover:border-teal-700 hover:bg-teal-50"
                 >
                   {s.billNo} · {formatPKR(s.netTotal, { locale: language })}
                 </button>
@@ -395,12 +395,12 @@ export function ReturnsView() {
                             <div className="font-semibold text-slate-900">
                               {item.productBrandName} {item.productStrength}
                             </div>
-                            <div className="font-mono text-[11px] text-slate-500">
+                            <div className="font-mono text-xs text-slate-500">
                               Batch {item.batchNo} · Exp {item.expiryDate}
                               {item.isExpiredBatch ? " (EXPIRED — Owner PIN)" : ""}
                               {item.isControlled ? " · CONTROLLED (Owner PIN)" : ""}
                             </div>
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-xs text-slate-400">
                               Sold: {item.qtySold} {item.unitLevel} · 1 strip = {item.stripSize}{" "}
                               {item.baseUnit}s
                             </div>
@@ -447,7 +447,7 @@ export function ReturnsView() {
                                       },
                                     }))
                                   }
-                                  className="rounded border border-slate-300 bg-slate-50 px-1.5 py-1 font-mono text-[10px] hover:bg-slate-100"
+                                  className="rounded border border-slate-300 bg-slate-50 px-1.5 py-1 font-mono text-xs hover:bg-slate-100"
                                 >
                                   +1 Strip
                                 </button>
@@ -461,7 +461,7 @@ export function ReturnsView() {
                                       [item.id]: { ...draft, qtyReturnedSmallest: remaining },
                                     }))
                                   }
-                                  className="rounded border border-slate-300 bg-slate-50 px-1.5 py-1 text-[10px] hover:bg-slate-100"
+                                  className="rounded border border-slate-300 bg-slate-50 px-1.5 py-1 text-xs hover:bg-slate-100"
                                 >
                                   All
                                 </button>
@@ -518,7 +518,7 @@ export function ReturnsView() {
                     <option value="exchange">{t.returns.refundExchange}</option>
                   </select>
                   {refundMethod === "cash" && !hasOpenShift && (
-                    <div className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                    <div className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-700">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                       <span>{t.returns.noShiftForCashWarning}</span>
                     </div>
@@ -578,7 +578,7 @@ export function ReturnsView() {
                       </span>
                     </div>
                     <div className="mt-0.5 text-slate-600">Reason: {rh.reason}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                    <div className="mt-0.5 font-mono text-xs text-slate-500">
                       {rh.items
                         .map(
                           (ri) =>

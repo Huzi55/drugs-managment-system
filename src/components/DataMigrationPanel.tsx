@@ -268,9 +268,9 @@ export function DataMigrationPanel() {
                   className="text-start"
                 >
                   <div className="text-xs font-semibold text-slate-900">{card.title}</div>
-                  <p className="mt-0.5 text-[11px] text-slate-600">{card.description}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">{card.description}</p>
                   {card.requiresNote && (
-                    <div className="mt-1 text-[10px] font-medium text-amber-800">
+                    <div className="mt-1 text-xs font-medium text-amber-800">
                       {card.requiresNote}
                     </div>
                   )}
@@ -280,7 +280,7 @@ export function DataMigrationPanel() {
                 <button
                   type="button"
                   onClick={() => void handleDownloadTemplate(card.key, "xlsx")}
-                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   <Download className="h-3 w-3 text-teal-700" />
                   <span>{t.migration.excelBtn}</span>
@@ -288,7 +288,7 @@ export function DataMigrationPanel() {
                 <button
                   type="button"
                   onClick={() => void handleDownloadTemplate(card.key, "csv")}
-                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   <Download className="h-3 w-3 text-teal-700" />
                   <span>{t.migration.csvBtn}</span>
@@ -373,7 +373,7 @@ export function DataMigrationPanel() {
                 <button
                   type="button"
                   onClick={() => handleDownloadErrorCsv(result.errorCsv)}
-                  className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                  className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
                 >
                   <Download className="h-3 w-3" />
                   <span>{t.migration.downloadErrorCsv}</span>
@@ -383,7 +383,7 @@ export function DataMigrationPanel() {
 
             {result.errors.length > 0 && (
               <div className="max-h-48 overflow-y-auto rounded border border-red-200 bg-white">
-                <table className="w-full text-start text-[11px]">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-red-50 text-red-900">
                     <tr>
                       <th className="px-2.5 py-1.5 text-start">{t.migration.colRow}</th>

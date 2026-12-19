@@ -189,7 +189,7 @@ export function WorkspaceShell() {
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-teal-700 text-white">
               <ShieldCheck className="h-4 w-4" />
             </div>
-            <span className="truncate text-sm font-bold text-slate-900">
+            <span className="truncate text-sm font-semibold text-slate-900">
               {settings?.shopName || t.appTitle}
             </span>
           </div>
@@ -246,9 +246,9 @@ export function WorkspaceShell() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500 min-w-0 truncate">
+            <div className="flex items-center gap-2 text-sm text-slate-500 min-w-0 truncate">
               <span className="hidden sm:inline font-medium text-slate-700 whitespace-nowrap">
-                {t.appTitle}
+                {settings?.shopName || t.appTitle}
               </span>
               <span className="hidden sm:inline" aria-hidden="true">
                 /
@@ -257,15 +257,15 @@ export function WorkspaceShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 whitespace-nowrap">
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="hidden sm:flex items-center gap-2 text-sm text-slate-600 whitespace-nowrap">
               <span className="font-semibold text-slate-900">{user.name}</span>
               <span aria-hidden="true">·</span>
               <span>{t.roles[user.role]}</span>
               {minutesLeft !== null && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-slate-500">
+                  <span className="font-mono text-xs tabular-nums text-slate-500">
                     {minutesLeft}m
                   </span>
                 </>
@@ -275,7 +275,7 @@ export function WorkspaceShell() {
             <button
               type="button"
               onClick={toggleLanguage}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
             >
               <Languages className="h-3.5 w-3.5 text-teal-700" />
               <span>{t.header.languageToggle}</span>
@@ -284,7 +284,7 @@ export function WorkspaceShell() {
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-red-300 hover:text-red-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-red-300 hover:text-red-700 whitespace-nowrap shrink-0"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{t.header.signOut}</span>

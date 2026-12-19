@@ -80,7 +80,7 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.overview.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.overview.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.overview.subtitle}</p>
         </div>
 
@@ -215,7 +215,7 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
               {metrics ? formatPKR(metrics.totalSupplierPayable, { locale: language }) : "—"}
             </div>
             {metrics && (metrics.overduePaymentsCount > 0 || metrics.dueSoonPaymentsCount > 0) && (
-              <div className="mt-1 font-mono text-[11px] font-semibold text-red-700 tabular-nums">
+              <div className="mt-1 font-mono text-xs font-semibold text-red-700 tabular-nums">
                 {metrics.overduePaymentsCount} overdue · {metrics.dueSoonPaymentsCount} due &le;3d
               </div>
             )}
@@ -247,7 +247,7 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
                 : "—"}
             </div>
             {metrics?.activeShiftOpen && (
-              <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+              <div className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
                 {metrics.activeShiftOpenedBy} · Float{" "}
                 {formatPKR(metrics.activeShiftOpeningCash, { locale: language })}
               </div>
@@ -267,7 +267,7 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
               {metrics ? formatPKR(metrics.todayNetSales, { locale: language }) : "—"}
             </div>
             {metrics && (
-              <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+              <div className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
                 {metrics.todayBillsCount} completed bills
               </div>
             )}
@@ -286,7 +286,7 @@ export function OverviewView({ onNavigate }: OverviewViewProps) {
               {metrics ? formatPKR(metrics.todayReturnsTotal, { locale: language }) : "—"}
             </div>
             {metrics && (
-              <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+              <div className="mt-1 font-mono text-xs text-slate-500 tabular-nums">
                 {metrics.todayReturnsCount} returns processed
               </div>
             )}

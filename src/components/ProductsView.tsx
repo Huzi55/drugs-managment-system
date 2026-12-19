@@ -166,12 +166,12 @@ export function ProductsView() {
       return "MRP, box price, and strip price must be positive.";
     }
     if (boxPrice > mrp + 0.001) {
-      return "Rule 6: Box selling price cannot exceed MRP.";
+      return "Box selling price cannot exceed MRP.";
     }
     const stripsPerBox = Math.max(1, boxSize / Math.max(1, stripSize));
     const maxStrip = mrp / stripsPerBox;
     if (stripPrice > maxStrip + 0.05) {
-      return `Rule 6: Strip price cannot exceed MRP per strip (${formatPKR(maxStrip)}).`;
+      return `Strip price cannot exceed MRP per strip (${formatPKR(maxStrip)}).`;
     }
     return null;
   }, [mrp, boxPrice, stripPrice, boxSize, stripSize]);
@@ -402,7 +402,7 @@ export function ProductsView() {
       <div className={labelProduct ? "no-print space-y-6" : "space-y-6"}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.products.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.products.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.products.subtitle}</p>
         </div>
 
@@ -559,24 +559,24 @@ export function ProductsView() {
                       <div className="mt-0.5 text-slate-600">
                         {p.genericFormula} · {p.strength} · {p.dosageForm}
                       </div>
-                      <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                      <div className="mt-0.5 font-mono text-xs text-slate-500">
                         {p.manufacturer}
                         {p.barcodes[0] ? ` · ${p.barcodes[0]}` : ""}
                       </div>
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-medium text-slate-800">{p.category}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-teal-800 font-medium">
+                      <div className="mt-0.5 font-mono text-xs text-teal-800 font-medium">
                         {p.rackLocation ? `Rack ${p.rackLocation}` : "No rack assigned"}
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] text-slate-700 tabular-nums">
+                    <td className="py-3 px-3 font-mono text-xs text-slate-700 tabular-nums">
                       <div>1 Box = {p.boxSize} {p.baseUnit}s</div>
                       <div className="text-slate-500">
                         1 Strip = {p.stripSize} · {p.looseAllowed ? "Loose OK" : "Full Pack Only"}
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-end font-mono text-[11px] tabular-nums">
+                    <td className="py-3 px-3 text-end font-mono text-xs tabular-nums">
                       <div className="font-semibold text-slate-900">
                         MRP {formatPKR(p.mrp, { locale: language })}
                       </div>
@@ -597,21 +597,21 @@ export function ProductsView() {
                       >
                         {p.sellableStock} {p.baseUnit}s
                       </div>
-                      <div className="text-[11px] text-slate-500">{p.packBreakdown}</div>
+                      <div className="text-xs text-slate-500">{p.packBreakdown}</div>
                       {p.isLowStock && (
-                        <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                        <div className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
                           <AlertTriangle className="h-3 w-3" />
                           <span>Reorder ≤ {p.reorderLevel}</span>
                         </div>
                       )}
                       {p.expiredStock > 0 && (
-                        <div className="mt-0.5 text-[11px] font-semibold text-red-700">
+                        <div className="mt-0.5 text-xs font-semibold text-red-700">
                           +{p.expiredStock} expired (blocked)
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="space-y-1 text-[11px]">
+                      <div className="space-y-1 text-xs">
                         {p.isControlled && (
                           <div className="inline-flex items-center gap-1 font-semibold text-red-700">
                             <ShieldAlert className="h-3.5 w-3.5" />
@@ -632,7 +632,7 @@ export function ProductsView() {
                           type="button"
                           onClick={() => setLabelProduct(p)}
                           title={t.products.printLabelsBtn}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
                         >
                           <Barcode className="h-3 w-3" />
                           <span>{t.products.printLabelsBtn}</span>
@@ -640,14 +640,14 @@ export function ProductsView() {
                         <button
                           type="button"
                           onClick={() => setSubstitutesFor(p)}
-                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
                           {t.products.substitutesBtn} ({p.substitutes.length})
                         </button>
                         <button
                           type="button"
                           onClick={() => void openPriceHistory(p)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
                           <History className="h-3 w-3" />
                           <span>{t.products.priceHistoryBtn}</span>
@@ -656,7 +656,7 @@ export function ProductsView() {
                           <button
                             type="button"
                             onClick={() => openEditModal(p)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
                           >
                             <Edit3 className="h-3 w-3" />
                             <span>{t.products.editBtn}</span>
@@ -1146,7 +1146,7 @@ export function ProductsView() {
                   <tbody className="divide-y divide-slate-100">
                     {priceHistoryRows.map((row) => (
                       <tr key={row.id}>
-                        <td className="py-2.5 pe-3 font-mono text-[11px] text-slate-600 tabular-nums">
+                        <td className="py-2.5 pe-3 font-mono text-xs text-slate-600 tabular-nums">
                           {new Date(row.createdAt).toLocaleString()}
                         </td>
                         <td className="py-2.5 px-3 text-end font-mono tabular-nums">
@@ -1286,7 +1286,7 @@ export function ProductsView() {
 
       <BarcodeLabelModal
         product={labelProduct}
-        shopName={settings?.shopName || "MedCore Pharmacy"}
+        shopName={settings?.shopName || "Sherwani Drugs House"}
         onClose={() => setLabelProduct(null)}
         onBarcodePersisted={() => void loadProducts()}
       />

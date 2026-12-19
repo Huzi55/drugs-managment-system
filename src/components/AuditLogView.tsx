@@ -61,7 +61,7 @@ export function AuditLogView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.audit.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.audit.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.audit.subtitle}</p>
         </div>
 
@@ -150,7 +150,7 @@ export function AuditLogView() {
               ) : (
                 logs.map((entry) => (
                   <tr key={entry.id} className="align-top hover:bg-slate-50">
-                    <td className="py-3 pe-3 font-mono text-[11px] text-slate-600 whitespace-nowrap tabular-nums">
+                    <td className="py-3 pe-3 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
                       {new Date(entry.createdAt).toLocaleString()}
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
@@ -158,13 +158,13 @@ export function AuditLogView() {
                       <span className="mx-1 text-slate-400">·</span>
                       <span className="text-slate-600">{t.roles[entry.role]}</span>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] font-semibold text-slate-800 whitespace-nowrap">
+                    <td className="py-3 px-3 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
                       {entry.action}
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                    <td className="py-3 px-3 font-mono text-xs text-slate-600 whitespace-nowrap">
                       {entry.entityType} · {entry.entityId}
                     </td>
-                    <td className="py-3 px-3 max-w-xs font-mono text-[11px] text-slate-700 break-all">
+                    <td className="py-3 px-3 max-w-xs font-mono text-xs text-slate-700 break-all">
                       {entry.oldValue || entry.newValue ? (
                         <div>
                           {entry.oldValue && (

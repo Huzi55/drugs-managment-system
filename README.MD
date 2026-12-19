@@ -1,4 +1,4 @@
-# MedCore Pharmacy POS
+# Sherwani Drugs House
 
 Offline-first pharmacy management, FEFO batch inventory, DRAP Controlled Drug Register, Go-Live Data Migration Center, and POS billing built with Next.js, SQLite (`better-sqlite3` + Drizzle ORM), optional Docker deployment, and optional Windows Electron desktop packaging.
 
@@ -55,8 +55,8 @@ Electron dependencies (including optional `electron-updater`) are intentionally 
    npm install
    npm run dist:win
    ```
-3. The NSIS installer is written to `dist-electron/MedCore-Pharmacy-POS-Setup-1.2.0.exe`.
-4. At runtime, Electron stores `pharmacy.db`, `.secrets.json`, prescriptions, and encrypted backups inside `%APPDATA%\MedCore Pharmacy POS\data` so app upgrades never overwrite pharmacy records.
+3. The NSIS installer is written to `dist-electron/Sherwani-Drugs-House-Setup-1.2.0.exe`.
+4. At runtime, Electron stores `pharmacy.db`, `.secrets.json`, prescriptions, and encrypted backups inside `%APPDATA%\Sherwani Drugs House\data` so app upgrades never overwrite pharmacy records.
 5. **Optional Auto-Updater**: Packaged Windows builds support non-blocking background update checks via `electron-updater` when configured with a valid HTTPS release feed (`MEDCORE_UPDATE_FEED_URL` or the `publish` block in `electron/electron-builder.yml`). If offline or unconfigured, update checks are skipped silently so counter billing never stalls.
 
 ## Environment Variable Reference
@@ -89,7 +89,7 @@ Electron dependencies (including optional `electron-updater`) are intentionally 
 1. Open **Backups** (available to `owner` and `admin`) and export an encrypted `.enc.json` snapshot daily.
 2. Copy the encrypted file to an external USB drive or configure `BACKUP_CLOUD_ENDPOINT`.
 3. **Second-PC Restore (`< 30 minutes`)**:
-   - Install MedCore Pharmacy POS on the replacement PC.
+   - Install Sherwani Drugs House on the replacement PC.
    - Sign in, open **Backups → Restore Backup**, and upload the `.enc.json` file.
    - If the backup used a custom passphrase, enter the passphrase. If it is a server-mode/auto backup, paste the exported **Recovery Key** (or configure the original `BACKUP_ENCRYPTION_KEY` env var).
    - Confirm record counts (products, active batches, controlled register, shifts, and sales totals) before committing the restore.

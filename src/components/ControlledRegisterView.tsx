@@ -178,7 +178,7 @@ export function ControlledRegisterView() {
     const delta = Number(deltaQtyInput);
     const reasonText = (overrideReason || correctionReason).trim();
     if (!Number.isInteger(delta) || delta === 0) {
-      const msg = "Delta quantity must be a non-zero integer.";
+      const msg = "Adjustment quantity must be a non-zero whole number.";
       setError(msg);
       return { ok: false, error: msg };
     }
@@ -234,7 +234,7 @@ export function ControlledRegisterView() {
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.controlled.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.controlled.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.controlled.subtitle}</p>
         </div>
 
@@ -338,14 +338,14 @@ export function ControlledRegisterView() {
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             aria-label="From date"
-            className="w-full rounded-md border border-slate-300 px-2 py-2 font-mono text-[11px] focus:border-teal-700 focus:outline-none"
+            className="w-full rounded-md border border-slate-300 px-2 py-2 font-mono text-xs focus:border-teal-700 focus:outline-none"
           />
           <input
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
             aria-label="To date"
-            className="w-full rounded-md border border-slate-300 px-2 py-2 font-mono text-[11px] focus:border-teal-700 focus:outline-none"
+            className="w-full rounded-md border border-slate-300 px-2 py-2 font-mono text-xs focus:border-teal-700 focus:outline-none"
           />
         </div>
       </div>
@@ -411,7 +411,7 @@ export function ControlledRegisterView() {
               <tbody className="divide-y divide-slate-100">
                 {data.entries.map((entry) => (
                   <tr key={entry.id} className="align-top hover:bg-slate-50">
-                    <td className="py-2.5 pe-2 font-mono text-[11px] tabular-nums">
+                    <td className="py-2.5 pe-2 font-mono text-xs tabular-nums">
                       <div className="text-slate-900">{entry.entryDate}</div>
                       <div
                         className={`font-semibold uppercase ${
@@ -425,21 +425,21 @@ export function ControlledRegisterView() {
                         {entry.entryType}
                       </div>
                     </td>
-                    <td className="py-2.5 px-2 font-mono text-[11px] text-slate-900">
+                    <td className="py-2.5 px-2 font-mono text-xs text-slate-900">
                       <div>{entry.refNo}</div>
                       {entry.parentRefNo && (
-                        <div className="text-[10px] text-slate-500">Ref: {entry.parentRefNo}</div>
+                        <div className="text-xs text-slate-500">Ref: {entry.parentRefNo}</div>
                       )}
                     </td>
                     <td className="py-2.5 px-2">
                       <div className="font-semibold text-slate-900">
                         {entry.productBrandName} {entry.productStrength}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-xs text-slate-500">
                         Batch {entry.batchNo} · {entry.drapSchedule || "DRAP Controlled"}
                       </div>
                     </td>
-                    <td className="py-2.5 px-2 text-[11px]">
+                    <td className="py-2.5 px-2 text-xs">
                       {entry.patientName ? (
                         <>
                           <div className="font-medium text-slate-900">
@@ -460,7 +460,7 @@ export function ControlledRegisterView() {
                                     refNo: entry.refNo,
                                   })
                                 }
-                                className="no-print mt-1 inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800 hover:bg-teal-100"
+                                className="no-print mt-1 inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                               >
                                 <FileImage className="h-3 w-3" />
                                 <span>View Rx</span>
@@ -476,7 +476,7 @@ export function ControlledRegisterView() {
                         <div className="mt-0.5 text-amber-800">Note: {entry.correctionReason}</div>
                       )}
                     </td>
-                    <td className="py-2.5 px-2 font-mono text-[11px] text-slate-700">
+                    <td className="py-2.5 px-2 font-mono text-xs text-slate-700">
                       <div>{entry.pharmacistLicenseNo || "—"}</div>
                       <div className="text-slate-400">{entry.createdByName}</div>
                     </td>
@@ -500,7 +500,7 @@ export function ControlledRegisterView() {
                           setDeltaQtyInput("1");
                           setCorrectionReason("");
                         }}
-                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                       >
                         <Plus className="h-3 w-3" />
                         <span>{t.controlled.addCorrectionBtn}</span>
@@ -547,7 +547,7 @@ export function ControlledRegisterView() {
                   onChange={(e) => setDeltaQtyInput(e.target.value)}
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-teal-700 focus:outline-none"
                 />
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Positive adds to stock (+In), negative deducts from stock (-Out).
                 </p>
               </div>

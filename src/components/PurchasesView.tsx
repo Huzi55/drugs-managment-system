@@ -642,7 +642,7 @@ export function PurchasesView() {
   }
 
   function buildWhatsappPoMessage(po: EnrichedPurchaseOrder): string {
-    const shop = settings?.shopName || "MedCore Pharmacy";
+    const shop = settings?.shopName || "Sherwani Drugs House";
     const linesText = po.items
       .map(
         (it, idx) =>
@@ -705,7 +705,7 @@ export function PurchasesView() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.purchases.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.purchases.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.purchases.subtitle}</p>
         </div>
 
@@ -810,7 +810,7 @@ export function PurchasesView() {
                   setActivePoId(null);
                   setActivePoNo(null);
                 }}
-                className="rounded border border-teal-300 bg-white px-2.5 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-100"
+                className="rounded border border-teal-300 bg-white px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100"
               >
                 Unlink PO
               </button>
@@ -891,7 +891,7 @@ export function PurchasesView() {
           <div className="rounded-lg border border-slate-200 bg-white">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
               <h2 className="text-sm font-semibold text-slate-900">
-                GRN Line Items (Rule 7 Bonus-Adjusted Costing)
+                Purchase Items (includes free bonus stock in unit cost)
               </h2>
               <button
                 type="button"
@@ -1090,14 +1090,14 @@ export function PurchasesView() {
                       </div>
 
                       <div className="rounded-md bg-slate-50 px-3 py-1.5">
-                        <div className="text-[11px] text-slate-500">Total Stock Added</div>
+                        <div className="text-xs text-slate-500">Total Stock Added</div>
                         <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
                           {calc.totalUnitsSmallest} {product?.baseUnit || "u"}
                         </div>
                       </div>
 
                       <div className="rounded-md bg-teal-50 px-3 py-1.5">
-                        <div className="text-[11px] text-teal-800">{t.purchases.bonusCost}</div>
+                        <div className="text-xs text-teal-800">{t.purchases.bonusCost}</div>
                         <div className="font-mono text-xs font-bold text-teal-900 tabular-nums">
                           PKR {calc.bonusAdjustedCost.toFixed(4)}
                         </div>
@@ -1214,10 +1214,10 @@ export function PurchasesView() {
               <div className="flex flex-wrap items-center gap-2">
                 <Sparkles className="h-4 w-4 text-teal-700" />
                 <h2 className="text-sm font-bold text-slate-900">
-                  Smart Reorder Suggestions (FR-3.10)
+                  Smart Reorder Suggestions
                 </h2>
                 <span
-                  className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                  className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${
                     reorderData?.meta.hasSufficientHistory
                       ? "bg-emerald-50 text-emerald-700"
                       : "bg-amber-50 text-amber-800"
@@ -1328,7 +1328,7 @@ export function PurchasesView() {
                                 <div className="font-semibold text-slate-900">
                                   {formatMedicineLabel(item.brandName, item.strength)}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-xs text-slate-500">
                                   {item.genericFormula} · Rack {item.rackLocation || "—"} ·{" "}
                                   {item.boxSize} {item.baseUnit}/box
                                 </div>
@@ -1344,7 +1344,7 @@ export function PurchasesView() {
                               </td>
                               <td className="px-3 py-2.5">
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
                                     item.calculationSource === "Sales Velocity"
                                       ? "bg-emerald-50 text-emerald-700"
                                       : "bg-slate-100 text-slate-700"
@@ -1452,18 +1452,18 @@ export function PurchasesView() {
                           <tr className="hover:bg-slate-50">
                             <td className="px-4 py-3 font-mono">
                               <div className="font-bold text-slate-900">{po.poNo}</div>
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-xs text-slate-500">
                                 {po.createdAt.slice(0, 10)}
                               </div>
                             </td>
                             <td className="px-4 py-3">
                               <div className="font-medium text-slate-900">{po.supplierName}</div>
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-xs text-slate-500">
                                 {po.items.length} line(s) · By {po.createdByName}
                               </div>
                             </td>
                             <td className="px-4 py-3">
-                              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                              <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                                 {po.generatedFromSmartReorder ? "Smart Reorder" : "Manual"}
                               </span>
                             </td>
@@ -1472,7 +1472,7 @@ export function PurchasesView() {
                             </td>
                             <td className="px-4 py-3">
                               <span
-                                className={`inline-flex rounded px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                                className={`inline-flex rounded px-2 py-0.5 font-mono text-xs font-semibold uppercase ${
                                   po.status === "received"
                                     ? "bg-emerald-50 text-emerald-700"
                                     : po.status === "sent"
@@ -1485,7 +1485,7 @@ export function PurchasesView() {
                                 {po.status}
                               </span>
                               {po.receivedGrnNo && (
-                                <div className="mt-0.5 font-mono text-[11px] text-emerald-700">
+                                <div className="mt-0.5 font-mono text-xs text-emerald-700">
                                   GRN: {po.receivedGrnNo}
                                 </div>
                               )}
@@ -1496,7 +1496,7 @@ export function PurchasesView() {
                                   <button
                                     type="button"
                                     onClick={() => void handlePoStatusUpdate(po.id, "sent")}
-                                    className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                    className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                                   >
                                     Mark Sent
                                   </button>
@@ -1506,14 +1506,14 @@ export function PurchasesView() {
                                     <button
                                       type="button"
                                       onClick={() => startReceivePoAsGrn(po)}
-                                      className="rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800"
+                                      className="rounded bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800"
                                     >
                                       Receive as GRN
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => void handlePoStatusUpdate(po.id, "cancelled")}
-                                      className="rounded border border-red-200 bg-white px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                                      className="rounded border border-red-200 bg-white px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                                     >
                                       Cancel
                                     </button>
@@ -1522,7 +1522,7 @@ export function PurchasesView() {
                                 <button
                                   type="button"
                                   onClick={() => setPrintPoTarget(po)}
-                                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                                 >
                                   <Printer className="h-3 w-3" />
                                   <span>Print</span>
@@ -1533,7 +1533,7 @@ export function PurchasesView() {
                                     setCopiedWa(false);
                                     setWhatsappPoTarget(po);
                                   }}
-                                  className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                  className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                                 >
                                   <MessageCircle className="h-3 w-3" />
                                   <span>WhatsApp</span>
@@ -1543,7 +1543,7 @@ export function PurchasesView() {
                                   onClick={() => setExpandedPoId(expanded ? null : po.id)}
                                   aria-label={`Toggle order lines (${po.items.length})`}
                                   title="View order lines"
-                                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                                 >
                                   <span>{po.items.length}</span>
                                   {expanded ? (
@@ -1581,7 +1581,7 @@ export function PurchasesView() {
                                             item.productBrandName,
                                             item.productStrength
                                           )}{" "}
-                                          <span className="text-[11px] text-slate-500">
+                                          <span className="text-xs text-slate-500">
                                             ({item.productGeneric})
                                           </span>
                                         </td>
@@ -1744,7 +1744,7 @@ export function PurchasesView() {
                                       <th className="py-1.5 text-start">Batch / Expiry</th>
                                       <th className="py-1.5 text-start">Paid + Bonus</th>
                                       <th className="py-1.5 text-end">Rate / Disc</th>
-                                      <th className="py-1.5 text-end">Bonus-Adj Cost</th>
+                                      <th className="py-1.5 text-end">Actual Unit Cost</th>
                                       <th className="py-1.5 text-end">MRP</th>
                                       <th className="py-1.5 text-end">Return</th>
                                     </tr>
@@ -1802,7 +1802,7 @@ export function PurchasesView() {
                                                     batchId: matchingBatch.id,
                                                   })
                                                 }
-                                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                                               >
                                                 <RotateCcw className="h-3 w-3" />
                                                 <span>Return</span>
@@ -2408,7 +2408,7 @@ export function PurchasesView() {
           <div className="space-y-6 text-slate-900">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-300 pb-4">
               <div>
-                <h1 className="text-lg font-bold">{settings?.shopName || "Pharmacy"}</h1>
+                <h1 className="text-lg font-bold">{settings?.shopName || "Sherwani Drugs House"}</h1>
                 <p className="text-xs text-slate-600">{settings?.address}</p>
                 <p className="text-xs text-slate-600">
                   Phone: {settings?.phone} · DSL: {settings?.drugSaleLicenseNo}
@@ -2453,7 +2453,7 @@ export function PurchasesView() {
                       <div className="font-semibold">
                         {formatMedicineLabel(item.productBrandName, item.productStrength)}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-xs text-slate-500">
                         {item.productGeneric} ({item.boxSize} {item.baseUnit}/box)
                       </div>
                     </td>

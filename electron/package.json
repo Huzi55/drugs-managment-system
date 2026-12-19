@@ -1,7 +1,7 @@
 {
   "name": "medcore-pharmacy-desktop",
   "version": "1.2.0",
-  "description": "Windows Electron desktop wrapper for MedCore Pharmacy POS",
+  "description": "Windows Electron desktop wrapper for Sherwani Drugs House",
   "main": "main.js",
   "private": true,
   "scripts": {

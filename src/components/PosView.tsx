@@ -600,7 +600,7 @@ export function PosView({
       setError(null);
       if (product.sellableStock <= 0) {
         setError(
-          `Rule 1 & 3: "${product.brandName}" has 0 sellable non-expired stock. Pick an available substitute below.`
+          `"${product.brandName}" has no sellable non-expired stock. Pick an available substitute below.`
         );
         return;
       }
@@ -627,7 +627,7 @@ export function PosView({
           const nextNeeded = (existing.qtySold + 1) * multiplier;
           if (nextNeeded > product.sellableStock) {
             setError(
-              `Rule 1: Insufficient sellable stock for ${product.brandName} (${product.packBreakdown} available).`
+              `Not enough sellable stock for ${product.brandName} (${product.packBreakdown} available).`
             );
             return prev;
           }
@@ -670,7 +670,7 @@ export function PosView({
               const multiplier = getSaleUnitMultiplier(prod, line.unitLevel);
               if (nextQty * multiplier > prod.sellableStock) {
                 setError(
-                  `Rule 1: Insufficient sellable stock for ${prod.brandName} (${prod.packBreakdown} available).`
+                  `Not enough sellable stock for ${prod.brandName} (${prod.packBreakdown} available).`
                 );
                 return line;
               }
@@ -946,7 +946,7 @@ export function PosView({
         return { ok: false, error: msg };
       }
       if (cartSummary.lines.some((l) => l.exceedsStock)) {
-        const msg = "Rule 1: One or more items exceed available non-expired stock.";
+        const msg = "One or more items exceed available non-expired stock.";
         setError(msg);
         return { ok: false, error: msg };
       }
@@ -960,7 +960,7 @@ export function PosView({
         (!patientName.trim() || !doctorName.trim() || !prescriptionRef.trim())
       ) {
         const msg =
-          "Rule 5: Patient Name, Doctor Name, and Prescription Reference are mandatory for controlled drugs.";
+          "Patient Name, Doctor Name, and Prescription Reference are required for controlled medicines.";
         setError(msg);
         return { ok: false, error: msg };
       }
@@ -1351,7 +1351,7 @@ export function PosView({
       {/* Header & Tabs */}
       <div className="no-print flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.pos.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.pos.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.pos.subtitle}</p>
         </div>
 
@@ -1412,7 +1412,7 @@ export function PosView({
                   {t.pos.noOpenShiftWarning}
                 </div>
                 <p className="mt-0.5 text-xs text-amber-800">
-                  Rule 11: Counter bills require an active shift drawer session.
+                  Open a counter shift before creating bills.
                 </p>
               </div>
             </div>
@@ -1528,7 +1528,7 @@ export function PosView({
                 />
               </div>
 
-              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500">
+              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500">
                 <span>{t.pos.shortcutHints}</span>
               </div>
 
@@ -1549,17 +1549,17 @@ export function PosView({
                                 {formatMedicineLabel(p.brandName, p.strength)}
                               </span>
                               {p.rackLocation && (
-                                <span className="font-mono text-[11px] font-medium text-teal-800">
+                                <span className="font-mono text-xs font-medium text-teal-800">
                                   · Rack {p.rackLocation}
                                 </span>
                               )}
                               {p.isControlled && (
-                                <span className="font-mono text-[11px] font-semibold text-red-700">
+                                <span className="font-mono text-xs font-semibold text-red-700">
                                   · CONTROLLED
                                 </span>
                               )}
                               {!p.looseAllowed && (
-                                <span className="text-[11px] text-slate-500">· Whole Pack</span>
+                                <span className="text-xs text-slate-500">· Whole Pack</span>
                               )}
                             </div>
                             <div className="text-xs text-slate-500">
@@ -1592,7 +1592,7 @@ export function PosView({
                         {/* Out-of-stock substitutes prompt (FR-4.10) */}
                         {outOfStock && p.substitutes.length > 0 && (
                           <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2.5">
-                            <div className="text-[11px] font-semibold text-amber-900">
+                            <div className="text-xs font-semibold text-amber-900">
                               {t.pos.substitutesHeading}
                             </div>
                             <div className="mt-1.5 space-y-1">
@@ -1614,7 +1614,7 @@ export function PosView({
                                       type="button"
                                       disabled={sub.sellableStock <= 0 || !subFull}
                                       onClick={() => subFull && addProductToCart(subFull)}
-                                      className="rounded border border-teal-700 bg-white px-2 py-0.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40 whitespace-nowrap"
+                                      className="rounded border border-teal-700 bg-white px-2 py-0.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-40 whitespace-nowrap"
                                     >
                                       {t.pos.addSubstitute}
                                     </button>
@@ -1712,7 +1712,7 @@ export function PosView({
                               <div className="font-semibold text-slate-900">
                                 {formatMedicineLabel(product.brandName, product.strength)}
                               </div>
-                              <div className="font-mono text-[11px] text-slate-500">
+                              <div className="font-mono text-xs text-slate-500">
                                 Avail: {product.packBreakdown}
                                 {selectedBatch &&
                                   selectedBatch.mrp > 0 &&
@@ -1724,18 +1724,18 @@ export function PosView({
                                   )}
                               </div>
                               {!product.looseAllowed && (
-                                <div className="text-[10px] text-slate-400">
+                                <div className="text-xs text-slate-400">
                                   {t.pos.looseDisabledHint}
                                 </div>
                               )}
                               {needsFefoSplit && (
-                                <div className="mt-0.5 text-[10px] font-medium text-amber-700">
+                                <div className="mt-0.5 text-xs font-medium text-amber-700">
                                   {t.pos.fefoSplitHint}
                                   {hasMixedBatchMrps ? " · Multi-MRP split" : ""}
                                 </div>
                               )}
                               {exceedsStock && (
-                                <div className="mt-0.5 text-[10px] font-semibold text-red-700">
+                                <div className="mt-0.5 text-xs font-semibold text-red-700">
                                   Exceeds sellable stock
                                 </div>
                               )}
@@ -1772,7 +1772,7 @@ export function PosView({
                                       )
                                     );
                                   }}
-                                  className="max-w-[160px] rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-[11px] focus:border-teal-700 focus:outline-none"
+                                  className="max-w-[160px] rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-xs focus:border-teal-700 focus:outline-none"
                                 >
                                   <option value="">
                                     {t.pos.autoFefoLabel}
@@ -1789,7 +1789,7 @@ export function PosView({
                                   ))}
                                 </select>
                               ) : (
-                                <span className="font-mono text-[11px] text-slate-700">
+                                <span className="font-mono text-xs text-slate-700">
                                   {selectedBatch
                                     ? `${selectedBatch.batchNo} (${selectedBatch.expiryDate})`
                                     : t.pos.autoFefoLabel}
@@ -1873,7 +1873,7 @@ export function PosView({
                 ) : (
                   <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[11px] font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900">
                         {t.pos.patientName}
                       </label>
                       <input
@@ -1884,7 +1884,7 @@ export function PosView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900">
                         {t.pos.patientCnicOrPhone}
                       </label>
                       <input
@@ -1895,7 +1895,7 @@ export function PosView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900">
                         {t.pos.doctorName}
                       </label>
                       <input
@@ -1906,7 +1906,7 @@ export function PosView({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-red-900">
+                      <label className="block text-xs font-medium text-red-900">
                         {t.pos.prescriptionRef}
                       </label>
                       <input
@@ -1936,7 +1936,7 @@ export function PosView({
                         setSelectedCustomerId(null);
                         setCustomerSearch("");
                       }}
-                      className="text-[11px] font-medium text-slate-500 hover:text-slate-800 underline"
+                      className="text-xs font-medium text-slate-500 hover:text-slate-800 underline"
                     >
                       {t.customers.clearCustomer}
                     </button>
@@ -1944,7 +1944,7 @@ export function PosView({
                   <button
                     type="button"
                     onClick={() => setQuickCustOpen((prev) => !prev)}
-                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <UserPlus className="h-3 w-3" />
                     <span>{t.customers.quickAddBtn}</span>
@@ -1958,9 +1958,9 @@ export function PosView({
                   <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs">
                     <div className="min-w-0">
                       <div className="font-semibold text-teal-950 truncate">{selected.name}</div>
-                      <div className="font-mono text-[11px] text-teal-800">{selected.phone}</div>
+                      <div className="font-mono text-xs text-teal-800">{selected.phone}</div>
                     </div>
-                    <div className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-mono text-[11px] font-bold text-teal-900 shrink-0">
+                    <div className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 font-mono text-xs font-bold text-teal-900 shrink-0">
                       <Award className="h-3 w-3 text-teal-700" />
                       <span>{selected.loyaltyPoints} pts</span>
                     </div>
@@ -2002,7 +2002,7 @@ export function PosView({
                             className="flex w-full items-center justify-between px-2.5 py-1.5 text-start text-xs hover:bg-teal-50"
                           >
                             <span className="font-medium text-slate-900 truncate">{c.name}</span>
-                            <span className="font-mono text-[11px] text-slate-500">
+                            <span className="font-mono text-xs text-slate-500">
                               {c.phone} · {c.loyaltyPoints}pt
                             </span>
                           </button>
@@ -2056,7 +2056,7 @@ export function PosView({
                     <button
                       type="button"
                       onClick={() => setPrescriptionImageUrl(null)}
-                      className="text-[11px] font-medium text-red-700 hover:underline"
+                      className="text-xs font-medium text-red-700 hover:underline"
                     >
                       Remove
                     </button>
@@ -2095,10 +2095,10 @@ export function PosView({
                         setUploadingRx(false);
                       }
                     }}
-                    className="block w-full text-[11px] text-slate-600 file:me-2 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-2.5 file:py-1 file:text-[11px] file:font-medium file:text-slate-700"
+                    className="block w-full text-xs text-slate-600 file:me-2 file:rounded file:border file:border-slate-300 file:bg-slate-50 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-slate-700"
                   />
                   {uploadingRx && (
-                    <span className="text-[11px] text-slate-500">Uploading...</span>
+                    <span className="text-xs text-slate-500">Uploading...</span>
                   )}
                   {prescriptionImageUrl && isSafePrescriptionImageUrl(prescriptionImageUrl) && (
                     <img
@@ -2142,7 +2142,7 @@ export function PosView({
                   />
                 </div>
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
                   <span className="text-slate-500">
                     {t.pos.effectiveDiscPct}:{" "}
                     <strong
@@ -2159,7 +2159,7 @@ export function PosView({
                 </div>
 
                 {cartSummary.requiresDiscountPin && (
-                  <div className="flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-900">
+                  <div className="flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">
                     <KeyRound className="h-3.5 w-3.5 shrink-0" />
                     <span>{t.pos.pinOverrideNeeded}</span>
                   </div>
@@ -2230,14 +2230,14 @@ export function PosView({
                       />
                     </label>
                     {!selectedCustomerId || selectedCustomerId === "cus-walkin-01" ? (
-                      <div className="mt-1 text-[11px] text-amber-800">
+                      <div className="mt-1 text-xs text-amber-800">
                         Attach a registered customer above to enable Udhaar billing.
                       </div>
                     ) : (() => {
                       const c = customers.find((x) => x.id === selectedCustomerId);
                       const avail = Math.max(0, (c?.creditLimit || 0) - (c?.creditBalance || 0));
                       return (
-                        <div className="mt-1 font-mono text-[11px] text-amber-900">
+                        <div className="mt-1 font-mono text-xs text-amber-900">
                           Due: {formatPKR(c?.creditBalance || 0, { locale: language })} · Avail:{" "}
                           {formatPKR(avail, { locale: language })}
                           {isCredit && " · Enter partial cash paid below (0 for full credit)"}
@@ -2266,7 +2266,7 @@ export function PosView({
                           }}
                           type="button"
                           onClick={() => setPaymentMethod(pm.id)}
-                          className={`rounded-md border px-2 py-2 text-[11px] font-semibold transition-colors ${
+                          className={`rounded-md border px-2 py-2 text-xs font-semibold transition-colors ${
                             paymentMethod === pm.id
                               ? "border-teal-700 bg-teal-50 text-teal-900"
                               : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -2280,7 +2280,7 @@ export function PosView({
                     {paymentMethod === "cash" && (
                       <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-600">
+                          <label className="block text-xs font-medium text-slate-600">
                             {t.pos.cashTendered}
                           </label>
                           <input
@@ -2295,7 +2295,7 @@ export function PosView({
                           />
                         </div>
                         <div className="text-end">
-                          <div className="text-[11px] text-slate-500">{t.pos.changeDue}</div>
+                          <div className="text-xs text-slate-500">{t.pos.changeDue}</div>
                           <div className="mt-1.5 font-mono text-sm font-bold text-emerald-700 tabular-nums">
                             {formatPKR(cashChangeDue, { locale: language })}
                           </div>
@@ -2404,7 +2404,7 @@ export function PosView({
               />
             </div>
             <div className="text-xs text-slate-500">
-              Rule 10: Completed bills are immutable — hard delete is disabled.
+              Completed bills are permanent and cannot be deleted.
             </div>
           </div>
 
@@ -2427,17 +2427,17 @@ export function PosView({
                       {sale.billNo}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-mono text-[11px] text-slate-700 tabular-nums">
+                      <div className="font-mono text-xs text-slate-700 tabular-nums">
                         {new Date(sale.createdAt).toLocaleString()}
                       </div>
-                      <div className="text-[11px] text-slate-500">{sale.cashierName}</div>
+                      <div className="text-xs text-slate-500">{sale.cashierName}</div>
                     </td>
                     <td className="py-3 px-3">
                       <div className="text-slate-800">
                         {sale.items.map((i) => `${i.productBrandName} (${i.qtySold} ${i.unitLevel})`).join(", ")}
                       </div>
                       {sale.patientName && (
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           Patient: {sale.patientName} · Rx: {sale.prescriptionRef || "—"}
                         </div>
                       )}
@@ -2447,11 +2447,11 @@ export function PosView({
                     </td>
                     <td className="py-3 px-3">
                       {sale.status === "voided" ? (
-                        <span className="font-mono text-[11px] font-bold text-red-700">
+                        <span className="font-mono text-xs font-bold text-red-700">
                           {t.pos.voidedBadge}
                         </span>
                       ) : (
-                        <span className="font-mono text-[11px] font-semibold text-emerald-700">
+                        <span className="font-mono text-xs font-semibold text-emerald-700">
                           COMPLETED
                         </span>
                       )}
@@ -2461,7 +2461,7 @@ export function PosView({
                         <button
                           type="button"
                           onClick={() => setReceiptSale(sale)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           <Printer className="h-3 w-3" />
                           <span>{t.pos.reprintBtn}</span>
@@ -2473,7 +2473,7 @@ export function PosView({
                               setVoidTargetSale(sale);
                               setVoidReasonInput("");
                             }}
-                            className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                            className="inline-flex items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                           >
                             <RotateCcw className="h-3 w-3" />
                             <span>{t.pos.voidBtn}</span>
@@ -2677,7 +2677,7 @@ export function PosView({
                             {hb.label}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
+                        <div className="mt-0.5 text-xs text-slate-500">
                           {hb.items.length} line(s) · By {hb.heldByName} ·{" "}
                           {hb.createdAt.slice(11, 16)}
                         </div>
@@ -2687,12 +2687,12 @@ export function PosView({
                       </span>
                     </div>
 
-                    <div className="text-[11px] text-slate-600">
+                    <div className="text-xs text-slate-600">
                       {hb.items.map((i) => `${i.brandName} ×${i.qty} ${i.unitLevel}`).join(", ")}
                     </div>
 
                     {discardConfirmId === hb.id ? (
-                      <div className="rounded border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-800">
+                      <div className="rounded border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
                         <p>{t.heldBills.discardConfirm}</p>
                         <div className="mt-2 flex justify-end gap-2">
                           <button

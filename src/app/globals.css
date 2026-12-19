@@ -1,32 +1,57 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-ibm-mono), ui-monospace, SFMono-Regular, monospace;
-  --font-urdu: var(--font-urdu-nastaliq), var(--font-jakarta), sans-serif;
+  --font-sans: var(--font-jakarta), "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-ibm-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-urdu: var(--font-urdu-nastaliq), "Segoe UI", Tahoma, Arial, sans-serif;
 }
 
 :root {
   color-scheme: light;
-  --font-jakarta: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-ibm-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-jakarta: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-ibm-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-urdu-nastaliq: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Nafees Web Naskh", "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+html {
+  font-size: 16px;
 }
 
 body {
   background-color: #f8fafc;
   color: #0f172a;
   font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 [dir="rtl"] body,
 [dir="rtl"] {
   font-family: var(--font-urdu);
+  line-height: 1.8;
+}
+
+[dir="rtl"] input,
+[dir="rtl"] select,
+[dir="rtl"] textarea,
+[dir="rtl"] button {
+  line-height: 1.65;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Consistent calm keyboard focus rings for counter billing */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(15, 118, 110, 0.45);
+  outline-offset: 1px;
 }
 
 @media print {

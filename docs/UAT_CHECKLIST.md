@@ -1,4 +1,4 @@
-# MedCore Pharmacy POS — Go-Live UAT Checklist & Runbook
+# Sherwani Drugs House — Go-Live UAT Checklist & Runbook
 
 This checklist covers all 17 MVP Acceptance Criteria (PDF v1.2 Section 14), the 5-step Data Migration & Parallel Run workflow (Section 11), Provincial DRAP compliance confirmation (Section 10), and pre-sign-off questions (Section 13).
 
@@ -60,7 +60,7 @@ Perform these steps in order using **Settings → Data Migration Center**:
 4. **Atomic Go-Live Import**:
    - Import in dependency order: **Suppliers → Products & Opening Stock → Controlled Opening Balances → Customers**. Verify counts against physical opening stocktake sheet and sign the opening balance sheet.
 5. **7-Day Parallel Run & Cutover Sign-Off**:
-   - Run MedCore POS alongside the legacy register/notebook for 3–7 business days.
+   - Run Sherwani Drugs House alongside the legacy register/notebook for 3–7 business days.
    - At end of each day, reconcile: total bill count, gross sales, cash drawer closing, controlled drug closing balances, and credit ledger totals (if enabled).
    - Once variances are zero for 3 consecutive shifts, retire the legacy register and record final cutover date.
 

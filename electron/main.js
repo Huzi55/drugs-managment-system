@@ -349,7 +349,7 @@ async function createMainWindow() {
     height: 820,
     minWidth: 1024,
     minHeight: 640,
-    title: "MedCore Pharmacy POS",
+    title: "Sherwani Drugs House",
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

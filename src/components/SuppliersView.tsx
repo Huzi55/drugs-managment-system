@@ -274,7 +274,7 @@ export function SuppliersView({ initialTab = "reminders" }: { initialTab?: Suppl
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.suppliers.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.suppliers.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.suppliers.subtitle}</p>
         </div>
 
@@ -884,20 +884,20 @@ export function SuppliersView({ initialTab = "reminders" }: { initialTab?: Suppl
                     if (!sel) return null;
                     if (sel.currentBalance <= 0) {
                       return (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
+                        <p className="mt-1 text-xs font-medium text-red-700">
                           This supplier has no outstanding payable balance to pay.
                         </p>
                       );
                     }
                     if (Number(payAmount) > Math.round(sel.currentBalance * 100) / 100) {
                       return (
-                        <p className="mt-1 text-[11px] font-medium text-red-700">
+                        <p className="mt-1 text-xs font-medium text-red-700">
                           Exceeds payable balance of {formatPKR(sel.currentBalance, { locale: language })}.
                         </p>
                       );
                     }
                     return (
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="mt-1 text-xs text-slate-500">
                         Max payable: {formatPKR(sel.currentBalance, { locale: language })}
                       </p>
                     );

@@ -1,6 +1,6 @@
 appId: pk.medcore.pharmacy.pos
-productName: MedCore Pharmacy POS
-copyright: Copyright © MedCore Pharmacy
+productName: Sherwani Drugs House
+copyright: Copyright © Sherwani Drugs House
 directories:
   output: ../dist-electron
 files:
@@ -25,14 +25,14 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: MedCore-Pharmacy-POS-Setup-${version}.${ext}
+  artifactName: Sherwani-Drugs-House-Setup-${version}.${ext}
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: MedCore Pharmacy POS
+  shortcutName: Sherwani Drugs House
 # Auto-updater feed configuration (optional):
 # Uncomment and replace with your signed HTTPS release feed before publishing,
 # or pass MEDCORE_UPDATE_FEED_URL at runtime in packaged builds.

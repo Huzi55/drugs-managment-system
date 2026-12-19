@@ -158,7 +158,7 @@ function buildHeaderBlock(
         {
           width: "*",
           stack: [
-            { text: toAsciiPdfText(shop.shopName, "MedCore Pharmacy"), style: "shopTitle" },
+            { text: toAsciiPdfText(shop.shopName, "Sherwani Drugs House"), style: "shopTitle" },
             {
               text: `${toAsciiPdfText(shop.address, "")} | Tel: ${toAsciiPdfText(shop.phone, "-")} | DSL: ${toAsciiPdfText(shop.drugSaleLicenseNo, "-")}${
                 shop.ntn ? ` | NTN: ${toAsciiPdfText(shop.ntn)}` : ""
@@ -802,7 +802,7 @@ export async function buildReportPdf(
       tableCellMono: { font: "Courier", fontSize: 7.5, color: "#0F172A" },
     },
     footer: (currentPage, pageCount) => ({
-      text: `${toAsciiPdfText(shop.shopName, "MedCore Pharmacy")} | ${toAsciiPdfText(title)} | Page ${currentPage} of ${pageCount}`,
+      text: `${toAsciiPdfText(shop.shopName, "Sherwani Drugs House")} | ${toAsciiPdfText(title)} | Page ${currentPage} of ${pageCount}`,
       alignment: "right",
       fontSize: 7,
       color: "#64748B",
@@ -978,7 +978,7 @@ export function buildReportCsv(
     }>) || [];
     const regShop = (reportData.shop as PdfShopHeader | undefined) ||
       shop || {
-        shopName: "MedCore Pharmacy",
+        shopName: "Sherwani Drugs House",
         address: "",
         phone: "",
         drugSaleLicenseNo: "",
@@ -989,7 +989,7 @@ export function buildReportCsv(
   const lines: string[] = [];
   lines.push(
     toCsvLine([
-      `${shop?.shopName || "MedCore Pharmacy"} — ${REPORT_TITLES_EN[type] || type}`,
+      `${shop?.shopName || "Sherwani Drugs House"} — ${REPORT_TITLES_EN[type] || type}`,
     ])
   );
   lines.push(

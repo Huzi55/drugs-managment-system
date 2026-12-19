@@ -125,7 +125,7 @@ export async function buildReportWorkbook(
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(type.slice(0, 31));
 
-  ws.addRow([`MedCore Pharmacy Report: ${type.toUpperCase()}`]);
+  ws.addRow([`Sherwani Drugs House Report: ${type.toUpperCase()}`]);
   ws.getRow(1).font = { bold: true, size: 13 };
   ws.addRow([
     `Generated: ${new Date().toISOString().slice(0, 19).replace("T", " ")} | Period: ${

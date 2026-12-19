@@ -154,7 +154,7 @@ export function BackupsView() {
       }
 
       setNotice(
-        `Encrypted ${backupType} backup created (${data.fileName}) · SHA-256 ${String(
+        `Backup saved (${data.fileName}) · Verification code ${String(
           data.record?.checksum || ""
         ).slice(0, 12)}...`
       );
@@ -220,7 +220,7 @@ export function BackupsView() {
           createdAt: data.createdAt,
           counts: data.counts,
         });
-        setNotice("Backup decrypted and SHA-256 checksum verified. Review counts below before restoring.");
+        setNotice("Backup file verified and ready. Check the record counts below before restoring.");
       } else {
         setPreview(null);
         setRestoreFileText("");
@@ -253,7 +253,7 @@ export function BackupsView() {
       setExportedRecoveryKey(key);
       if (downloadFile) {
         const content = [
-          "MedCore Pharmacy POS — Offline Backup Recovery Key",
+          "Sherwani Drugs House — Offline Backup Recovery Key",
           `Exported: ${data.exportedAt || new Date().toISOString()}`,
           `Source: ${data.source || recoveryKeySource}`,
           "",
@@ -306,7 +306,7 @@ export function BackupsView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.backups.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.backups.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.backups.subtitle}</p>
         </div>
 
@@ -353,7 +353,7 @@ export function BackupsView() {
               {health?.reason && (
                 <p className="mt-0.5 text-xs font-medium text-red-800">{health.reason}</p>
               )}
-              <div className="mt-1.5 flex flex-wrap gap-4 font-mono text-[11px] text-slate-600 tabular-nums">
+              <div className="mt-1.5 flex flex-wrap gap-4 font-mono text-xs text-slate-600 tabular-nums">
                 <span>
                   {t.backups.lastLocal}:{" "}
                   {health?.lastLocalSuccessAt
@@ -401,7 +401,7 @@ export function BackupsView() {
                   )
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-amber-900">
+              <p className="mt-0.5 text-xs text-amber-900">
                 Automated daily backups use this key. Save a copy offline (USB/safe) or set{" "}
                 <code className="font-mono">BACKUP_ENCRYPTION_KEY</code> so backups remain restorable
                 if this PC fails.
@@ -430,13 +430,13 @@ export function BackupsView() {
         </div>
         {exportedRecoveryKey && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-white px-3 py-2">
-            <code className="break-all font-mono text-[11px] text-slate-900">
+            <code className="break-all font-mono text-xs text-slate-900">
               {exportedRecoveryKey}
             </code>
             <button
               type="button"
               onClick={() => setExportedRecoveryKey(null)}
-              className="shrink-0 text-[11px] font-semibold text-amber-900 underline"
+              className="shrink-0 text-xs font-semibold text-amber-900 underline"
             >
               Hide
             </button>
@@ -448,9 +448,9 @@ export function BackupsView() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Create & Download */}
         <div className="rounded-lg border border-slate-200 bg-white p-6">
-          <h2 className="text-sm font-semibold text-slate-900">Create Encrypted Snapshot</h2>
+          <h2 className="text-base font-semibold text-slate-900">Create Backup Copy</h2>
           <p className="mt-1 text-xs text-slate-600">
-            AES-256-GCM encrypted store bundle with embedded SHA-256 integrity hash.
+            Creates a password-protected, encrypted copy of all your shop records.
           </p>
 
           <div className="mt-4">
@@ -496,7 +496,7 @@ export function BackupsView() {
             </button>
           </div>
           {!cloudConfigured && (
-            <p className="mt-2.5 text-[11px] text-slate-500">
+            <p className="mt-2.5 text-xs text-slate-500">
               Off-site cloud upload requires <code className="font-mono">BACKUP_CLOUD_ENDPOINT</code>{" "}
               (an authenticated HTTP collector such as an R2/B2/S3 proxy).
             </p>
@@ -505,7 +505,7 @@ export function BackupsView() {
 
         {/* Restore */}
         <div className="rounded-lg border border-slate-200 bg-white p-6">
-          <h2 className="text-sm font-semibold text-slate-900">{t.backups.restoreTitle}</h2>
+          <h2 className="text-base font-semibold text-slate-900">{t.backups.restoreTitle}</h2>
           <div className="mt-4 space-y-3">
             <div>
               <label className="block text-xs font-medium text-slate-700">
@@ -528,7 +528,7 @@ export function BackupsView() {
                 className="mt-1.5 block w-full text-xs text-slate-600 file:me-3 file:rounded-md file:border file:border-slate-300 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-100"
               />
               {restoreFileName && (
-                <div className="mt-1 font-mono text-[11px] text-slate-500">
+                <div className="mt-1 font-mono text-xs text-slate-500">
                   Loaded: {restoreFileName}
                 </div>
               )}
@@ -584,7 +584,7 @@ export function BackupsView() {
             </div>
 
             {preview && (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 font-mono text-[11px] text-emerald-900">
+              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 font-mono text-xs text-emerald-900">
                 <div className="font-bold">Checksum Verified: {preview.checksum.slice(0, 16)}...</div>
                 <div className="mt-1">
                   Products: {preview.counts.products} · Batches: {preview.counts.batches} · Sales:{" "}
@@ -599,7 +599,7 @@ export function BackupsView() {
 
       {/* 30-Day Retention History */}
       <div className="rounded-lg border border-slate-200 bg-white p-6">
-        <h2 className="text-sm font-semibold text-slate-900">{t.backups.historyTitle}</h2>
+        <h2 className="text-base font-semibold text-slate-900">{t.backups.historyTitle}</h2>
         {loading ? (
           <p className="mt-3 text-xs text-slate-500">Loading backup logs...</p>
         ) : backups.length === 0 ? (
@@ -621,26 +621,26 @@ export function BackupsView() {
               <tbody className="divide-y divide-slate-100">
                 {backups.map((b) => (
                   <tr key={b.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 pe-3 font-mono text-[11px] text-slate-700 tabular-nums">
+                    <td className="py-2.5 pe-3 font-mono text-xs text-slate-700 tabular-nums">
                       {new Date(b.createdAt).toLocaleString()}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] uppercase text-slate-800">
-                      {b.backupType} · {b.encrypted ? "AES-256" : "PLAIN"}
+                    <td className="py-2.5 px-3 font-mono text-xs uppercase text-slate-800">
+                      {b.backupType} · {b.encrypted ? "ENCRYPTED" : "PLAIN"}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px]">
+                    <td className="py-2.5 px-3 font-mono text-xs">
                       <div className="text-slate-900">{b.fileName}</div>
-                      <div className="text-[10px] text-slate-400">
-                        SHA-256: {b.checksum.slice(0, 20)}...
+                      <div className="text-xs text-slate-400">
+                        Check: {b.checksum.slice(0, 20)}...
                       </div>
                       {b.errorMessage && (
-                        <div className="text-[11px] text-red-700">{b.errorMessage}</div>
+                        <div className="text-xs text-red-700">{b.errorMessage}</div>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-end font-mono text-slate-700 tabular-nums">
                       {b.sizeBytes > 0 ? `${(b.sizeBytes / 1024).toFixed(1)} KB` : "—"}
                     </td>
                     <td className="py-2.5 px-3 text-slate-700">{b.createdByName}</td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] font-semibold">
+                    <td className="py-2.5 px-3 font-mono text-xs font-semibold">
                       <span
                         className={b.status === "success" ? "text-emerald-700" : "text-red-700"}
                       >
@@ -652,13 +652,13 @@ export function BackupsView() {
                         <button
                           type="button"
                           onClick={() => void handleDownloadSavedBackup(b.id, b.fileName)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           <Download className="h-3 w-3 text-teal-700" />
                           <span>{t.backups.downloadFile}</span>
                         </button>
                       ) : (
-                        <span className="font-mono text-[11px] text-slate-400">—</span>
+                        <span className="font-mono text-xs text-slate-400">—</span>
                       )}
                     </td>
                   </tr>

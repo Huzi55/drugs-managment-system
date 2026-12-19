@@ -282,7 +282,7 @@ function createInitialState(): StoreState {
 
   const seededSettings: SettingsRecord = {
     id: "default",
-    shopName: "Al-Shifa Medicos & Pharmacy",
+    shopName: "Sherwani Drugs House",
     address: "Shop 14, Ground Floor, Gulberg III, Lahore",
     phone: "+92 42 35761234",
     drugSaleLicenseNo: "DSL-LHR-2026-0842",
@@ -820,6 +820,18 @@ export function setRolePermission(
 export function getSettings(): SettingsRecord {
   const row = getDb().select().from(schema.settings).limit(1).get();
   if (!row) throw new Error("SETTINGS_NOT_FOUND");
+  if (
+    row.shopName === "Al-Shifa Medicos & Pharmacy" ||
+    row.shopName === "MedCore Pharmacy"
+  ) {
+    const updatedShopName = "Sherwani Drugs House";
+    getDb()
+      .update(schema.settings)
+      .set({ shopName: updatedShopName })
+      .where(eq(schema.settings.id, row.id))
+      .run();
+    return { ...row, shopName: updatedShopName };
+  }
   return { ...row };
 }
 

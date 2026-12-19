@@ -47,17 +47,17 @@ export function LoginView() {
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold tracking-tight text-slate-900">
+              <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">
                 {t.appTitle}
               </h1>
-              <p className="truncate text-xs text-slate-500">{t.appSubtitle}</p>
+              <p className="truncate text-xs text-slate-600">{t.appSubtitle}</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={toggleLanguage}
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0"
           >
             <Languages className="h-4 w-4 text-teal-700" />
             <span>{t.header.languageToggle}</span>
@@ -146,13 +146,13 @@ export function LoginView() {
           {/* Seeded Role Accounts Table (Non-production demo mode only) */}
           {showDemoPanel && (
             <div className="rounded-lg border border-slate-200 bg-white p-6 md:p-8 lg:col-span-7">
-              <h3 className="text-base font-semibold text-slate-900">{t.auth.demoAccountsTitle}</h3>
-              <p className="mt-1 text-xs text-slate-600">{t.auth.demoAccountsHint}</p>
+              <h3 className="text-lg font-semibold text-slate-900">{t.auth.demoAccountsTitle}</h3>
+              <p className="mt-1 text-sm text-slate-600">{t.auth.demoAccountsHint}</p>
 
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full border-collapse text-start text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
+                    <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
                       <th className="py-2.5 pe-3 text-start">{t.auth.roleCol}</th>
                       <th className="py-2.5 px-3 text-start">{t.auth.usernameCol}</th>
                       <th className="py-2.5 px-3 text-start">{t.auth.passwordCol}</th>
@@ -164,14 +164,14 @@ export function LoginView() {
                       <tr key={acc.username} className="hover:bg-slate-50">
                         <td className="py-3 pe-3 align-top">
                           <div className="font-semibold text-slate-900">{t.roles[acc.role]}</div>
-                          <div className="mt-0.5 text-xs text-slate-500">
+                          <div className="mt-0.5 text-xs text-slate-600">
                             {language === "ur" ? acc.noteUr : acc.noteEn}
                           </div>
                         </td>
-                        <td className="py-3 px-3 align-top font-mono text-xs text-slate-800">
+                        <td className="py-3 px-3 align-top font-mono text-sm text-slate-800">
                           {acc.username}
                         </td>
-                        <td className="py-3 px-3 align-top font-mono text-xs text-slate-700">
+                        <td className="py-3 px-3 align-top font-mono text-sm text-slate-700">
                           {acc.password}
                         </td>
                         <td className="py-3 ps-3 text-end align-top">

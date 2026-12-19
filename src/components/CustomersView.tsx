@@ -344,7 +344,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.customers.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.customers.title}</h1>
           <p className="mt-1 text-sm text-slate-600">
             {t.customers.subtitle}{" "}
             <span className="font-mono text-xs text-teal-800">
@@ -499,7 +499,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                           {c.name}
                         </span>
                         {c.isWalkIn && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
                             {t.customers.walkInBadge}
                           </span>
                         )}
@@ -513,7 +513,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                       <div className="font-mono text-xs font-semibold text-teal-800 tabular-nums">
                         {c.loyaltyPoints} pts
                       </div>
-                      <div className="text-[11px] text-slate-500 tabular-nums">
+                      <div className="text-xs text-slate-500 tabular-nums">
                         {c.visitsCount} {t.customers.visits}
                       </div>
                     </div>
@@ -543,7 +543,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs">
                     <div className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2">
-                      <div className="flex items-center gap-1 text-[11px] font-medium text-teal-700">
+                      <div className="flex items-center gap-1 text-xs font-medium text-teal-700">
                         <Award className="h-3.5 w-3.5" />
                         <span>{t.customers.loyaltyPoints}</span>
                       </div>
@@ -552,7 +552,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                       </div>
                     </div>
                     <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                      <div className="text-[11px] font-medium text-slate-500">
+                      <div className="text-xs font-medium text-slate-500">
                         {t.customers.visits}
                       </div>
                       <div className="mt-0.5 font-mono text-base font-bold text-slate-900 tabular-nums">
@@ -560,7 +560,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                       </div>
                     </div>
                     <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                      <div className="text-[11px] font-medium text-slate-500">
+                      <div className="text-xs font-medium text-slate-500">
                         {t.customers.totalSpent}
                       </div>
                       <div className="mt-0.5 font-mono text-base font-bold text-slate-900 tabular-nums">
@@ -630,7 +630,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                   {isOwner && (
                     <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600">
+                        <label className="block text-xs font-medium text-slate-600">
                           Credit Limit (PKR)
                         </label>
                         <input
@@ -702,7 +702,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                     {(!detail.creditLedger || detail.creditLedger.length === 0) ? (
                       <p className="py-2 text-xs text-slate-500">{t.customers.noCreditTx}</p>
                     ) : (
-                      <table className="w-full border-collapse text-start text-[11px]">
+                      <table className="w-full border-collapse text-start text-xs">
                         <thead>
                           <tr className="border-b border-slate-200 text-slate-500">
                             <th className="py-1.5 pe-2 text-start">{t.customers.dateCol}</th>
@@ -718,7 +718,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                                 {entry.entryDate}
                               </td>
                               <td className="py-1.5 px-2 text-slate-800">
-                                <span className="font-semibold uppercase text-[10px] text-slate-500">
+                                <span className="font-semibold uppercase text-xs text-slate-500">
                                   {entry.entryType.replace("_", " ")}
                                 </span>{" "}
                                 {entry.notes || entry.refId || ""}
@@ -772,12 +772,12 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                               {formatMedicineLabel(med.brandName, med.strength)}
                             </span>
                             {med.isChronicHint && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">
                                 {t.customers.chronicBadge}
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-xs text-slate-500">
                             {med.genericFormula} · Bought {med.purchaseCount}× · Last:{" "}
                             {med.lastQty} {med.lastUnitLevel}
                           </div>
@@ -787,7 +787,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                             type="button"
                             disabled={med.sellableStock <= 0}
                             onClick={() => handleQuickReorder([med])}
-                            className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap"
                           >
                             <Plus className="h-3 w-3" />
                             <span>{t.customers.sendToPos}</span>
@@ -823,7 +823,7 @@ export function CustomersView({ onSendToPos }: CustomersViewProps) {
                             <td className="py-2 pe-2 font-mono font-semibold text-slate-900 whitespace-nowrap">
                               {h.billNo}
                               {h.status === "voided" && (
-                                <span className="ms-1 text-[10px] text-red-700">(VOID)</span>
+                                <span className="ms-1 text-xs text-red-700">(VOID)</span>
                               )}
                             </td>
                             <td className="py-2 px-2 font-mono text-slate-600 whitespace-nowrap">

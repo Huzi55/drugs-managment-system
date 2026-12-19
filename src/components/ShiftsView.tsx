@@ -226,7 +226,7 @@ export function ShiftsView() {
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.shifts.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.shifts.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.shifts.subtitle}</p>
         </div>
 
@@ -373,37 +373,37 @@ export function ShiftsView() {
               <div className="text-xs font-semibold text-slate-600">{t.shifts.paymentBreakdown}</div>
               <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-6">
                 <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                  <div className="text-[11px] text-slate-500">{t.shifts.cashMethod}</div>
+                  <div className="text-xs text-slate-500">{t.shifts.cashMethod}</div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 tabular-nums">
                     {formatPKR(activeShift.paymentTotals.cash, { locale: language })}
                   </div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                  <div className="text-[11px] text-slate-500">{t.shifts.cardMethod}</div>
+                  <div className="text-xs text-slate-500">{t.shifts.cardMethod}</div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 tabular-nums">
                     {formatPKR(activeShift.paymentTotals.card, { locale: language })}
                   </div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                  <div className="text-[11px] text-slate-500">{t.shifts.jazzcashMethod}</div>
+                  <div className="text-xs text-slate-500">{t.shifts.jazzcashMethod}</div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 tabular-nums">
                     {formatPKR(activeShift.paymentTotals.jazzcash, { locale: language })}
                   </div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                  <div className="text-[11px] text-slate-500">{t.shifts.easypaisaMethod}</div>
+                  <div className="text-xs text-slate-500">{t.shifts.easypaisaMethod}</div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 tabular-nums">
                     {formatPKR(activeShift.paymentTotals.easypaisa, { locale: language })}
                   </div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
-                  <div className="text-[11px] text-slate-500">{t.shifts.bankMethod}</div>
+                  <div className="text-xs text-slate-500">{t.shifts.bankMethod}</div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 tabular-nums">
                     {formatPKR(activeShift.paymentTotals.bank_raast, { locale: language })}
                   </div>
                 </div>
                 <div className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2">
-                  <div className="text-[11px] font-medium text-teal-800">Gross Shift Sales</div>
+                  <div className="text-xs font-medium text-teal-800">Gross Shift Sales</div>
                   <div className="mt-0.5 font-mono text-xs font-bold text-teal-900 tabular-nums">
                     {formatPKR(activeShift.grossSalesTotal, { locale: language })}
                   </div>
@@ -502,7 +502,7 @@ export function ShiftsView() {
                             {m.type === "in" ? "CASH IN" : "CASH OUT"}
                           </span>{" "}
                           <span className="text-slate-700">· {m.reason}</span>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-xs text-slate-400">
                             {m.createdByName} · {new Date(m.createdAt).toLocaleTimeString()}
                           </div>
                         </div>
@@ -604,7 +604,7 @@ export function ShiftsView() {
                   const diff = sh.cashDifference ?? 0;
                   return (
                     <tr key={sh.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 pe-3 font-mono text-[11px] text-slate-700 tabular-nums">
+                      <td className="py-2.5 pe-3 font-mono text-xs text-slate-700 tabular-nums">
                         <div>{new Date(sh.openedAt).toLocaleString()}</div>
                         <div className="text-slate-400">
                           → {sh.closedAt ? new Date(sh.closedAt).toLocaleString() : "—"}
@@ -613,7 +613,7 @@ export function ShiftsView() {
                       <td className="py-2.5 px-3 text-slate-800">
                         <div>{sh.openedByName}</div>
                         {sh.closedByName && sh.closedByName !== sh.openedByName && (
-                          <div className="text-[11px] text-slate-500">Closed: {sh.closedByName}</div>
+                          <div className="text-xs text-slate-500">Closed: {sh.closedByName}</div>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-end font-mono tabular-nums">

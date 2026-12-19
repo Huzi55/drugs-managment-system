@@ -3,13 +3,13 @@ import "./globals.css";
 import { AppSessionProvider } from "@/components/AppSessionProvider";
 
 export const metadata: Metadata = {
-  title: "Pharmacy Management System",
+  title: "Sherwani Drugs House",
   description:
-    "Single-branch Retail Pharmacy Management System (Pakistan) — Billing, Inventory, and DRAP Compliance.",
+    "Sherwani Drugs House — Counter Billing, Medicine Stock, Expiry Tracking, and DRAP Register.",
   openGraph: {
-    title: "Pharmacy Management System",
+    title: "Sherwani Drugs House",
     description:
-      "Single-branch Retail Pharmacy Management System (Pakistan) — Billing, Inventory, and DRAP Compliance.",
+      "Sherwani Drugs House — Counter Billing, Medicine Stock, Expiry Tracking, and DRAP Register.",
   },
 };
 

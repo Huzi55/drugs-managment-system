@@ -363,11 +363,11 @@ export function ReportsView() {
                         <tr key={String(sh.shiftId)} className="hover:bg-slate-50">
                           <td className="py-2 pe-3">
                             <div className="font-medium text-slate-900">{String(sh.openedByName)}</div>
-                            <div className="font-mono text-[11px] text-slate-500">
+                            <div className="font-mono text-xs text-slate-500">
                               {String(sh.openedAt).slice(0, 16).replace("T", " ")}
                             </div>
                           </td>
-                          <td className="py-2 px-3 uppercase font-mono text-[11px]">{String(sh.status)}</td>
+                          <td className="py-2 px-3 uppercase font-mono text-xs">{String(sh.status)}</td>
                           <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(sh.openingCash))}</td>
                           <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(sh.cashSales))}</td>
                           <td className="py-2 px-3 text-end font-mono tabular-nums">
@@ -416,7 +416,7 @@ export function ReportsView() {
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <SummaryCard label="Total Revenue" value={pkr(summary.totalRevenue)} />
-            <SummaryCard label="Bonus-Adj Cost" value={pkr(summary.totalCost)} />
+            <SummaryCard label="Actual Unit Cost" value={pkr(summary.totalCost)} />
             <SummaryCard label="Gross Profit" value={pkr(summary.totalProfit)} highlight />
             <SummaryCard
               label="Margin %"
@@ -452,7 +452,7 @@ export function ReportsView() {
                       <td className="py-2 px-3 font-mono text-slate-600">{String(r.date)}</td>
                       <td className="py-2 px-3">
                         <div className="font-medium text-slate-900">{String(r.productName)}</div>
-                        <div className="font-mono text-[11px] text-slate-500">B: {String(r.batchNo)}</div>
+                        <div className="font-mono text-xs text-slate-500">B: {String(r.batchNo)}</div>
                       </td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.qtySmallestNet)}</td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.revenue))}</td>
@@ -513,7 +513,7 @@ export function ReportsView() {
                       <td className="py-2 pe-3 font-medium text-red-700">{String(r.source)}</td>
                       <td className="py-2 px-3">
                         <div className="font-medium text-slate-900">{String(r.productName)}</div>
-                        <div className="font-mono text-[11px] text-slate-500">B: {String(r.batchNo)}</div>
+                        <div className="font-mono text-xs text-slate-500">B: {String(r.batchNo)}</div>
                       </td>
                       <td className="py-2 px-3 font-mono">{String(r.expiryDate)}</td>
                       <td className="py-2 px-3">{String(r.supplierName)}</td>
@@ -574,11 +574,11 @@ export function ReportsView() {
                     <tr key={`${r.batchNo}-${idx}`} className="hover:bg-slate-50">
                       <td className="py-2 pe-3">
                         <div className="font-medium text-slate-900">{String(r.supplierName)}</div>
-                        <div className="font-mono text-[11px] text-slate-500">{String(r.supplierPhone)}</div>
+                        <div className="font-mono text-xs text-slate-500">{String(r.supplierPhone)}</div>
                       </td>
                       <td className="py-2 px-3">
                         <div className="font-medium text-slate-900">{String(r.productName)}</div>
-                        <div className="font-mono text-[11px] text-slate-500">
+                        <div className="font-mono text-xs text-slate-500">
                           B: {String(r.batchNo)} · Exp {String(r.expiryDate)}
                         </div>
                       </td>
@@ -651,10 +651,10 @@ export function ReportsView() {
                   <tr key={String(r.productId)} className="hover:bg-slate-50">
                     <td className="py-2 pe-3">
                       <div className="font-medium text-slate-900">{String(r.brandName)}</div>
-                      <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                      <div className="text-xs text-slate-500">{String(r.genericFormula)}</div>
                     </td>
                     <td className="py-2 px-3">{String(r.category)}</td>
-                    <td className="py-2 px-3 font-mono text-[11px]">{String(r.packBreakdown)}</td>
+                    <td className="py-2 px-3 font-mono text-xs">{String(r.packBreakdown)}</td>
                     <td className="py-2 px-3 text-end font-mono font-semibold tabular-nums">
                       {pkr(Number(r.mrpValuation))}
                     </td>
@@ -716,18 +716,18 @@ export function ReportsView() {
                 ) : (
                   rows.map((r) => (
                     <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="py-2 pe-3 font-mono text-[11px]">
+                      <td className="py-2 pe-3 font-mono text-xs">
                         <div>{String(r.entryDate)}</div>
                         <div className="uppercase text-slate-500">{String(r.entryType)}</div>
                       </td>
-                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.refNo)}</td>
+                      <td className="py-2 px-3 font-mono text-xs">{String(r.refNo)}</td>
                       <td className="py-2 px-3">
                         <div className="font-medium text-slate-900">
                           {String(r.productBrandName)} {String(r.productStrength)}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-500">B: {String(r.batchNo)}</div>
+                        <div className="font-mono text-xs text-slate-500">B: {String(r.batchNo)}</div>
                       </td>
-                      <td className="py-2 px-3 text-[11px]">
+                      <td className="py-2 px-3 text-xs">
                         {r.patientName ? (
                           <div>
                             {String(r.patientName)} · Dr. {String(r.doctorName || "—")} · Rx:{" "}
@@ -786,7 +786,7 @@ export function ReportsView() {
                   <tr key={String(r.supplierId)} className="hover:bg-slate-50">
                     <td className="py-2 pe-3">
                       <div className="font-medium text-slate-900">{String(r.name)}</div>
-                      <div className="font-mono text-[11px] text-slate-500">{String(r.phone)}</div>
+                      <div className="font-mono text-xs text-slate-500">{String(r.phone)}</div>
                     </td>
                     <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.purchasesTotal))}</td>
                     <td className="py-2 px-3 text-end font-mono text-emerald-700 tabular-nums">
@@ -851,7 +851,7 @@ export function ReportsView() {
                     <tr key={String(r.userId)} className="hover:bg-slate-50">
                       <td className="py-2 pe-3">
                         <div className="font-medium text-slate-900">{String(r.name)}</div>
-                        <div className="font-mono text-[11px] uppercase text-slate-500">{String(r.role)}</div>
+                        <div className="font-mono text-xs uppercase text-slate-500">{String(r.role)}</div>
                       </td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.completedBills)}</td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.grossSales))}</td>
@@ -921,10 +921,10 @@ export function ReportsView() {
                     <tr key={String(r.productId)} className="hover:bg-slate-50">
                       <td className="py-2 pe-3">
                         <div className="font-medium text-slate-900">{String(r.brandName)}</div>
-                        <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                        <div className="text-xs text-slate-500">{String(r.genericFormula)}</div>
                       </td>
                       <td className="py-2 px-3 font-mono">{String(r.rackLocation)}</td>
-                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.packBreakdown)}</td>
+                      <td className="py-2 px-3 font-mono text-xs">{String(r.packBreakdown)}</td>
                       <td className="py-2 px-3 font-mono">{String(r.lastSoldDate)}</td>
                       <td className="py-2 px-3 text-end font-mono font-bold text-red-700 tabular-nums">
                         {String(r.daysIdle)}d
@@ -992,7 +992,7 @@ export function ReportsView() {
                       <tr key={String(r.productId)} className="hover:bg-slate-50">
                         <td className="py-2 pe-3">
                           <div className="font-medium text-slate-900">{String(r.brandName)}</div>
-                          <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                          <div className="text-xs text-slate-500">{String(r.genericFormula)}</div>
                         </td>
                         <td className="py-2 px-3 font-mono">{String(r.rackLocation)}</td>
                         <td className="py-2 px-3 text-end font-mono font-bold text-teal-800 tabular-nums">
@@ -1035,11 +1035,11 @@ export function ReportsView() {
                     <tr key={`slow-${String(r.productId)}`} className="hover:bg-slate-50">
                       <td className="py-2 pe-3">
                         <div className="font-medium text-slate-900">{String(r.brandName)}</div>
-                        <div className="text-[11px] text-slate-500">{String(r.genericFormula)}</div>
+                        <div className="text-xs text-slate-500">{String(r.genericFormula)}</div>
                       </td>
                       <td className="py-2 px-3">
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
                             String(r.movementBand) === "Zero Sale"
                               ? "bg-red-50 text-red-700"
                               : "bg-amber-50 text-amber-800"
@@ -1100,7 +1100,7 @@ export function ReportsView() {
                   <tr key={String(r.supplierId)} className="hover:bg-slate-50">
                     <td className="py-2 pe-3">
                       <div className="font-medium text-slate-900">{String(r.supplierName)}</div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-xs text-slate-500">
                         {String(r.phone)} · {String(r.creditDays)}d
                       </div>
                     </td>
@@ -1160,9 +1160,9 @@ export function ReportsView() {
                 ) : (
                   rows.map((r, idx) => (
                     <tr key={`${String(r.billNo)}-${idx}`} className="hover:bg-slate-50">
-                      <td className="py-2 pe-3 font-mono text-[11px]">{String(r.date)}</td>
-                      <td className="py-2 px-3 font-mono text-[11px] font-semibold">{String(r.billNo)}</td>
-                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.fbrInvoiceNo)}</td>
+                      <td className="py-2 pe-3 font-mono text-xs">{String(r.date)}</td>
+                      <td className="py-2 px-3 font-mono text-xs font-semibold">{String(r.billNo)}</td>
+                      <td className="py-2 px-3 font-mono text-xs">{String(r.fbrInvoiceNo)}</td>
                       <td className="py-2 px-3">{String(r.customerName)}</td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.taxableAmount ?? 0))}</td>
                       <td className="py-2 px-3 text-end font-mono font-semibold text-teal-800 tabular-nums">
@@ -1217,7 +1217,7 @@ export function ReportsView() {
                   rows.map((r, idx) => (
                     <tr key={`${String(r.customerId)}-${idx}`} className="hover:bg-slate-50">
                       <td className="py-2 pe-3 font-semibold text-slate-900">{String(r.name)}</td>
-                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.phone)}</td>
+                      <td className="py-2 px-3 font-mono text-xs">{String(r.phone)}</td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.visitsCount)}</td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{pkr(Number(r.totalSales ?? 0))}</td>
                       <td className="py-2 px-3 text-end font-mono text-amber-800 tabular-nums">
@@ -1281,14 +1281,14 @@ export function ReportsView() {
                   const v = Number(r.varianceQty ?? 0);
                   return (
                     <tr key={`${String(r.reference)}-${String(r.batchNo)}-${idx}`} className="hover:bg-slate-50">
-                      <td className="py-2 pe-3 font-mono text-[11px]">
+                      <td className="py-2 pe-3 font-mono text-xs">
                         <div>{String(r.date)}</div>
                         <div className="text-slate-500">{String(r.source)}</div>
                       </td>
-                      <td className="py-2 px-3 font-mono text-[11px]">{String(r.reference)}</td>
+                      <td className="py-2 px-3 font-mono text-xs">{String(r.reference)}</td>
                       <td className="py-2 px-3">
                         <div className="font-medium text-slate-900">{String(r.productName)}</div>
-                        <div className="font-mono text-[11px] text-slate-500">B: {String(r.batchNo)}</div>
+                        <div className="font-mono text-xs text-slate-500">B: {String(r.batchNo)}</div>
                       </td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.oldQty)}</td>
                       <td className="py-2 px-3 text-end font-mono tabular-nums">{String(r.newQty)}</td>
@@ -1304,7 +1304,7 @@ export function ReportsView() {
                           {pkr(r.costImpact as number | null)}
                         </td>
                       )}
-                      <td className="py-2 px-3 text-[11px]">
+                      <td className="py-2 px-3 text-xs">
                         <div>{String(r.actorName)}</div>
                         <div className="text-slate-500">App: {String(r.approvedByName)}</div>
                       </td>
@@ -1324,7 +1324,7 @@ export function ReportsView() {
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.reportsCenter.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.reportsCenter.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.reportsCenter.subtitle}</p>
         </div>
 
@@ -1417,7 +1417,7 @@ export function ReportsView() {
       <div className="no-print flex flex-wrap items-end justify-between gap-4 rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-slate-500">
+            <label className="block text-xs font-medium text-slate-500">
               {t.reportsCenter.fromLabel}
             </label>
             <input
@@ -1428,7 +1428,7 @@ export function ReportsView() {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-500">
+            <label className="block text-xs font-medium text-slate-500">
               {t.reportsCenter.toLabel}
             </label>
             <input
@@ -1441,7 +1441,7 @@ export function ReportsView() {
           {activeReport === "dead_stock" && (
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <label className="block text-[11px] font-medium text-slate-500">
+                <label className="block text-xs font-medium text-slate-500">
                   Idle Days
                 </label>
                 <input
@@ -1535,7 +1535,7 @@ export function ReportsView() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {settings?.shopName || "Pharmacy"} —{" "}
+                {settings?.shopName || "Sherwani Drugs House"} —{" "}
                 {language === "ur" ? activeTabMeta?.labelUr : activeTabMeta?.labelEn}
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
@@ -1568,7 +1568,7 @@ function SummaryCard({
 }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
-      <div className="text-[11px] font-medium text-slate-500">{label}</div>
+      <div className="text-xs font-medium text-slate-500">{label}</div>
       <div
         className={`mt-1 font-mono text-base font-bold tabular-nums ${
           highlight ? "text-teal-800" : "text-slate-900"
@@ -1583,7 +1583,7 @@ function SummaryCard({
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-xs text-slate-500">{label}</div>
       <div className="mt-0.5 font-mono text-xs font-bold text-slate-900 tabular-nums">{value}</div>
     </div>
   );

@@ -712,7 +712,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{t.inventory.title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.inventory.title}</h1>
           <p className="mt-1 text-sm text-slate-600">{t.inventory.subtitle}</p>
         </div>
 
@@ -840,11 +840,11 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                           <div className="font-semibold text-sm text-slate-900">
                             {b.productBrandName}
                           </div>
-                          <div className="mt-0.5 font-mono text-[11px] text-slate-600">
+                          <div className="mt-0.5 font-mono text-xs text-slate-600">
                             Batch: {b.batchNo} · {b.productGeneric} {b.productStrength}
                           </div>
                         </td>
-                        <td className="py-3 px-3 font-mono text-[11px] tabular-nums">
+                        <td className="py-3 px-3 font-mono text-xs tabular-nums">
                           <div className="font-semibold text-slate-900">{b.expiryDate}</div>
                           {isNextFefo && (
                             <div className="mt-0.5 font-semibold text-teal-800">
@@ -857,7 +857,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                           <div className="font-semibold text-slate-900">
                             {b.qtySmallestUnit}
                           </div>
-                          <div className="text-[11px] text-slate-500">{b.packBreakdown}</div>
+                          <div className="text-xs text-slate-500">{b.packBreakdown}</div>
                         </td>
                         <td className="py-3 px-3 text-end font-mono text-slate-600 tabular-nums">
                           {b.nonSellableQty}
@@ -875,13 +875,13 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                 setAdjustReasonNote("");
                                 setError(null);
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-700 hover:text-teal-800"
                             >
                               <SlidersHorizontal className="h-3 w-3" />
                               <span>{t.inventory.adjustStock}</span>
                             </button>
                           ) : (
-                            <span className="text-[11px] text-slate-400">View Only</span>
+                            <span className="text-xs text-slate-400">View Only</span>
                           )}
                         </td>
                       </tr>
@@ -1015,19 +1015,19 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                           <div className="font-semibold text-sm text-slate-900">
                             {item.productBrandName}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500">
+                          <div className="font-mono text-xs text-slate-500">
                             Batch {item.batchNo}
                           </div>
                         </td>
                         <td className="py-3 px-3">
-                          <div className="font-mono text-[11px] font-semibold text-slate-900">
+                          <div className="font-mono text-xs font-semibold text-slate-900">
                             {item.expiryDate}
                           </div>
                           <div className="mt-0.5">{renderStatusLabel(item)}</div>
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-medium text-slate-800">{item.supplierName}</div>
-                          <div className="font-mono text-[11px] text-slate-500">
+                          <div className="font-mono text-xs text-slate-500">
                             Window: {item.supplierExpiryReturnDays}d
                           </div>
                         </td>
@@ -1076,7 +1076,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white p-5">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Physical Stocktaking &amp; Variance Approval (FR-2.7)
+                Physical Stock Count &amp; Approval
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
                 Count shelf batches against system quantities. Approved variances update batch stock, audit logs, and DRAP Controlled Register entries automatically.
@@ -1122,13 +1122,13 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                               <div className="font-mono font-bold text-slate-900">
                                 {st.sessionNo}
                               </div>
-                              <div className="font-mono text-[11px] text-slate-500">
+                              <div className="font-mono text-xs text-slate-500">
                                 {st.createdAt.slice(0, 16).replace("T", " ")}
                               </div>
                             </td>
                             <td className="px-4 py-3">
                               <span
-                                className={`inline-flex rounded px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                                className={`inline-flex rounded px-2 py-0.5 font-mono text-xs font-semibold uppercase ${
                                   st.status === "approved"
                                     ? "bg-emerald-50 text-emerald-700"
                                     : st.status === "pending_approval"
@@ -1139,7 +1139,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                 {st.status.replace("_", " ")}
                               </span>
                               {st.overrideByName && (
-                                <div className="mt-0.5 text-[11px] text-slate-500">
+                                <div className="mt-0.5 text-xs text-slate-500">
                                   PIN: {st.overrideByName}
                                 </div>
                               )}
@@ -1147,7 +1147,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                             <td className="px-4 py-3 text-slate-700">
                               <div>{st.createdByName}</div>
                               {st.approvedByName && (
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-xs text-slate-500">
                                   Approved: {st.approvedByName}
                                 </div>
                               )}
@@ -1197,7 +1197,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                     <button
                                       type="button"
                                       onClick={() => openNewStocktakeEditor(st)}
-                                      className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                                     >
                                       Edit Count
                                     </button>
@@ -1209,7 +1209,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                           fromEditor: false,
                                         })
                                       }
-                                      className="rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800"
+                                      className="rounded bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800"
                                     >
                                       {isOwner ? "Approve" : "PIN & Approve"}
                                     </button>
@@ -1220,7 +1220,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                   onClick={() =>
                                     setExpandedStocktakeId(expanded ? null : st.id)
                                   }
-                                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                                 >
                                   <span>Details</span>
                                   {expanded ? (
@@ -1261,7 +1261,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                               item.productStrength
                                             )}
                                           </span>{" "}
-                                          <span className="font-mono text-[11px] text-slate-500">
+                                          <span className="font-mono text-xs text-slate-500">
                                             · {item.batchNo}
                                           </span>
                                         </td>
@@ -1416,7 +1416,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                           <div className="font-semibold text-slate-900">
                             {formatMedicineLabel(c.productBrandName, c.productStrength)}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500">
+                          <div className="font-mono text-xs text-slate-500">
                             Batch {c.batchNo} · Exp {c.expiryDate}
                           </div>
                         </td>
@@ -1426,14 +1426,14 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                         <td className="px-4 py-3 text-end font-mono tabular-nums">
                           <div>{formatPKR(c.costValue, { locale: language })}</div>
                           {c.status === "credit_received" && (
-                            <div className="text-[11px] font-bold text-emerald-700">
+                            <div className="text-xs font-bold text-emerald-700">
                               Recd: {formatPKR(c.creditAmountReceived, { locale: language })}
                             </div>
                           )}
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-flex rounded px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                            className={`inline-flex rounded px-2 py-0.5 font-mono text-xs font-semibold uppercase ${
                               c.status === "credit_received"
                                 ? "bg-emerald-50 text-emerald-700"
                                 : c.status === "rejected"
@@ -1444,13 +1444,13 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                             {c.status.replace("_", " ")}
                           </span>
                           {c.creditNoteNo && (
-                            <div className="mt-0.5 font-mono text-[11px] text-slate-600">
+                            <div className="mt-0.5 font-mono text-xs text-slate-600">
                               CN: {c.creditNoteNo}
                             </div>
                           )}
                           {c.purchaseReturnId && (
                             <div
-                              className={`mt-0.5 font-mono text-[10px] ${
+                              className={`mt-0.5 font-mono text-xs ${
                                 c.ledgerCredited ? "text-teal-700" : "text-amber-700"
                               }`}
                             >
@@ -1461,12 +1461,12 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                             </div>
                           )}
                           {!c.purchaseReturnId && c.ledgerCredited && (
-                            <div className="mt-0.5 font-mono text-[10px] text-emerald-700">
+                            <div className="mt-0.5 font-mono text-xs text-emerald-700">
                               Supplier Ledger Credited
                             </div>
                           )}
                           {c.notes && (
-                            <div className="mt-0.5 text-[11px] text-slate-500">{c.notes}</div>
+                            <div className="mt-0.5 text-xs text-slate-500">{c.notes}</div>
                           )}
                         </td>
                         <td className="px-4 py-3 text-end whitespace-nowrap">
@@ -1480,12 +1480,12 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                 setSettleCreditAmount(c.costValue);
                                 setSettleNotes(c.notes || "");
                               }}
-                              className="rounded border border-teal-700 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
+                              className="rounded border border-teal-700 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                             >
                               Settle / Update
                             </button>
                           ) : (
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-xs text-slate-400">
                               {c.status === "pending_credit" ? "Pending" : "Closed"}
                             </span>
                           )}
@@ -1559,7 +1559,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
               <div className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {deadStockReport?.summary.skusCount ?? 0}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-xs text-slate-500">
                 {deadStockReport?.summary.neverSoldCount ?? 0} never sold
               </div>
             </div>
@@ -1623,13 +1623,13 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                       <tr key={row.productId} className="hover:bg-slate-50">
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900">{row.brandName}</div>
-                          <div className="text-[11px] text-slate-500">{row.genericFormula}</div>
+                          <div className="text-xs text-slate-500">{row.genericFormula}</div>
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-700">{row.rackLocation}</td>
                         <td className="px-4 py-3 font-mono text-slate-800">{row.packBreakdown}</td>
                         <td className="px-4 py-3 font-mono">
                           {row.neverSold ? (
-                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
                               Never Sold
                             </span>
                           ) : (
@@ -1661,7 +1661,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                                 `Reviewing Expiry & Clearance actions for ${row.brandName} (nearest expiry ${row.nearestExpiryDate}).`
                               );
                             }}
-                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-teal-700 hover:text-teal-800"
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-teal-700 hover:text-teal-800"
                           >
                             Send to Expiry Plan
                           </button>
@@ -1941,7 +1941,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                     : "New Physical Stocktake Session"}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  Enter physical unit counts per batch. Negative counts are blocked (Rule 1).
+                  Enter physical unit counts per batch. Negative counts are not allowed.
                 </p>
               </div>
               <button
@@ -2025,7 +2025,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
                             <div className="font-semibold text-slate-900">
                               {formatMedicineLabel(line.productBrandName, line.productStrength)}
                             </div>
-                            <div className="font-mono text-[11px] text-slate-500">
+                            <div className="font-mono text-xs text-slate-500">
                               {line.batchNo} · Exp {line.expiryDate}
                             </div>
                           </td>
@@ -2144,7 +2144,7 @@ export function InventoryView({ initialTab = "all" }: { initialTab?: InventoryTa
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6">
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <h2 className="text-base font-bold text-slate-900">
-                Log Expiry Return Claim (FR-2.8)
+                Log Expiry Return Claim
               </h2>
               <button
                 type="button"

@@ -115,11 +115,11 @@ export function OwnerSummaryView() {
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+          <div className="inline-flex items-center gap-1.5 rounded bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>{t.ownerSummary.readOnlyBadge}</span>
           </div>
-          <h1 className="mt-1.5 text-xl font-bold text-slate-900">{t.ownerSummary.title}</h1>
+          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">{t.ownerSummary.title}</h1>
           <p className="mt-0.5 text-xs text-slate-600">{t.ownerSummary.subtitle}</p>
         </div>
 
@@ -165,27 +165,27 @@ export function OwnerSummaryView() {
           {/* Primary KPIs */}
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-teal-200 bg-teal-700 p-4 text-white">
-              <div className="text-[11px] font-medium text-teal-100">
+              <div className="text-xs font-medium text-teal-100">
                 {t.ownerSummary.netSales}
               </div>
               <div className="mt-1 font-mono text-lg font-bold tabular-nums sm:text-xl">
                 {formatPKR(summary.netSales, { locale: language })}
               </div>
-              <div className="mt-1 text-[11px] text-teal-100 tabular-nums">
+              <div className="mt-1 text-xs text-teal-100 tabular-nums">
                 {summary.salesCount} {t.ownerSummary.bills} · {t.ownerSummary.discounts}{" "}
                 {formatPKR(summary.discountTotal, { locale: language })}
               </div>
             </div>
 
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-800">
+              <div className="flex items-center gap-1 text-xs font-semibold text-emerald-800">
                 <TrendingUp className="h-3.5 w-3.5" />
                 <span>{t.ownerSummary.grossProfit}</span>
               </div>
               <div className="mt-1 font-mono text-lg font-bold text-emerald-950 tabular-nums sm:text-xl">
                 {formatPKR(summary.grossProfit, { locale: language })}
               </div>
-              <div className="mt-1 font-mono text-[11px] font-medium text-emerald-800 tabular-nums">
+              <div className="mt-1 font-mono text-xs font-medium text-emerald-800 tabular-nums">
                 {summary.grossMarginPct.toFixed(1)}% {t.ownerSummary.margin}
               </div>
             </div>
@@ -230,24 +230,24 @@ export function OwnerSummaryView() {
           {/* Returns & Voids */}
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-slate-200 bg-white p-4">
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-xs font-medium text-slate-500">
                 {t.ownerSummary.returns}
               </div>
               <div className="mt-1 font-mono text-base font-bold text-slate-900 tabular-nums">
                 {formatPKR(summary.returnsTotal, { locale: language })}
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">
+              <div className="mt-0.5 text-xs text-slate-500">
                 {summary.returnsCount} {t.ownerSummary.returnsUnitLabel}
               </div>
             </div>
             <div className="rounded-lg border border-slate-200 bg-white p-4">
-              <div className="text-[11px] font-medium text-slate-500">
+              <div className="text-xs font-medium text-slate-500">
                 {t.ownerSummary.voids}
               </div>
               <div className="mt-1 font-mono text-base font-bold text-red-700 tabular-nums">
                 {formatPKR(summary.voidsTotal, { locale: language })}
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">
+              <div className="mt-0.5 text-xs text-slate-500">
                 {summary.voidsCount} {t.ownerSummary.voidsUnitLabel}
               </div>
             </div>
@@ -264,7 +264,7 @@ export function OwnerSummaryView() {
                 <div className="font-mono text-base font-bold text-amber-900 tabular-nums">
                   {summary.nearExpiryCount}
                 </div>
-                <div className="text-[10px] font-medium text-amber-800">
+                <div className="text-xs font-medium text-amber-800">
                   {t.ownerSummary.nearExpiry}
                 </div>
               </div>
@@ -272,7 +272,7 @@ export function OwnerSummaryView() {
                 <div className="font-mono text-base font-bold text-red-800 tabular-nums">
                   {summary.expiredBatchCount}
                 </div>
-                <div className="text-[10px] font-medium text-red-700">
+                <div className="text-xs font-medium text-red-700">
                   {t.ownerSummary.expired}
                 </div>
               </div>
@@ -280,7 +280,7 @@ export function OwnerSummaryView() {
                 <div className="font-mono text-base font-bold text-slate-900 tabular-nums">
                   {summary.lowStockCount}
                 </div>
-                <div className="text-[10px] font-medium text-slate-600">
+                <div className="text-xs font-medium text-slate-600">
                   {t.ownerSummary.lowStock}
                 </div>
               </div>
@@ -314,7 +314,7 @@ export function OwnerSummaryView() {
                   <MessageSquare className="h-4 w-4 text-emerald-700" />
                   <span>{t.ownerSummary.whatsappTitle}</span>
                 </h2>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   {whatsappConfigured
                     ? t.ownerSummary.configuredNote
                     : t.ownerSummary.notConfiguredNote}
@@ -333,20 +333,20 @@ export function OwnerSummaryView() {
 
             <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3">
               <div>
-                <div className="text-[10px] text-slate-500">{t.ownerSummary.recipientLabel}</div>
+                <div className="text-xs text-slate-500">{t.ownerSummary.recipientLabel}</div>
                 <div className="font-mono font-medium text-slate-900">
                   {summary.whatsappStatus.ownerNumber || t.ownerSummary.notSetLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-500">{t.ownerSummary.scheduleLabel}</div>
+                <div className="text-xs text-slate-500">{t.ownerSummary.scheduleLabel}</div>
                 <div className="font-mono font-medium text-slate-900">
                   {summary.whatsappStatus.reportTime}{" "}
                   {summary.whatsappStatus.enabled ? t.ownerSummary.onLabel : t.ownerSummary.offLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-500">{t.ownerSummary.deliveryStatusLabel}</div>
+                <div className="text-xs text-slate-500">{t.ownerSummary.deliveryStatusLabel}</div>
                 <div
                   className={`font-semibold capitalize ${
                     summary.whatsappStatus.lastStatus === "sent"
@@ -361,7 +361,7 @@ export function OwnerSummaryView() {
               </div>
             </div>
             {summary.whatsappStatus.lastError && (
-              <div className="mt-2 rounded bg-red-50 px-3 py-2 text-[11px] text-red-700">
+              <div className="mt-2 rounded bg-red-50 px-3 py-2 text-xs text-red-700">
                 {t.ownerSummary.lastErrorLabel} {summary.whatsappStatus.lastError}
               </div>
             )}
