@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CloudUpload,
   Download,
+  KeyRound,
   Lock,
   RefreshCw,
   ShieldAlert,
@@ -55,11 +56,17 @@ export function BackupsView() {
   const [backups, setBackups] = useState<BackupRow[]>([]);
   const [health, setHealth] = useState<BackupHealth | null>(null);
   const [cloudConfigured, setCloudConfigured] = useState(false);
+  const [recoveryKeySource, setRecoveryKeySource] = useState<
+    "env_backup_key" | "env_session_secret" | "local_file"
+  >("local_file");
+  const [exportedRecoveryKey, setExportedRecoveryKey] = useState<string | null>(null);
+  const [exportingKey, setExportingKey] = useState(false);
 
   const [passphrase, setPassphrase] = useState("");
   const [restoreFileText, setRestoreFileText] = useState("");
   const [restoreFileName, setRestoreFileName] = useState("");
   const [restorePassphrase, setRestorePassphrase] = useState("");
+  const [restoreRecoveryKey, setRestoreRecoveryKey] = useState("");
   const [preview, setPreview] = useState<RestorePreview | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -85,6 +92,13 @@ export function BackupsView() {
         setBackups(Array.isArray(data.backups) ? data.backups : []);
         setHealth(data.health || null);
         setCloudConfigured(Boolean(data.cloudConfigured));
+        if (
+          data.recoveryKeySource === "env_backup_key" ||
+          data.recoveryKeySource === "env_session_secret" ||
+          data.recoveryKeySource === "local_file"
+        ) {
+          setRecoveryKeySource(data.recoveryKeySource);
+        }
       }
     } catch {
       setError("Network error while loading backup status.");
@@ -189,6 +203,7 @@ export function BackupsView() {
         body: JSON.stringify({
           bundleJson: restoreFileText,
           passphrase: restorePassphrase.trim() || undefined,
+          recoveryKey: restoreRecoveryKey.trim() || undefined,
           previewOnly,
         }),
       });
@@ -210,6 +225,7 @@ export function BackupsView() {
         setPreview(null);
         setRestoreFileText("");
         setRestoreFileName("");
+        setRestoreRecoveryKey("");
         setNotice(
           `Database restored cleanly (${data.counts.products} products, ${data.counts.batches} batches, ${data.counts.sales} bills).`
         );
@@ -219,6 +235,49 @@ export function BackupsView() {
       setError("Network error during backup verification/restore.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleExportRecoveryKey(downloadFile: boolean) {
+    setExportingKey(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch("/api/backups/recovery-key", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.recoveryKey) {
+        setError(data.error || "Failed to export backup recovery key.");
+        return;
+      }
+      const key = String(data.recoveryKey);
+      setExportedRecoveryKey(key);
+      if (downloadFile) {
+        const content = [
+          "MedCore Pharmacy POS — Offline Backup Recovery Key",
+          `Exported: ${data.exportedAt || new Date().toISOString()}`,
+          `Source: ${data.source || recoveryKeySource}`,
+          "",
+          "KEEP THIS FILE OFFLINE ON A SEPARATE USB / SAFE LOCATION.",
+          "Anyone with this key can decrypt server-mode .enc.json backups.",
+          "",
+          `RECOVERY_KEY=${key}`,
+          "",
+        ].join("\n");
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `medcore-recovery-key-${new Date().toISOString().slice(0, 10)}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setNotice("Recovery Key downloaded. Store it offline on a separate USB drive from this PC.");
+      } else {
+        setNotice("Recovery Key revealed below. Copy it to offline safe storage and hide when done.");
+      }
+    } catch {
+      setError("Network error while exporting recovery key.");
+    } finally {
+      setExportingKey(false);
     }
   }
 
@@ -324,6 +383,67 @@ export function BackupsView() {
         </div>
       </div>
 
+      {/* Cross-PC Recovery Key Reminder & Export */}
+      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+            <div>
+              <div className="text-xs font-semibold text-amber-950">
+                Cross-PC Disaster Recovery Key{" "}
+                <span className="font-normal text-amber-800">
+                  (Source:{" "}
+                  {recoveryKeySource === "env_backup_key"
+                    ? "BACKUP_ENCRYPTION_KEY env"
+                    : recoveryKeySource === "env_session_secret"
+                    ? "SESSION_SECRET env"
+                    : "Local data/.secrets.json"}
+                  )
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-amber-900">
+                Automated daily backups use this key. Save a copy offline (USB/safe) or set{" "}
+                <code className="font-mono">BACKUP_ENCRYPTION_KEY</code> so backups remain restorable
+                if this PC fails.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={exportingKey}
+              onClick={() => void handleExportRecoveryKey(false)}
+              className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {exportedRecoveryKey ? "Refresh Key" : "Reveal Key"}
+            </button>
+            <button
+              type="button"
+              disabled={exportingKey}
+              onClick={() => void handleExportRecoveryKey(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-900 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export Recovery Key</span>
+            </button>
+          </div>
+        </div>
+        {exportedRecoveryKey && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-white px-3 py-2">
+            <code className="break-all font-mono text-[11px] text-slate-900">
+              {exportedRecoveryKey}
+            </code>
+            <button
+              type="button"
+              onClick={() => setExportedRecoveryKey(null)}
+              className="shrink-0 text-[11px] font-semibold text-amber-900 underline"
+            >
+              Hide
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Create Backup + Restore 2-Column Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Create & Download */}
@@ -358,17 +478,29 @@ export function BackupsView() {
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !cloudConfigured}
+              title={
+                cloudConfigured
+                  ? "Upload encrypted snapshot to configured HTTP collector"
+                  : "Set BACKUP_CLOUD_ENDPOINT to enable off-site cloud backup uploads"
+              }
               onClick={() => void handleCreateBackup("cloud")}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CloudUpload className="h-3.5 w-3.5 text-teal-700" />
               <span>
-                {t.backups.createCloudBtn}
-                {cloudConfigured ? "" : " (Snapshot + Log)"}
+                {cloudConfigured
+                  ? t.backups.createCloudBtn
+                  : `${t.backups.createCloudBtn} (Not Configured)`}
               </span>
             </button>
           </div>
+          {!cloudConfigured && (
+            <p className="mt-2.5 text-[11px] text-slate-500">
+              Off-site cloud upload requires <code className="font-mono">BACKUP_CLOUD_ENDPOINT</code>{" "}
+              (an authenticated HTTP collector such as an R2/B2/S3 proxy).
+            </p>
+          )}
         </div>
 
         {/* Restore */}
@@ -412,6 +544,19 @@ export function BackupsView() {
                 onChange={(e) => setRestorePassphrase(e.target.value)}
                 placeholder="Optional decryption passphrase"
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-teal-700 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Recovery Key (for server-mode backups from another PC)
+              </label>
+              <input
+                type="password"
+                value={restoreRecoveryKey}
+                onChange={(e) => setRestoreRecoveryKey(e.target.value)}
+                placeholder="Optional original PC recovery key"
+                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:border-teal-700 focus:outline-none"
               />
             </div>
 

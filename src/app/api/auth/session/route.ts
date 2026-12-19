@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { detectDefaultCredentials, getSettings } from "@/db/store";
-import { getAuthenticatedContext } from "@/lib/auth";
+import { getAuthenticatedContext, getIdleTimeoutMinutes } from "@/lib/auth";
 import { getDemoAccountsForClient, isDemoModeEnabled } from "@/lib/security-config";
 
 export async function GET(req: NextRequest) {
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
     user: ctx.user,
     permissions: ctx.permissions,
     expiresAt: ctx.expiresAt,
+    idleTimeoutMinutes: getIdleTimeoutMinutes(),
     settings: getSettings(),
     demoMode,
     demoAccounts,

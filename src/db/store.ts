@@ -1783,6 +1783,7 @@ export interface ProductImportRowInput {
   qtySmallestUnit: number;
   purchaseRate: number;
   supplierName: string;
+  searchAliases?: string | null;
 }
 
 export function importProductsMigration(
@@ -1848,7 +1849,7 @@ export function importProductsMigration(
         reorderLevel: Math.max(0, Math.floor(row.reorderLevel)),
         reorderQty: Math.max(row.reorderLevel * 2, safeBoxSize, 1),
         rackLocation: null,
-        searchAliases: null,
+        searchAliases: row.searchAliases?.trim() || null,
         isActive: true,
         createdAt: nowIso(),
       };
@@ -6354,8 +6355,13 @@ export function getFullDataExportSheets(
   products: Array<Record<string, unknown>>;
   batches: Array<Record<string, unknown>>;
   suppliers: Array<Record<string, unknown>>;
+  customers: Array<Record<string, unknown>>;
   purchases: Array<Record<string, unknown>>;
   sales: Array<Record<string, unknown>>;
+  saleItems: Array<Record<string, unknown>>;
+  saleReturns: Array<Record<string, unknown>>;
+  supplierLedger: Array<Record<string, unknown>>;
+  customerLedger: Array<Record<string, unknown>>;
   controlledRegister: Array<Record<string, unknown>>;
   auditLogs: Array<Record<string, unknown>>;
 } {
@@ -6468,12 +6474,108 @@ export function getFullDataExportSheets(
     Reason: a.reason || "",
   }));
 
+  const customers = (store.customers ?? []).map((c) => ({
+    ID: c.id,
+    Name: c.name,
+    Phone: c.phone,
+    CreditLimit: c.creditLimit,
+    CreditBalance: c.creditBalance,
+    LoyaltyPoints: c.loyaltyPoints,
+    RegularMedsNotes: c.regularMedsNotes || "",
+    CreatedAt: c.createdAt,
+  }));
+
+  const saleMap = new Map(store.sales.map((s) => [s.id, s]));
+  const productMap = new Map(store.products.map((p) => [p.id, p]));
+  const batchMap = new Map(store.batches.map((b) => [b.id, b]));
+  const supplierMap = new Map(store.suppliers.map((s) => [s.id, s]));
+  const customerMap = new Map((store.customers ?? []).map((c) => [c.id, c]));
+  const userMap = new Map(store.users.map((u) => [u.id, u]));
+
+  const saleItems = (store.saleItems ?? []).map((si) => {
+    const sale = saleMap.get(si.saleId);
+    const prod = productMap.get(si.productId);
+    const batch = batchMap.get(si.batchId);
+    const row: Record<string, unknown> = {
+      BillNo: sale?.billNo || si.saleId,
+      Date: sale?.createdAt || "",
+      Product: prod ? `${prod.brandName} ${prod.strength}`.trim() : si.productId,
+      BatchNo: batch?.batchNo || si.batchId,
+      UnitLevel: si.unitLevel,
+      QtySold: si.qtySold,
+      QtySmallestUnit: si.qtySmallestUnit,
+      UnitPrice: si.unitPrice,
+      ItemDiscount: si.itemDiscount,
+      ReturnedSmallestQty: si.returnedSmallestQty,
+    };
+    if (isOwner) {
+      row.CostSnapshot = si.costSnapshot;
+    }
+    return row;
+  });
+
+  const returnItemsCountByReturn = new Map<string, number>();
+  for (const ri of store.saleReturnItems ?? []) {
+    returnItemsCountByReturn.set(
+      ri.saleReturnId,
+      (returnItemsCountByReturn.get(ri.saleReturnId) ?? 0) + 1
+    );
+  }
+
+  const saleReturns = (store.saleReturns ?? []).map((r) => {
+    const sale = saleMap.get(r.originalSaleId);
+    const approver = userMap.get(r.approvedByUserId);
+    return {
+      ID: r.id,
+      OriginalBillNo: sale?.billNo || r.originalSaleId,
+      Date: r.createdAt,
+      RefundMethod: r.refundMethod,
+      RefundAmount: r.refundAmount,
+      ApprovedBy: approver?.name || r.approvedByUserId,
+      Reason: r.reason,
+      ItemsCount: returnItemsCountByReturn.get(r.id) ?? 0,
+    };
+  });
+
+  const supplierLedger = (store.supplierLedger ?? []).map((l) => {
+    const sup = supplierMap.get(l.supplierId);
+    return {
+      Date: l.entryDate,
+      Supplier: sup?.name || l.supplierId,
+      Type: l.entryType,
+      ReferenceNo: l.referenceNo || l.refId || "",
+      Debit: l.debit,
+      Credit: l.credit,
+      PaymentMethod: l.paymentMethod || "",
+      Notes: l.notes || "",
+    };
+  });
+
+  const customerLedger = (store.customerCreditLedger ?? []).map((l) => {
+    const cust = customerMap.get(l.customerId);
+    return {
+      Date: l.entryDate,
+      Customer: cust?.name || l.customerId,
+      Type: l.entryType,
+      RefId: l.refId || "",
+      Debit: l.debit,
+      Credit: l.credit,
+      PaymentMethod: l.paymentMethod || "",
+      Notes: l.notes || "",
+    };
+  });
+
   return {
     products,
     batches,
     suppliers,
+    customers,
     purchases,
     sales,
+    saleItems,
+    saleReturns,
+    supplierLedger,
+    customerLedger,
     controlledRegister,
     auditLogs,
   };

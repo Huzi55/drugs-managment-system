@@ -8,7 +8,7 @@ import {
   writeLocalBackupFile,
 } from "@/db/store";
 import { requirePermission } from "@/lib/auth";
-import { encryptStoreBackup } from "@/lib/backup-crypto";
+import { encryptStoreBackup, getBackupSecretSource } from "@/lib/backup-crypto";
 
 export async function GET(req: NextRequest) {
   const guard = requirePermission(req, "system.admin");
@@ -34,9 +34,12 @@ export async function GET(req: NextRequest) {
   }
 
   const state = listBackupsState();
+  const recoveryKeySource = getBackupSecretSource();
   return NextResponse.json({
     ...state,
     cloudConfigured: Boolean(process.env.BACKUP_CLOUD_ENDPOINT?.trim()),
+    recoveryKeySource,
+    backupEnvKeyConfigured: recoveryKeySource === "env_backup_key",
   });
 }
 
@@ -86,6 +89,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result, { status: 201 });
   }
 
+  const cloudEndpoint = process.env.BACKUP_CLOUD_ENDPOINT?.trim();
+  if (backupType === "cloud" && !cloudEndpoint) {
+    return NextResponse.json(
+      {
+        error:
+          "Cloud backup endpoint (BACKUP_CLOUD_ENDPOINT) is not configured. Use Local encrypted backup or configure an authenticated HTTP collector endpoint first.",
+        cloudConfigured: false,
+      },
+      { status: 400 }
+    );
+  }
+
   const snapshot = getFullStoreSnapshot();
   const { serialized, sizeBytes, checksum } = encryptStoreBackup(snapshot, passphrase);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -95,44 +110,41 @@ export async function POST(req: NextRequest) {
     writeLocalBackupFile(fileName, serialized);
   }
 
-  // Optional configured cloud upload hook
-  if (backupType === "cloud") {
-    const cloudEndpoint = process.env.BACKUP_CLOUD_ENDPOINT?.trim();
-    if (cloudEndpoint) {
-      try {
-        const parsedUrl = new URL(cloudEndpoint);
-        if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
-          throw new Error("Invalid cloud backup protocol.");
-        }
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        if (process.env.BACKUP_CLOUD_TOKEN?.trim()) {
-          headers["Authorization"] = `Bearer ${process.env.BACKUP_CLOUD_TOKEN.trim()}`;
-        }
-        const uploadRes = await fetch(parsedUrl.toString(), {
-          method: "POST",
-          headers,
-          body: serialized,
-          signal: AbortSignal.timeout(5000),
-        });
-        if (!uploadRes.ok) {
-          throw new Error(`Cloud endpoint responded with HTTP ${uploadRes.status}`);
-        }
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : "Cloud upload failed.";
-        const failed = recordBackupLog({
-          backupType: "cloud",
-          fileName,
-          sizeBytes,
-          checksum,
-          encrypted: true,
-          status: "failed",
-          errorMessage: errMsg,
-          createdBy: user.id,
-        });
-        return NextResponse.json({ error: errMsg, ...failed }, { status: 502 });
+  // Configured off-site cloud upload hook (authenticated HTTP collector)
+  if (backupType === "cloud" && cloudEndpoint) {
+    try {
+      const parsedUrl = new URL(cloudEndpoint);
+      if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+        throw new Error("Invalid cloud backup protocol.");
       }
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (process.env.BACKUP_CLOUD_TOKEN?.trim()) {
+        headers["Authorization"] = `Bearer ${process.env.BACKUP_CLOUD_TOKEN.trim()}`;
+      }
+      const uploadRes = await fetch(parsedUrl.toString(), {
+        method: "POST",
+        headers,
+        body: serialized,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!uploadRes.ok) {
+        throw new Error(`Cloud endpoint responded with HTTP ${uploadRes.status}`);
+      }
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Cloud upload failed.";
+      const failed = recordBackupLog({
+        backupType: "cloud",
+        fileName,
+        sizeBytes,
+        checksum,
+        encrypted: true,
+        status: "failed",
+        errorMessage: errMsg,
+        createdBy: user.id,
+      });
+      return NextResponse.json({ error: errMsg, ...failed }, { status: 502 });
     }
   }
 

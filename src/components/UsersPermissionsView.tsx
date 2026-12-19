@@ -3,6 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { KeyRound, Lock, Plus, ShieldCheck, UserCheck, UserX } from "lucide-react";
 import { useAppSession } from "@/components/AppSessionProvider";
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_POLICY_MESSAGE,
+  validateStrongPassword,
+} from "@/lib/password-policy";
 import type { UserRole } from "@/db/schema";
 import type { PublicUser } from "@/db/store";
 import {
@@ -95,6 +100,11 @@ export function UsersPermissionsView() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    const pwErr = validateStrongPassword(newPassword);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
     setCreating(true);
     try {
       const res = await apiFetch("/api/users", {
@@ -338,11 +348,12 @@ export function UsersPermissionsView() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={PASSWORD_MIN_LENGTH}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
               />
+              <p className="mt-1 text-[11px] text-slate-500">{PASSWORD_POLICY_MESSAGE}</p>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700">{t.users.role}</label>

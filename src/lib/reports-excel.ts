@@ -303,8 +303,13 @@ export async function buildFullDataExportWorkbook(sheets: {
   products: Array<Record<string, unknown>>;
   batches: Array<Record<string, unknown>>;
   suppliers: Array<Record<string, unknown>>;
+  customers: Array<Record<string, unknown>>;
   purchases: Array<Record<string, unknown>>;
   sales: Array<Record<string, unknown>>;
+  saleItems: Array<Record<string, unknown>>;
+  saleReturns: Array<Record<string, unknown>>;
+  supplierLedger: Array<Record<string, unknown>>;
+  customerLedger: Array<Record<string, unknown>>;
   controlledRegister: Array<Record<string, unknown>>;
   auditLogs: Array<Record<string, unknown>>;
 }): Promise<Buffer> {
@@ -313,8 +318,13 @@ export async function buildFullDataExportWorkbook(sheets: {
     ["Products", sheets.products],
     ["Batches", sheets.batches],
     ["Suppliers", sheets.suppliers],
+    ["Customers", sheets.customers],
     ["Purchases", sheets.purchases],
     ["Sales", sheets.sales],
+    ["Sale_Items", sheets.saleItems],
+    ["Sale_Returns", sheets.saleReturns],
+    ["Supplier_Ledger", sheets.supplierLedger],
+    ["Customer_Ledger", sheets.customerLedger],
     ["Controlled_Register", sheets.controlledRegister],
     ["Audit_Logs", sheets.auditLogs],
   ];

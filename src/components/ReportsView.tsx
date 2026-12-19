@@ -1372,6 +1372,7 @@ export function ReportsView() {
             <button
               type="button"
               disabled={exporting}
+              title="Exports 12 sheets: Products, Batches, Suppliers, Customers, Purchases, Sales, Sale_Items, Sale_Returns, Supplier_Ledger, Customer_Ledger, Controlled_Register, Audit_Logs"
               onClick={() =>
                 void downloadReportFile("full_data_export", "medcore-full-data-export", "xlsx")
               }

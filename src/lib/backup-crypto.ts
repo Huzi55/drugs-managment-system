@@ -15,7 +15,17 @@ export interface EncryptedBackupBundle {
   createdAt: string;
 }
 
-function getServerBackupSecret(): string {
+export type BackupSecretSource = "env_backup_key" | "env_session_secret" | "local_file";
+
+export function getBackupSecretSource(): BackupSecretSource {
+  const fromBackupEnv = process.env.BACKUP_ENCRYPTION_KEY?.trim();
+  if (fromBackupEnv && fromBackupEnv.length >= 12) return "env_backup_key";
+  const fromSessionEnv = process.env.SESSION_SECRET?.trim();
+  if (fromSessionEnv && fromSessionEnv.length >= 12) return "env_session_secret";
+  return "local_file";
+}
+
+export function getServerBackupSecret(): string {
   const fromBackupEnv = process.env.BACKUP_ENCRYPTION_KEY?.trim();
   if (fromBackupEnv && fromBackupEnv.length >= 12) return fromBackupEnv;
   const fromSessionEnv = process.env.SESSION_SECRET?.trim();
@@ -88,7 +98,8 @@ export interface DecryptedBackupSummary {
 
 export function decryptAndVerifyBackup(
   rawJson: string,
-  passphrase?: string
+  passphrase?: string,
+  recoveryKey?: string
 ): DecryptedBackupSummary {
   let parsed: Partial<EncryptedBackupBundle>;
   try {
@@ -110,12 +121,19 @@ export function decryptAndVerifyBackup(
   }
 
   const cleanPass = passphrase?.trim() || "";
+  const cleanRecoveryKey = recoveryKey?.trim() || "";
   if (parsed.keyMode === "passphrase" && !cleanPass) {
     throw new Error("PASSPHRASE_REQUIRED");
   }
 
   const secretMaterial =
-    cleanPass.length > 0 ? cleanPass : getServerBackupSecret();
+    parsed.keyMode === "passphrase"
+      ? cleanPass
+      : cleanRecoveryKey.length > 0
+      ? cleanRecoveryKey
+      : cleanPass.length > 0
+      ? cleanPass
+      : getServerBackupSecret();
 
   let plaintext: string;
   try {
@@ -175,3 +193,5 @@ export function decryptAndVerifyBackup(
     },
   };
 }
+
+export const decryptStoreBackup = decryptAndVerifyBackup;

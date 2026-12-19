@@ -19,6 +19,8 @@ export async function POST(req: NextRequest) {
   const bundleJson = typeof body.bundleJson === "string" ? body.bundleJson : "";
   const passphrase =
     typeof body.passphrase === "string" ? body.passphrase.trim() : undefined;
+  const recoveryKey =
+    typeof body.recoveryKey === "string" ? body.recoveryKey.trim() : undefined;
   const previewOnly = Boolean(body.previewOnly);
 
   if (!bundleJson.trim()) {
@@ -26,7 +28,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const verified = decryptAndVerifyBackup(bundleJson, passphrase);
+    const verified = decryptAndVerifyBackup(bundleJson, passphrase, recoveryKey);
 
     if (previewOnly) {
       return NextResponse.json({
@@ -50,6 +52,7 @@ export async function POST(req: NextRequest) {
       newValue: {
         checksum: verified.checksum,
         backupCreatedAt: verified.createdAt,
+        usedRecoveryKey: Boolean(recoveryKey),
         ...restoredCounts,
       },
       reason: "Restored pharmacy database from verified AES-256-GCM backup",
@@ -71,7 +74,10 @@ export async function POST(req: NextRequest) {
     }
     if (msg === "DECRYPTION_FAILED") {
       return NextResponse.json(
-        { error: "Decryption failed — incorrect passphrase or tampered backup key." },
+        {
+          error:
+            "Decryption failed — incorrect passphrase/recovery key, or this server-mode backup requires the original PC's Recovery Key.",
+        },
         { status: 400 }
       );
     }

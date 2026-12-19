@@ -11,6 +11,7 @@ import {
   updateUserStatus,
 } from "@/db/store";
 import { requirePermission } from "@/lib/auth";
+import { validateStrongPassword } from "@/lib/password-policy";
 
 const ALLOWED_ROLES: UserRole[] = ["owner", "pharmacist", "cashier", "admin"];
 
@@ -56,8 +57,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  if (!password || password.length < 6) {
-    return NextResponse.json({ error: "Password must be at least 6 characters." }, { status: 400 });
+  const passwordError = validateStrongPassword(password);
+  if (passwordError) {
+    return NextResponse.json({ error: passwordError }, { status: 400 });
   }
   if (!role || !ALLOWED_ROLES.includes(role)) {
     return NextResponse.json({ error: "Invalid role." }, { status: 400 });
@@ -236,11 +238,9 @@ export async function PATCH(req: NextRequest) {
 
   if (action === "reset_password") {
     const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
-    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters and include both letters and numbers." },
-        { status: 400 }
-      );
+    const resetPasswordError = validateStrongPassword(newPassword);
+    if (resetPasswordError) {
+      return NextResponse.json({ error: resetPasswordError }, { status: 400 });
     }
     try {
       const updated = updateUserPassword(userId, newPassword);

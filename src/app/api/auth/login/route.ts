@@ -10,6 +10,7 @@ import {
 } from "@/db/store";
 import {
   attachSessionCookie,
+  getIdleTimeoutMinutes,
   signSessionToken,
   verifyCsrfProtection,
 } from "@/lib/auth";
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
     user: publicUser,
     permissions,
     expiresAt,
+    idleTimeoutMinutes: getIdleTimeoutMinutes(),
     token,
     settings,
     demoMode,

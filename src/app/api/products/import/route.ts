@@ -26,6 +26,7 @@ const TEMPLATE_COLUMNS = [
   "drap_schedule",
   "rx_required",
   "barcodes",
+  "search_aliases",
   "reorder_level",
   "batch_no",
   "expiry_date",
@@ -51,6 +52,7 @@ const SAMPLE_ROW = {
   drap_schedule: "",
   rx_required: "false",
   barcodes: "8964009900011",
+  search_aliases: "bukhar, fever, بخار",
   reorder_level: 10,
   batch_no: "CAL-26A",
   expiry_date: "2027-09-30",
@@ -264,6 +266,7 @@ export async function POST(req: NextRequest) {
     drapSchedule: string | null;
     rxRequired: boolean;
     barcodes: string[];
+    searchAliases?: string | null;
     reorderLevel: number;
     batchNo: string;
     expiryDate: string;
@@ -370,6 +373,7 @@ export async function POST(req: NextRequest) {
         drapSchedule: (r.drap_schedule || "").trim() || null,
         rxRequired: toBool(r.rx_required, false),
         barcodes,
+        searchAliases: (r.search_aliases || "").trim() || null,
         reorderLevel: Number.isFinite(reorderLevel) && reorderLevel >= 0 ? Math.floor(reorderLevel) : 20,
         batchNo,
         expiryDate,

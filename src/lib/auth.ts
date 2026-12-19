@@ -32,6 +32,15 @@ export function getSessionTtlMs(): number {
   return safeMinutes * 60 * 1000;
 }
 
+export function getIdleTimeoutMinutes(): number {
+  const raw = process.env.IDLE_TIMEOUT_MINUTES?.trim();
+  if (raw === "0") return 0;
+  if (!raw) return 30;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 5) return 30;
+  return Math.floor(parsed);
+}
+
 export function signSessionToken(user: PublicUser): { token: string; expiresAt: number } {
   const now = Date.now();
   const expiresAt = now + getSessionTtlMs();

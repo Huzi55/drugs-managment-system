@@ -65,17 +65,18 @@ Electron dependencies (including optional `electron-updater`) are intentionally 
 |---|---|---|---|
 | `APP_ENV` | No | `development` | Set to `production` to enforce production login hardening. |
 | `SESSION_SECRET` | Yes (prod) | Auto-generated locally | HMAC signing secret for auth sessions (use 32+ random chars). |
-| `SESSION_TTL_MINUTES` | No | `480` | Session timeout duration in minutes. |
+| `SESSION_TTL_MINUTES` | No | `480` | Absolute session timeout duration in minutes. |
+| `IDLE_TIMEOUT_MINUTES` | No | `30` | Client inactivity auto-logout timeout in minutes (`0` disables). |
 | `SHOW_DEMO_CREDENTIALS` | No | `false` | Explicitly set `true` only on staging/demo environments to show seeded login credentials. |
 | `DATA_DIR` | No | `./data` | Directory holding `pharmacy.db`, `.secrets.json`, `prescriptions/`, and local backups. |
 | `DATABASE_URL` | No | `<DATA_DIR>/pharmacy.db` | Explicit SQLite database file path. |
 | `PHARMACY_TIMEZONE` | No | `Asia/Karachi` | Timezone used for daily sales windows and scheduled summaries. |
-| `BACKUP_ENCRYPTION_KEY` | Recommended | Local runtime secret | AES-256 encryption key used for `.enc.json` backups (store a copy off-site for second-PC restores). |
-| `BACKUP_CLOUD_ENDPOINT` | Optional | — | Optional HTTPS endpoint for off-site backup upload. |
-| `BACKUP_CLOUD_TOKEN` | Optional | — | Bearer token for the optional cloud backup endpoint. |
+| `BACKUP_ENCRYPTION_KEY` | Recommended | Local runtime secret | AES-256 encryption key used for `.enc.json` backups (store a copy off-site or export the Recovery Key from **Backups** for second-PC restores). |
+| `BACKUP_CLOUD_ENDPOINT` | Optional | — | Authenticated HTTP collector endpoint (e.g., Cloudflare R2 / Backblaze B2 / AWS S3 proxy worker accepting `POST` JSON + optional `Bearer` token). Manual cloud backups require this variable to be set. |
+| `BACKUP_CLOUD_TOKEN` | Optional | — | Bearer token sent in `Authorization` header to `BACKUP_CLOUD_ENDPOINT`. |
 | `WHATSAPP_CLOUD_TOKEN` | Optional | — | Meta WhatsApp Cloud API access token for automated daily owner summaries and receipts. |
 | `WHATSAPP_PHONE_NUMBER_ID` | Optional | — | Meta WhatsApp Cloud API sender phone number ID. |
-| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `CLOUD_DATABASE_URL` | Optional | — | Only needed when running the optional `companion` Docker Compose profile. |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `CLOUD_DATABASE_URL` | Optional | — | Reserved for optional future cloud-VPS one-way SQLite → PostgreSQL sync (`companion` Docker Compose profile). Not active in the standalone offline SQLite build. |
 
 ## Security Hardening Before Go-Live
 
@@ -89,8 +90,9 @@ Electron dependencies (including optional `electron-updater`) are intentionally 
 2. Copy the encrypted file to an external USB drive or configure `BACKUP_CLOUD_ENDPOINT`.
 3. **Second-PC Restore (`< 30 minutes`)**:
    - Install MedCore Pharmacy POS on the replacement PC.
-   - Configure the same `BACKUP_ENCRYPTION_KEY` used when the backup was created.
-   - Sign in, open **Backups → Restore Backup**, upload the `.enc.json` file, and confirm record counts (products, active batches, controlled register, shifts, and sales totals).
+   - Sign in, open **Backups → Restore Backup**, and upload the `.enc.json` file.
+   - If the backup used a custom passphrase, enter the passphrase. If it is a server-mode/auto backup, paste the exported **Recovery Key** (or configure the original `BACKUP_ENCRYPTION_KEY` env var).
+   - Confirm record counts (products, active batches, controlled register, shifts, and sales totals) before committing the restore.
 
 ## Thermal Printer & RJ11 Cash Drawer Setup
 
